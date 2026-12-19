@@ -22,7 +22,7 @@ Maps each requirement in [requirements.md](./requirements.md) to the issue that 
 | Rendering approach researched before building; Three.js only an example | #3; ADR-006 to ADR-009 |
 | State that the preview is an approximation, not a guarantee of dimensions, fit, color or code compliance | Accuracy limits in ADR-006 to ADR-008; standing note in the client issues #7 to #9 |
 | Validate with one plan, one photo, one fixture, two wall treatments, on phone and large screen | Spike #12; the choosing screen is #13 |
-| Home data sent only to the person's chosen AI connections; retention | ADR-009; #14 |
+| Home data sent only to the person's chosen AI connections; uploads deleted with their design | ADR-009 |
 
 ## Deferred or Out of Scope
 
