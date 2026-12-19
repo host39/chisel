@@ -39,7 +39,7 @@ The research question here is only how an assistant edits the home model reliabl
 - Each person adds their own connections in Settings: OpenAI, Anthropic, Gemini (Google's OpenAI-compatible endpoint), OpenRouter, Ollama, and any OpenAI-compatible or Anthropic-compatible server or gateway (vLLM, LM Studio, LiteLLM). API keys and custom headers are sealed at rest. A connection lists its models; the person turns on the ones they want.
 - Each model has capability switches filled from the provider's metadata or set by hand: vision, tools, image output, and image edit with a mask. Chisel adds no provider list of its own.
 - The person picks a model per job from their enabled models: the chat and plan-reading model (vision and tools), and the image model for the photo view (image output). With no image model, Chisel still works with the live view and the plain render.
-- Floor plans and photos of a home are personal data. They go only to the connections the person chose; the settings page says which model gets which data. Retention is open in #14.
+- Floor plans and photos of a home are personal data. They go only to the connections the person chose; the settings page says which model gets which data. Retention (decided in #14): deleting a design deletes its uploaded plans and photos with it, and Chisel keeps no copies of them in logs or caches.
 
 ## Consequences
 
