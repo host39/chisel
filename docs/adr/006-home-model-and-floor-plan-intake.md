@@ -29,7 +29,7 @@ Floor plan reading itself has moved in 2026. Fine-tuned vision language models s
 - **Inputs.** Vector PDF or SVG, raster image (photo or scan of a plan, a screenshot from a listing), and, later, a room scan export (for example an Apple RoomPlan USDZ) when a person has one. Hand sketches are accepted as raster input and will usually land at low confidence.
 - **Pipeline.**
   1. Vector input: read the paths and text directly; no model.
-  2. Raster input: a plan reader produces walls, openings and room polygons. The reader is a port with interchangeable adapters: a configured vision language model (hosted or local) asked for a strict JSON schema, and later a fine-tuned plan vectorizer when one with a usable license is available.
+  2. Raster input: a vision model from the person's own AI connections ([ADR-009](./009-ai-edit-loop-and-providers.md)) reads walls, openings and room polygons into a strict JSON schema. Chisel runs no model itself; a better plan reader arrives by choosing a better model.
   3. A vision language model reads room names and dimension strings ("3.40 x 4.10", "11'2\"") and sets the scale. Without any dimension the scale comes from a standard interior door width (about 800 mm), and the scale is marked low confidence.
   4. Geometry cleanup in plain code: snap near-parallel walls, close gaps, merge duplicates, find room polygons from the wall graph, and check that each opening sits in a wall.
 - **Uncertainty is shown, never hidden.** Elements below the confidence threshold are drawn differently (hatched or outlined) in the plan and the 3D view, and the intake ends with a short list of questions in plain language ("Is this a door or an opening?", "Which room is the kitchen?", "How long is this wall?"). The person answers by chat or by tapping a choice; there is still no drawing tool. A room with an unresolved critical question (unknown function, a missing wall) is not offered for photo rendering until it is answered or the person accepts the guess.
@@ -48,7 +48,7 @@ Floor plan reading itself has moved in 2026. Fine-tuned vision language models s
 
 - Room identity and layout stay stable across every edit and every view, which is the main thing the requirements ask for.
 - Edits are small, reviewable diffs of a document, so versions, undo and comparison come cheap.
-- The plan reader can be swapped as models improve without touching anything else.
+- Plan reading improves as the person picks better models, without a change to Chisel.
 
 ### Negative
 
@@ -64,7 +64,7 @@ Floor plan reading itself has moved in 2026. Fine-tuned vision language models s
 | Alternative | Why rejected |
 | --- | --- |
 | Pixels as the source of truth (generate and re-edit room pictures) | Rooms drift between edits and views; no way to keep the layout or place an object in "this room" reliably |
-| Bundle a CubiCasa5k-trained segmentation model | Weights are non-commercial and the common detector is AGPL-3.0; recheck when a permissive fine-tuned model exists |
+| Bundle a CubiCasa5k-trained segmentation model | Chisel runs no model of its own; also, the weights are non-commercial and the common detector is AGPL-3.0 |
 | Industry formats (IFC, full BIM) as the home model | Far more detail than a visual preview needs; Chisel is explicitly not a construction tool. IFC or glTF stay export formats |
 | Let the person draw or trace the plan | The product promise is no drawing tools |
 
