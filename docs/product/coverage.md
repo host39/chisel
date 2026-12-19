@@ -12,7 +12,7 @@ Maps each requirement in [requirements.md](./requirements.md) to the issue that 
 | Photo and text input inside the product | #5, #7, #8, #9 |
 | Deployed server for high-quality rendering and project management | #6; two render tiers in ADR-007 |
 | MCP for remote AI control | #6; same operations as in-app chat in ADR-009 |
-| In-app chat with configurable AI and photo uploads | #6; provider ports in ADR-009; hosting default open in #14 |
+| In-app chat with configurable AI and photo uploads | #6; provider-agnostic AI connections in ADR-009 |
 | Skills, workflows and project context for accurate edits | #6; project context and skills in ADR-009 |
 | AI owns edits; no manual editor or drawing tools | Decision in ADR-006 to ADR-009 (intake questions are answered by chat or taps) |
 | Realistic previews in desktop and mobile browsers | #7 |
@@ -22,7 +22,7 @@ Maps each requirement in [requirements.md](./requirements.md) to the issue that 
 | Rendering approach researched before building; Three.js only an example | #3; ADR-006 to ADR-009 |
 | State that the preview is an approximation, not a guarantee of dimensions, fit, color or code compliance | Accuracy limits in ADR-006 to ADR-008; standing note in the client issues #7 to #9 |
 | Validate with one plan, one photo, one fixture, two wall treatments, on phone and large screen | Spike #12; the choosing screen is #13 |
-| Home data privacy with hosted AI providers | #14 |
+| Home data sent only to the person's chosen AI connections; retention | ADR-009; #14 |
 
 ## Deferred or Out of Scope
 

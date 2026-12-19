@@ -33,23 +33,25 @@ The research question here is only how an assistant edits the home model reliabl
 - Finishes come from a material library: CC0 PBR sets (ambientCG, Poly Haven) bundled or fetched by the server, plus colors by value. A request for a material the library lacks is filled by a generated texture, marked as generated.
 - Paint brand colors are stored as a name and a value only, labeled as an approximation.
 
-### Model Providers
+### AI Connections
 
-- The chat model, the vision model, the plan reader, the segmenter, the image to 3D model and the photo pass are separate ports, each set by configuration, because the best and cheapest option differs per job.
-- Chat providers follow the same kinds as the owner's other self-hosted apps: OpenAI-compatible (including local servers such as Ollama or vLLM), Anthropic and Gemini. Chisel copies that pattern; it does not depend on another app's code.
-- Floor plans and photos of a home are personal data. With hosted providers they leave the server (hosting default and retention are open in #14); the settings page says which provider gets which data, and a design can be set to local providers only.
+- Chisel is **provider agnostic** and follows the owner's Copilot app: the server only forwards requests to AI providers and never runs a model, so it needs no GPU and no Python, and the person uses whichever AI they want.
+- Each person adds their own connections in Settings: OpenAI, Anthropic, Gemini (Google's OpenAI-compatible endpoint), OpenRouter, Ollama, and any OpenAI-compatible or Anthropic-compatible server or gateway (vLLM, LM Studio, LiteLLM). API keys and custom headers are sealed at rest. A connection lists its models; the person turns on the ones they want.
+- Each model has capability switches filled from the provider's metadata or set by hand: vision, tools, image output, and image edit with a mask. Chisel adds no provider list of its own.
+- The person picks a model per job from their enabled models: the chat and plan-reading model (vision and tools), and the image model for the photo view (image output). With no image model, Chisel still works with the live view and the plain render.
+- Floor plans and photos of a home are personal data. They go only to the connections the person chose; the settings page says which model gets which data. Retention is open in #14.
 
 ## Consequences
 
 ### Positive
 
 - Edits are checkable, reproducible and reversible, and every tool an outside assistant uses is the same one the app uses.
-- Swapping a model for a better one changes configuration, not code.
+- Swapping a model for a better one is a setting, not a code change, and any provider works.
 
 ### Negative
 
 - Every new kind of edit needs a new operation and its validation.
-- Many ports to configure; the defaults must work out of the box with one hosted key or one local GPU.
+- Results depend on the models the person picks; a weak image model gives weak photos.
 
 ### Neutral
 
@@ -61,10 +63,11 @@ The research question here is only how an assistant edits the home model reliabl
 | --- | --- |
 | Let the model rewrite the whole home model JSON | Easy to break, hard to validate, no clear diff for the person |
 | Image-only editing chat | Rejected in ADR-006 and ADR-007 (drift) |
-| One provider for everything | No single provider is best or cheapest at plan reading, chat, segmentation, 3D and photos |
+| A built-in default provider or bundled models | The person chooses their AI; Chisel stays a forwarder like Copilot |
 
 ## References
 
 - [Product requirements](../product/requirements.md)
 - ambientCG (CC0 materials): <https://ambientcg.com>
 - Poly Haven (CC0 materials and HDRIs): <https://polyhaven.com>
+- Copilot provider connections: <https://github.com/host39/copilot#adding-providers>
