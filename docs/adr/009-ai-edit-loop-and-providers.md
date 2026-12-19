@@ -1,0 +1,70 @@
+# ADR-009: AI Edit Loop, Versions, and Model Providers
+
+## Status
+
+Proposed (recommended default from the #3 research; the owner may still change it)
+
+## Context
+
+AI owns every edit: the person chats, adds photos, and the assistant changes the design. The requirements ask for in-app chat with a configurable AI, photo uploads, MCP access for outside assistants, and skills, workflows and project context that make edits accurate and reproducible (#5, #6). Earlier ADRs make the home model the source of truth ([ADR-006](./006-home-model-and-floor-plan-intake.md)) and derive every picture from it ([ADR-007](./007-rendering-and-room-consistency.md)).
+
+The research question here is only how an assistant edits the home model reliably; building the chat, MCP server and project management is #5 and #6.
+
+## Decision
+
+### Typed Edit Operations
+
+- The assistant never writes pictures or free-form model JSON. It calls typed operations, for example `set_finish(surface, material)`, `place_object(asset, room, anchor, offset, rotation)`, `move_object`, `remove_object`, `set_light`, `add_camera`, `answer_question(question, choice)`.
+- The server validates each operation against the home model (the room exists, the object fits, the surface is a wall face) and answers with a short plain description of what changed and what it could not do.
+- The same operations are the in-app chat tools and the MCP tools, so an outside assistant and the in-app one have the same powers. MCP adds read tools: list rooms, describe a room, render a room, compare two versions.
+
+### Versions and Comparison
+
+- Every accepted chat turn that changes the model makes a new immutable **version** with its operations, its parent and its photos. Undo is moving back to a parent; branches are allowed, so "Option A" and "Option B" are two named versions.
+- Comparison of two versions of the same room from the same camera is a core screen (#13), because the requirements' validation ends with the person choosing between two treatments.
+
+### Project Context
+
+- Each design holds context the assistant always reads: the home summary (rooms, sizes), the person's stated preferences, the open questions from intake, and the last few versions.
+- Shipped skills describe how to do common edits well (paint a room, swap a floor, place a fixture from a photo, light a room for evening), in plain text the assistant reads, versioned with the app.
+
+### Materials
+
+- Finishes come from a material library: CC0 PBR sets (ambientCG, Poly Haven) bundled or fetched by the server, plus colors by value. A request for a material the library lacks is filled by a generated texture, marked as generated.
+- Paint brand colors are stored as a name and a value only, labeled as an approximation.
+
+### Model Providers
+
+- The chat model, the vision model, the plan reader, the segmenter, the image to 3D model and the photo pass are separate ports, each set by configuration, because the best and cheapest option differs per job.
+- Chat providers follow the same kinds as the owner's other self-hosted apps: OpenAI-compatible (including local servers such as Ollama or vLLM), Anthropic and Gemini. Chisel copies that pattern; it does not depend on another app's code.
+- Floor plans and photos of a home are personal data. With hosted providers they leave the server (hosting default and retention are open in #14); the settings page says which provider gets which data, and a design can be set to local providers only.
+
+## Consequences
+
+### Positive
+
+- Edits are checkable, reproducible and reversible, and every tool an outside assistant uses is the same one the app uses.
+- Swapping a model for a better one changes configuration, not code.
+
+### Negative
+
+- Every new kind of edit needs a new operation and its validation.
+- Many ports to configure; the defaults must work out of the box with one hosted key or one local GPU.
+
+### Neutral
+
+- Prompt quality lives in versioned skill text, so it can be tested like code.
+
+## Alternatives Considered
+
+| Alternative | Why rejected |
+| --- | --- |
+| Let the model rewrite the whole home model JSON | Easy to break, hard to validate, no clear diff for the person |
+| Image-only editing chat | Rejected in ADR-006 and ADR-007 (drift) |
+| One provider for everything | No single provider is best or cheapest at plan reading, chat, segmentation, 3D and photos |
+
+## References
+
+- [Product requirements](../product/requirements.md)
+- ambientCG (CC0 materials): <https://ambientcg.com>
+- Poly Haven (CC0 materials and HDRIs): <https://polyhaven.com>

@@ -1,0 +1,23 @@
+# Architecture Decision Records
+
+This directory captures significant technical decisions for Chisel. Each ADR records **why** a choice was made, not how it is implemented today.
+
+ADRs 001 to 005 are reserved for the shared decisions that come with the template alignment (#1). Chisel's own decisions start at 006.
+
+To add a new ADR:
+
+1. Copy `000-template.md` to a new file with the next number in sequence.
+2. Fill in the sections and set the status.
+3. Update the status of any ADRs this one supersedes.
+
+## Index
+
+- [006 - Home Model and Floor Plan Intake](./006-home-model-and-floor-plan-intake.md)
+- [007 - Rendering and Room Consistency](./007-rendering-and-room-consistency.md)
+- [008 - Reference Image Placement](./008-reference-image-placement.md)
+- [009 - AI Edit Loop, Versions, and Model Providers](./009-ai-edit-loop-and-providers.md)
+- [010 - Walkthrough and Immersive Navigation](./010-walkthrough-and-immersive-navigation.md)
+
+## Research Status
+
+ADRs 006 to 010 come from the research issues #3 and #10. They are recommended defaults: the repository owner reviews them and may change any of them before development starts. Nothing in them was measured on real floor plans or a GPU yet; the validation spike (see [ADR-007](./007-rendering-and-room-consistency.md)) is the first place numbers come from.
