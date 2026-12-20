@@ -1,6 +1,7 @@
 import type { AiCapabilities, OptionResponse, PhotoResponse, RoomDto } from "@chisel/contracts";
 import { fetchCapabilities } from "@web/api/routes/ai";
 import { importLayout, listOptions, readPlan } from "@web/api/routes/design";
+import { Compare } from "@web/routes/home/Compare";
 import { Conversation } from "@web/routes/home/Conversation";
 import { readSvg } from "@web/routes/home/vector";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -69,6 +70,12 @@ export function Designs({
           <p className="text-sm" role="status">
             {current.summary}
           </p>
+          <Compare
+            project={project}
+            current={current}
+            room={selected}
+            previous={options.find((entry) => entry.id === current.parent)}
+          />
           {roles?.chat && (
             <Conversation
               key={current.id + selected}

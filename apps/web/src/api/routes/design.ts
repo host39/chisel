@@ -35,3 +35,19 @@ export async function editOption(id: string, parent: string, body: EditRequest) 
     })
   ).data;
 }
+
+import { request } from "@web/api/client";
+export async function renderRoom(
+  id: string,
+  optionId: string,
+  room: number,
+  side: string,
+  signal: AbortSignal
+) {
+  return (
+    await request(
+      `${project(id)}/options/${encodeURIComponent(optionId)}/preview/${room}/${side}`,
+      signal
+    )
+  ).blob();
+}
