@@ -6,6 +6,7 @@ use chisel_middleware::origin;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppConfig {
+    pub ai: crate::config::ai::Connections,
     pub environment: Environment,
     pub host: String,
     pub port: u16,
@@ -51,6 +52,7 @@ impl AppConfig {
         parser.finish("api.config.env.invalid")?;
 
         Ok(Self {
+            ai: crate::config::ai::Connections::default(),
             environment,
             host,
             port,

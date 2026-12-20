@@ -1,3 +1,4 @@
+pub mod ai;
 mod env_schema;
 mod state;
 

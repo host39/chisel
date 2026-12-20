@@ -18,6 +18,7 @@ use crate::{AppDependencies, create_app};
 /// Local config whose database is unreachable (port 1), so readiness reports `down`.
 pub fn config() -> AppConfig {
     AppConfig {
+        ai: Default::default(),
         environment: Environment::Local,
         host: "127.0.0.1".to_owned(),
         port: 3000,

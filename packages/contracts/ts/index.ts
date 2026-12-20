@@ -1,3 +1,5 @@
+import type { AiCapabilities } from "@contracts/generated/AiCapabilities";
+import type { Recipient } from "@contracts/generated/Recipient";
 // Zod schemas for the API contracts. The Rust structs in `packages/contracts/src/` are the source
 // of truth: `make contracts` regenerates the types in `ts/generated/`, and each schema below must
 // satisfy its generated type, so drift fails `pnpm type-check`.
@@ -50,3 +52,18 @@ export function listResponseSchema<T extends z.ZodType>(item: T) {
 export function detailsResponseSchema<T extends z.ZodType>(data: T) {
   return z.object({ data });
 }
+
+export type { AiCapabilities, Recipient };
+
+const recipientSchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+}) satisfies z.ZodType<Recipient>;
+
+export const aiCapabilitiesSchema = detailsResponseSchema(
+  z.object({
+    chat: recipientSchema.nullable(),
+    vision: recipientSchema.nullable(),
+    image: recipientSchema.nullable(),
+  }) satisfies z.ZodType<AiCapabilities>
+);

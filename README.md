@@ -10,11 +10,11 @@
 
 </div>
 
-See how your own home could look before you spend money on the interior. Start from a floor plan, add reference photos, and ask an AI of your choice for changes to colours, finishes, fixtures and furniture.
+See how your own home could look before you spend money on the interior. Start from a floor plan, add reference photos, and ask the design assistant for changes to colours, finishes, fixtures and furniture.
 
 ## Status
 
-The web client checks connectivity to the API. Follow the [roadmap](https://github.com/host39/chisel/issues) for the design features.
+The web client checks connectivity to the API. Operators can [configure AI on the server](docs/env.md#ai-connections) and check which models are available. Follow the [roadmap](https://github.com/host39/chisel/issues) for the design features.
 
 ## Docs
 
