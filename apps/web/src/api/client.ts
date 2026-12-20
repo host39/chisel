@@ -32,21 +32,28 @@ export function setBearer(value?: string) {
   bearer = value;
 }
 
+type Options = { method?: "POST" | "PUT" | "DELETE"; body?: unknown };
 export async function apiFetch<T>(
   path: string,
   schema: ResponseSchema<T>,
   signal?: AbortSignal,
-  options: { method?: "POST" | "PUT" | "DELETE"; body?: unknown } = {}
+  options: Options = {}
 ): Promise<T> {
+  const response = await request(path, signal, options);
+  return schema.parse(response.status === 204 ? undefined : await response.json());
+}
+export async function request(path: string, signal?: AbortSignal, options: Options = {}) {
   const token = bearer;
   const response = await fetch(`${API_URL}${path}`, {
     signal,
     method: options.method,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: options.body instanceof Blob ? options.body : JSON.stringify(options.body),
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       [REQUEST_ID_HEADER]: crypto.randomUUID(),
-      ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(options.body === undefined || options.body instanceof Blob
+        ? {}
+        : { "Content-Type": "application/json" }),
     },
   });
 
@@ -65,5 +72,5 @@ export async function apiFetch<T>(
     throw error;
   }
 
-  return schema.parse(response.status === 204 ? undefined : await response.json());
+  return response;
 }
