@@ -7,10 +7,12 @@
 //! JSON fields are camelCase on the wire. This crate must not depend on core, database, or
 //! HTTP framework crates.
 
+pub mod ai;
 pub mod envelopes;
 pub mod error;
 pub mod health;
 
+pub use crate::ai::{AiCapabilities, Recipient};
 pub use crate::envelopes::{DetailsResponse, ListResponse};
 pub use crate::error::ErrorResponse;
 pub use crate::health::{HealthResponse, ReadyResponse, RootResponse};

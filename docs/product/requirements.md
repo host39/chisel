@@ -13,7 +13,13 @@ Chisel helps a person who cannot draw picture how their home could look before p
 ### Additional project details
 
 - Use the Chisel repository. Accept a floor plan and build a coherent 3D version. Accept photos plus placement instructions, e.g. extract a specific sink from a reference image and render it at the correct spot. Support conversational changes to wall colors, patterns, art, decorations and individual rooms.
-- Use a deployed server for high-quality rendering and project management, plus MCP for remote AI control. Provide in-app chat with configurable AI and photo uploads. Add skills, workflows and project context that help the AI deliver accurate edits. AI owns edits; there is no manual-editor requirement.
+- Use a deployed server for high-quality rendering and project management, plus MCP for remote AI control. Provide in-app chat and photo uploads when the required AI roles are available. Add skills, workflows and project context that help the AI deliver accurate edits. AI owns edits; there is no manual-editor requirement.
+
+### AI Connections and Privacy
+
+The operator assigns chat, vision and image models in a [server configuration file](../env.md#ai-connections). The app hides features that need a missing role and hides all AI controls when no roles are configured. Users can review designs without setting up a provider. Provider setup and model switching belong exclusively to the server.
+
+Before uploading a plan or photo, show which provider and model will receive it and for what purpose. Only send data to the disclosed recipients. Deleting a design deletes its uploaded plans and photos, including any associated crops. Keep uploads out of logs and caches.
 
 ## Viewing and scope
 

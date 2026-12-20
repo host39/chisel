@@ -18,7 +18,9 @@ pub struct ApiContext {
 impl ApiContext {
     /// Builds the context from the process environment. Must run inside a Tokio runtime.
     pub async fn create() -> Result<Self, BoxError> {
-        let config = AppConfig::parse(&Env::load())?;
+        let env = Env::load();
+        let mut config = AppConfig::parse(&env)?;
+        config.ai = crate::config::ai::Connections::load(&env)?;
         chisel_logger::init(LoggerOptions {
             environment: config.environment,
             level: config.log_level,

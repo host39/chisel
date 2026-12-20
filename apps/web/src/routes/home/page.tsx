@@ -1,5 +1,6 @@
 import { fetchHealth } from "@web/api/routes/health";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import { Recipients } from "@web/components/Recipients";
 import { useEffect, useState } from "react";
 
 const messages = {
@@ -54,6 +55,7 @@ export default function HomePage() {
         >
           {status === "unavailable" ? "Try Again" : "Check Connection"}
         </button>
+        {status === "connected" && <Recipients />}
       </div>
     </div>
   );

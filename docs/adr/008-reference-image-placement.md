@@ -10,13 +10,13 @@ A person adds a photo and asks to place something specific from it ("this sink, 
 
 Three pieces are needed: find the object in the photo, give it a size and a shape the home model can hold, and make it look like the photo in the final picture.
 
-Chisel is provider agnostic and runs no model itself ([ADR-009](./009-ai-edit-loop-and-providers.md)), so each piece must work through the person's own AI connections: vision chat models (which can name an object and give its bounding box) and image models (which take extra reference images and keep their look). Specialist tools exist (promptable segmentation such as SAM 3, single-image to 3D such as TRELLIS.2), but they have no common provider API, so Chisel does not depend on them.
+Chisel is provider agnostic and runs no model itself ([ADR-009](./009-ai-edit-loop-and-providers.md)), so each piece must work through the AI roles configured on the server: vision chat models (which can name an object and give its bounding box) and image models (which take extra reference images and keep their look). Specialist tools exist (promptable segmentation such as SAM 3, single-image to 3D such as TRELLIS.2), but they have no common provider API, so Chisel does not depend on them.
 
 ## Decision
 
 ### Pipeline
 
-1. **Identify.** The person's vision model reads the request and the photo, names the object ("undermount sink, white ceramic") and returns its bounding box. If the photo holds several candidates, the person picks one by tapping, not drawing. The crop of that box is kept as the reference cutout.
+1. **Identify.** The configured vision model reads the request and the photo, names the object ("undermount sink, white ceramic") and returns its bounding box. If the photo holds several candidates, the person picks one by tapping, not drawing. The crop of that box is kept as the reference cutout.
 2. **Size.** The size comes from, in order: dimensions the person states, dimensions in a product page or label the person pasted, then a category prior (a table of typical sizes per object category, for example a bathroom sink basin 500 to 600 mm wide) refined by a vision language model's estimate. The chosen size and its source are shown, and the person can correct it in chat.
 3. **Shape.** A parametric proxy of the category (a basin for a sink, a cylinder for a lamp, a box for a cabinet) is built in plain code at the size from step 2, with the photo's dominant colors for the live view. The proxy fixes position, scale, shadow and occlusion; it does not need to look like the photo.
 4. **Place.** The assistant places the object with a typed edit operation ([ADR-009](./009-ai-edit-loop-and-providers.md)): target room, anchor (floor, wall, counter, ceiling), offset and rotation. Placement rules in plain code keep it out of walls and doors, on its support surface and at a plausible height for its category (a sink rim about 850 mm). If the room or spot is ambiguous, the assistant asks.
@@ -56,7 +56,7 @@ Chisel is provider agnostic and runs no model itself ([ADR-009](./009-ai-edit-lo
 | Paste the object into the picture with an image model only | No size or position in the home model; the object drifts or disappears in the next view |
 | Retrieve a similar model from a furniture catalog | Loses "this exact sink"; catalogs with open licenses are small. Kept as a fallback idea |
 | Ask the person to measure and draw the object | Against the no-drawing promise |
-| Bundle SAM 3 and an image to 3D model on the server | Chisel runs no model and needs no GPU; the person picks their AI |
+| Bundle SAM 3 and an image to 3D model on the server | The operator supplies vision and image services, so Chisel needs no GPU |
 
 ## References
 

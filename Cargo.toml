@@ -12,6 +12,7 @@ publish = false
 license = "PolyForm-Noncommercial-1.0.0"
 
 [workspace.dependencies]
+url = "2.5.9"
 # Internal crates
 chisel-contracts = { path = "packages/contracts" }
 chisel-core = { path = "packages/core" }

@@ -1,5 +1,6 @@
 //! Route modules. Each exposes `router()` with its OpenAPI-documented handlers; mount it here.
 
+pub mod ai;
 #[cfg(feature = "docs")]
 pub mod docs;
 pub mod health;
@@ -25,5 +26,7 @@ pub struct ApiDoc;
 /// Every documented route, collected into one router plus the OpenAPI document.
 pub fn router() -> OpenApiRouter<AppState> {
     // utoipa fills `info.license` from the workspace `license` in Cargo.toml.
-    OpenApiRouter::with_openapi(ApiDoc::openapi()).merge(health::router())
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(health::router())
+        .merge(ai::router())
 }
