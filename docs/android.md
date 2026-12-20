@@ -33,3 +33,7 @@ bash apps/android/build.sh
 ```
 
 The [build script](../apps/android/build.sh) builds the web client, checks origin handling, compiles the Java host and verifies the APK certificate and alignment. The result is `apps/android/out/chisel-debug.apk`. See [ADR-011](./adr/011-android-client.md) for the application boundary.
+
+## CI Installation Check
+
+When a pull request changes the Android host or its build workflow, CI starts a fresh Android 15 emulator, installs the debug APK and checks that the server chooser appears in the accessibility tree. You can also run the Android workflow manually. This check stays offline inside the app. Test the camera, document picker and a shared home on a device with a trusted server before rollout.
