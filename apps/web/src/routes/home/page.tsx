@@ -1,7 +1,7 @@
 import { ApiError } from "@web/api/client";
 import { authenticate, connection, signOut } from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
-import { Recipients } from "@web/components/Recipients";
+import { Homes } from "@web/routes/home/Homes";
 import { type SubmitEvent, useEffect, useState } from "react";
 
 type Status = "checking" | "unavailable" | "setup" | "login" | "local" | "connected";
@@ -72,6 +72,8 @@ export default function HomePage() {
       setBusy(false);
     }
   }
+  if (status === "local" || status === "connected")
+    return <Homes name={name} logout={logout} busy={busy} />;
   return (
     <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-sm flex-col justify-center">
       <PageTitle />
@@ -84,18 +86,6 @@ export default function HomePage() {
           <button className="primary mt-6" type="button" onClick={() => setStatus("checking")}>
             Try Again
           </button>
-        </>
-      )}
-      {(status === "connected" || status === "local") && (
-        <>
-          <h1 className="display">{name || "Chisel"}</h1>
-          <p role="status">Connected to the server.</p>
-          <Recipients />
-          {name && (
-            <button type="button" className="primary mt-8" disabled={busy} onClick={logout}>
-              Sign Out
-            </button>
-          )}
         </>
       )}
       {message && (
