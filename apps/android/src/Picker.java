@@ -44,11 +44,12 @@ final class Picker extends WebChromeClient {
                 camera.setClipData(ClipData.newRawUri("Photo", capture));
                 activity.startActivityForResult(camera, CAPTURE);
             } else {
-                boolean vector = Arrays.asList(params.getAcceptTypes()).contains("image/svg+xml");
+                String[] types = Origin.documentTypes(params.getAcceptTypes());
                 Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType(vector ? "image/svg+xml" : "image/*");
-                if (!vector) picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg", "image/png"});
+                        .setType(types.length == 1 ? types[0]
+                                : Arrays.asList(types).contains("application/pdf") ? "*/*" : "image/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, types);
                 activity.startActivityForResult(picker, BROWSE);
             }
         } catch (ActivityNotFoundException | SecurityException | IOException unavailable) {

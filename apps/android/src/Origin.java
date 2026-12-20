@@ -34,8 +34,24 @@ final class Origin {
                 || path.equals("chisel-lockup.svg") ? path : null;
     }
 
+    // WebView versions may group multiple accept types in one comma-separated entry.
+    static String[] documentTypes(String[] accepted) {
+        for (String group : accepted) {
+            for (String value : group.split(",")) {
+                switch (value.trim()) {
+                    case ".svg":
+                    case "image/svg+xml": return new String[]{"image/svg+xml"};
+                    case "application/pdf":
+                        return new String[]{"image/jpeg", "image/png", "image/webp", "application/pdf"};
+                    default: break;
+                }
+            }
+        }
+        return new String[]{"image/jpeg", "image/png"};
+    }
+
     static String policy(String server) {
-        return "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
+        return "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; "
                 + "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; "
                 + "base-uri 'none'; frame-ancestors 'none'; form-action 'none'; "
                 + "connect-src " + (server == null ? "'none'" : server);

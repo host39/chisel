@@ -61,6 +61,7 @@ final class BundledClient extends WebViewClient {
     private static String type(String path) {
         String extension = path.substring(path.lastIndexOf('.') + 1);
         switch (extension) {
+            case "mjs":
             case "js": return "text/javascript";
             case "wasm": return "application/wasm";
             case "svg": return "image/svg+xml";
