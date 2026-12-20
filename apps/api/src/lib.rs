@@ -10,31 +10,27 @@ pub mod routes;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::middleware::{from_fn, from_fn_with_state};
-use chisel_core::{NoopTokenVerifier, RejectingTokenVerifier, TokenVerifier};
+use axum::middleware::from_fn;
 use chisel_database::DbPool;
 use chisel_middleware::{
-    CorsOptions, auth, cors, deadline, not_found, request_id, request_logger, security_headers,
+    CorsOptions, cors, deadline, request_id, request_logger, security_headers,
 };
+use rsauth::RsAuth;
 
 pub use crate::config::{AppConfig, AppState};
 
-pub struct AppDependencies {
-    pub config: AppConfig,
-    pub db: DbPool,
-    /// Overrides the verifier chosen from `AUTH_DISABLED`. Pass a real implementation here when
-    /// the project adds authentication.
-    pub token_verifier: Option<Arc<dyn TokenVerifier>>,
+struct AppDependencies {
+    config: AppConfig,
+    db: DbPool,
+    auth: Option<RsAuth>,
 }
 
-pub fn create_app(dependencies: AppDependencies) -> Router {
-    let AppDependencies {
-        config,
-        db,
-        token_verifier,
-    } = dependencies;
-
-    let verifier = token_verifier.unwrap_or_else(|| default_verifier(&config));
+fn create_app(dependencies: AppDependencies) -> Router {
+    let AppDependencies { config, db, auth } = dependencies;
+    assert!(
+        auth.is_some() || (config.auth_disabled && config.environment.is_local()),
+        "protected routes require an authentication provider"
+    );
     let cors_options = CorsOptions {
         allow_localhost: config.environment.is_local(),
         allowed_origins: config.cors_allowed_origins.clone(),
@@ -44,13 +40,9 @@ pub fn create_app(dependencies: AppDependencies) -> Router {
         db,
     };
 
-    let (router, openapi) = routes::router().split_for_parts();
+    let (guarded, openapi) = routes::router(auth.as_ref()).split_for_parts();
 
-    // `layer` wraps everything added before it, so the last layer is the outermost. The docs
-    // routes join after the guard: they exist only in `local` and need no token there.
-    let guarded = router
-        .fallback(not_found)
-        .layer(from_fn_with_state(verifier, auth));
+    // Local documentation has its own public routes.
     #[cfg(feature = "docs")]
     let guarded = if state.config.environment.is_local() {
         guarded.merge(routes::docs::router(openapi))
@@ -67,12 +59,4 @@ pub fn create_app(dependencies: AppDependencies) -> Router {
         .layer(from_fn(security_headers))
         .layer(cors(cors_options))
         .with_state(state)
-}
-
-fn default_verifier(config: &AppConfig) -> Arc<dyn TokenVerifier> {
-    if config.auth_disabled {
-        Arc::new(NoopTokenVerifier)
-    } else {
-        Arc::new(RejectingTokenVerifier)
-    }
 }

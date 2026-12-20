@@ -1,6 +1,7 @@
-use axum::Json;
 use axum::extract::State;
+use axum::{Extension, Json};
 use chisel_contracts::{AiCapabilities, DetailsResponse, ErrorResponse};
+use chisel_middleware::UserId;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -19,7 +20,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         (status = UNAUTHORIZED, description = "Authentication required", body = ErrorResponse)
     )
 )]
-async fn capabilities(State(state): State<AppState>) -> Json<DetailsResponse<AiCapabilities>> {
+async fn capabilities(
+    State(state): State<AppState>,
+    _: Extension<UserId>,
+) -> Json<DetailsResponse<AiCapabilities>> {
     Json(DetailsResponse {
         data: state.config.ai.capabilities(),
     })
@@ -27,26 +31,48 @@ async fn capabilities(State(state): State<AppState>) -> Json<DetailsResponse<AiC
 
 #[cfg(test)]
 mod tests {
-    use axum::http::StatusCode;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
     use chisel_database::Env;
     use serde_json::json;
 
     use crate::config::ai::Connections;
-    use crate::helpers::testing::{app_with, config, get};
+    use crate::helpers::testing::{
+        app_with, config, get, protected_app, register, send, signed_in,
+    };
 
     const PATH: &str = "/ai/capabilities";
 
     #[tokio::test]
     async fn disabled_and_protected() {
-        let mut settings = config();
-        let response = get(app_with(settings.clone(), None), PATH).await;
+        let response = get(app_with(config(), None), PATH).await;
         assert_eq!(
             response.body,
             json!({"data":{"chat":null,"vision":null,"image":null}})
         );
-        settings.auth_disabled = false;
+        let response = get(protected_app(config()).await, PATH).await;
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED);
         assert_eq!(
-            get(app_with(settings, None), PATH).await.status,
+            response.body["requestId"],
+            response.headers["x-request-id"].to_str().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn revoked_session_loses_access_immediately() {
+        let app = protected_app(config()).await;
+        let token = register(&app).await;
+        assert_eq!(signed_in(&app, PATH, &token).await.status, StatusCode::OK);
+        let logout = Request::post("/auth/logout")
+            .header("Authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            send(app.clone(), logout).await.status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            signed_in(&app, PATH, &token).await.status,
             StatusCode::UNAUTHORIZED
         );
     }

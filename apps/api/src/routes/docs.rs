@@ -40,7 +40,7 @@ mod tests {
     use axum::http::header::CONTENT_SECURITY_POLICY;
     use chisel_core::Environment;
 
-    use crate::helpers::testing::{app, app_with, config, get};
+    use crate::helpers::testing::{app, config, get, protected_app, register, signed_in};
     use crate::routes::docs::SWAGGER_UI_POLICY;
 
     #[tokio::test]
@@ -54,6 +54,22 @@ mod tests {
         );
         assert!(response.body["paths"]["/health/ready"].is_object());
         assert!(response.body["components"]["schemas"]["ErrorResponse"].is_object());
+    }
+
+    #[tokio::test]
+    async fn documents_the_guard_only_when_enabled() {
+        let local = get(app(), "/doc").await;
+        assert!(local.body["paths"]["/ai/capabilities"]["get"]["security"].is_null());
+        let signed = get(protected_app(config()).await, "/doc").await;
+        assert_eq!(
+            signed.body["components"]["securitySchemes"]["bearerAuth"]["scheme"],
+            "bearer"
+        );
+        assert_eq!(
+            signed.body["paths"]["/ai/capabilities"]["get"]["security"],
+            serde_json::json!([{"bearerAuth": []}])
+        );
+        assert!(signed.body["paths"]["/health/ready"]["get"]["security"].is_null());
     }
 
     #[tokio::test]
@@ -76,8 +92,10 @@ mod tests {
                 environment,
                 ..config()
             };
+            let app = protected_app(settings).await;
+            let token = register(&app).await;
             for path in ["/doc", "/ui", "/ui/"] {
-                let response = get(app_with(settings.clone(), None), path).await;
+                let response = signed_in(&app, path, &token).await;
                 assert_eq!(response.status, StatusCode::NOT_FOUND, "{path}");
             }
         }

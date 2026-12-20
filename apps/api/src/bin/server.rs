@@ -1,5 +1,6 @@
 //! HTTP server and one-shot migration command.
 
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 use chisel_api::helpers::bootstrap::ApiContext;
@@ -14,7 +15,11 @@ async fn main() -> Result<ExitCode, BoxError> {
     match (args.next(), args.next()) {
         (None, None) => Ok(run().await),
         (Some(command), None) if command == "migrate" => Ok(migrate::execute().await),
-        _ => Err("usage: server [migrate]".into()),
+        (Some(command), None) if command == "generate-auth-setup" => {
+            writeln!(io::stdout().lock(), "{}", rsauth::opaque::generate_setup())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => Err("usage: server [migrate | generate-auth-setup]".into()),
     }
 }
 

@@ -67,16 +67,13 @@ pub async fn ready(State(state): State<AppState>) -> (StatusCode, Json<ReadyResp
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
-    use chisel_core::RejectingTokenVerifier;
     use chisel_database::{DbConfig, Env};
     use chisel_middleware::REQUEST_ID_HEADER;
     use serde_json::json;
 
-    use crate::helpers::testing::{app, app_with, config, get, send};
+    use crate::helpers::testing::{app, app_with, config, get, protected_app, send};
 
     #[tokio::test]
     async fn root_returns_api_info() {
@@ -140,15 +137,13 @@ mod tests {
 
     #[tokio::test]
     async fn health_stays_public_when_auth_is_enabled() {
-        let verifier = Some(Arc::new(RejectingTokenVerifier) as Arc<_>);
-        let response = get(app_with(config(), verifier), "/health").await;
+        let response = get(protected_app(config()).await, "/health").await;
         assert_eq!(response.status, StatusCode::OK);
     }
 
     #[tokio::test]
     async fn other_routes_require_a_token_when_auth_is_enabled() {
-        let verifier = Some(Arc::new(RejectingTokenVerifier) as Arc<_>);
-        let response = get(app_with(config(), verifier), "/missing").await;
+        let response = get(protected_app(config()).await, "/missing").await;
         assert_eq!(response.status, StatusCode::UNAUTHORIZED);
         assert_eq!(response.body["code"], "UNAUTHORIZED");
     }

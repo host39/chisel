@@ -6,63 +6,37 @@ Accepted
 
 ## Context
 
-Many projects built from this template need people to sign in, keep sessions, and hold roles. The template deliberately ships without an authentication provider: the `auth` middleware checks bearer tokens through the core `TokenVerifier` port, and the only adapters are `NoopTokenVerifier` and `RejectingTokenVerifier`. A project that needs real authentication has to fill that gap itself.
-
-Authentication is security sensitive and easy to get subtly wrong: password storage, session tokens, lockout, rate limits, provider token checks, and role checks all need care. When each project writes its own, the code drifts between projects, and a fix in one never reaches the others.
-
-[rsauth](https://github.com/atb00ker/rsauth) is our shared authentication and authorization library, and it targets the same stack as this template: sqlx and Postgres, an optional axum adapter with routes, a guard layer, and extractors, utoipa OpenAPI routes, its own `auth` schema and migrations, and the `@rsauth/contracts` TypeScript package for the web app. Its workspace pins the same external crate versions as this template.
+Chisel needs a verified account identity for each person's homes, plans and photos. The starter could bypass authentication locally or reject tokens. It had no sign-in flow or session store.
 
 ## Decision
 
-When a project built from this template needs authentication or authorization, it uses rsauth. It does not implement password handling, session tokens, sign-in providers, account administration, or role checks itself. Projects that need no authentication keep the template as it is.
+Use [RSAuth](https://github.com/atb00ker/rsauth) for authentication and account administration. Chisel enables OPAQUE password sign-in and bearer sessions. The client handles the password locally. The server stores hashes of session tokens. RSAuth owns lockout, rate limits, roles, registration and revocation. Chisel checks which records the authenticated caller may access.
 
-rsauth is pinned to a release tag, or to a commit (`rev`) until rsauth publishes one, and the web package is installed from the same tag or commit.
-
-### Why rsauth
-
-- One place for security fixes and new sign-in methods: OPAQUE passwords (the server never sees the password), Microsoft Entra ID, OpenID Connect providers (Google, Authelia, and others), and passwordless email codes, chosen at startup. Two-factor and passkeys are designed in rsauth and arrive there, not in each project.
-- Opaque bearer session tokens stored only as hashes, so sessions are revocable at once and need no signing keys.
-- Account lockout, per-IP failure limits, and rate limits on the public routes, with trusted-proxy handling.
-- Roles (`administrator`, `manager`, `user`), account administration, first-run setup, self-signup with approval, and password recovery by email.
-- The same sqlx, Postgres, axum, and utoipa stack and crate versions as the template, so Cargo builds one copy of each.
+Pin the Rust facade to a release tag, or to a commit (`rev`) until there is a release. Use the same revision for the web contracts. Follow the [integration guide](https://github.com/atb00ker/rsauth/blob/68aa834a7e79c2d94bea785f98fd305ccb77cde1/docs/integration.md) for the pinned revision and see [server configuration](../env.md#authentication) for setup.
 
 ### Integration Rules
 
-- Projects that add rsauth run `rsauth::migrate` before application migrations in the shared migration path used at startup and by manual commands. When `AUTO_MIGRATE=false`, verify both schemas at startup without changing them ([ADR-002](./002-database-migrations-and-seed.md)).
-- **Users.** Application tables reference `auth.users (id)`. Projects keep no user table of their own.
-- **One adapter.** All rsauth usage outside the composition root stays in one adapter module in `packages/middleware`. It maps rsauth's `AuthError` into the project's `HttpError` (and into `DomainError` where a service needs it) and turns rsauth's caller into the project's own caller type, so handlers never name rsauth types. Core and domain code do not import rsauth ([ADR-001](./001-domain-driven-design.md)).
-- **Routes and guard.** Projects mount rsauth's axum router (for example at `/api/auth`) and put rsauth's guard in front of their protected routes. They do not wrap rsauth in a `TokenVerifier` adapter: the guard already reloads the account on every request, so disabled accounts and revoked sessions lose access at once, and it carries roles, which a bearer-token check does not. The template's `auth` middleware and `TokenVerifier` port are replaced by rsauth in such a project.
-- **Web app.** The web app uses `@rsauth/contracts` for types, Zod schemas, route paths, and error codes ([ADR-004](./004-contracts-and-type-sharing.md)). It does not copy rsauth's DTOs into the project's own contracts.
-- **Tests.** Tests use rsauth's `testing` feature (the real services, router, and guard on in-memory fakes), so they need no database. Tests against Postgres stay behind `#[ignore]` like the project's own.
-
-The step-by-step wiring lives in rsauth's [integration guide](https://github.com/atb00ker/rsauth/blob/main/docs/integration.md); projects follow it rather than a copy in this repository.
+- **Migrations.** Startup and manual migration commands run `rsauth::migrate` before application migrations. With `AUTO_MIGRATE=false`, startup verifies both schemas without changing them ([ADR-002](./002-database-migrations-and-seed.md)).
+- **Users.** Application tables reference `auth.users (id)`. RSAuth owns the account records.
+- **Routes and guard.** The API mounts the provider's router for `/auth` and `/admin`. Its guard protects Chisel's application routes and reloads the account on every request. Disabled accounts and revoked sessions lose access immediately. Health checks remain public.
+- **Caller.** The adapter in `packages/middleware` maps the verified caller to `Extension<UserId>` for handlers. The guard returns provider errors directly. Core and domain code stay independent of RSAuth ([ADR-001](./001-domain-driven-design.md)).
+- **Local development.** Only `ENVIRONMENT=local` allows `AUTH_DISABLED=true`. In this mode the API omits provider routes and injects `dev-user`. The database still receives the auth schema.
+- **Web app.** Use `@rsauth/contracts` for types, Zod schemas, paths and error codes ([ADR-004](./004-contracts-and-type-sharing.md)). Keep provider DTOs out of Chisel's contracts.
+- **Tests.** Use the provider's `testing` feature for real services, routers and guards with in-memory fakes. Keep PostgreSQL tests behind `#[ignore]`.
 
 ## Consequences
 
-### Positive
-
-- Security fixes and new sign-in methods land once and reach every project with a version bump.
-- Projects write far less code, and none of it is security-critical credential handling.
-- Roles, error codes, and the auth screens' API behave the same in every project.
-
-### Negative
-
-- Projects depend on rsauth's release cadence and follow its upgrade steps ([CHANGELOG](https://github.com/atb00ker/rsauth/blob/main/CHANGELOG.md)) when they move to a new tag.
-- The database holds an extra `auth` schema with its own migration history.
-- Some sign-in methods (Microsoft, OpenID Connect, SMTP) build aws-lc-rs, which needs a C compiler in every build image.
-
-### Neutral
-
-- The template itself stays free of authentication: rsauth is not a dependency here, and the `TokenVerifier` port and its two adapters remain for projects without auth or with a gateway in front.
-- A project that needs a method rsauth lacks adds it to rsauth, not to the project.
+- Provider upgrades deliver shared security fixes. Follow the [upgrade notes](https://github.com/atb00ker/rsauth/blob/main/CHANGELOG.md) and review the [dependency policy](../../deny.toml) when changing revisions.
+- The database holds an extra `auth` schema with its own migration history. Operators must preserve the OPAQUE setup across deployments.
+- Additional sign-in methods belong in RSAuth. Enabling Microsoft, OpenID Connect or SMTP can introduce a C compiler requirement for aws-lc-rs.
 
 ## Alternatives Considered
 
 | Alternative | Why rejected |
 | --- | --- |
-| Authentication built in each project | Duplicated, security-sensitive code that drifts; fixes do not reach other projects |
-| A hosted identity provider only, with no local accounts | Not every deployment has one, self-hosted projects need local accounts, and roles and administration would still be per project; rsauth already accepts Microsoft and OpenID Connect providers when one exists |
-| Other Rust auth crates | None covers sign-in, sessions, lockout, roles, and administration on sqlx, Postgres, and axum with matching versions and a typed web package; adapting one would be its own project |
+| Authentication built in each project | Duplicates security-sensitive code and requires separate fixes in every project |
+| A hosted identity provider only, with no local accounts | Self-hosted deployments need local accounts. RSAuth also supports external identity providers |
+| Other Rust auth crates | Chisel would have to integrate sign-in, sessions, lockout, roles and administration with its Rust stack and shared web contracts |
 | Wrap rsauth in a `TokenVerifier` adapter behind the template's `auth` middleware | Keeps a second guard, loses rsauth's routes and role checks, and adds code that only forwards calls |
 
 ## References
