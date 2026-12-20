@@ -16,3 +16,10 @@ pub struct ProjectResponse {
     pub name: String,
     pub context: String,
 }
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct PhotoResponse {
+    pub id: String,
+    pub purpose: String,
+}

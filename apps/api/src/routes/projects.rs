@@ -17,7 +17,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list, create))
         .routes(routes!(get, update, delete))
 }
-fn service(state: AppState, user: UserId) -> Result<ProjectService<SqlxProjects>, HttpError> {
+pub(super) fn service(
+    state: AppState,
+    user: UserId,
+) -> Result<ProjectService<SqlxProjects>, HttpError> {
     Ok(ProjectService(SqlxProjects::for_caller(state.db, &user.0)?))
 }
 fn response(project: Project) -> ProjectResponse {

@@ -142,3 +142,9 @@ Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature
 ### First Sign-In
 
 When password authentication is enabled, open Chisel and use the server setup token to create the first owner. Choose a username and a password of at least 12 characters. The password stays on the client during registration and login. The web client holds the bearer token in memory, so a reload requires signing in again. Sign Out asks the server to revoke the session. Use HTTPS for the web app and its API outside local development.
+
+### Private Images
+
+Each project can hold one floor plan and multiple reference photos. The server accepts JPEG and PNG up to 12 MiB, 8,192 pixels per side and 16 megapixels. It applies orientation, flattens transparency on white and stores a new JPEG in PostgreSQL. That removes embedded location metadata. Visible text, people and addresses remain in the image. Uploading alone sends nothing to an AI provider.
+
+Budget database and backup space for these images. Removing a home deletes its images in the same transaction. Existing backups retain their own copies until the backup retention period ends.

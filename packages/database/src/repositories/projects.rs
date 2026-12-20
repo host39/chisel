@@ -3,8 +3,8 @@ use chisel_core::{DomainError, DomainResult, Project, ProjectDetails, ProjectRep
 use uuid::Uuid;
 
 pub struct SqlxProjects {
-    pool: DbPool,
-    owner: Option<Uuid>,
+    pub(super) pool: DbPool,
+    pub(super) owner: Option<Uuid>,
 }
 impl SqlxProjects {
     pub fn for_caller(pool: DbPool, caller: &str) -> DomainResult<Self> {
