@@ -1,0 +1,27 @@
+import {
+  detailsResponseSchema,
+  type LayoutDto,
+  listResponseSchema,
+  optionSchema,
+} from "@chisel/contracts";
+import { apiFetch } from "@web/api/client";
+import API from "@web/api/endpoints";
+
+const project = (id: string) => `${API.projects}/${encodeURIComponent(id)}`;
+const option = detailsResponseSchema(optionSchema);
+
+export async function listOptions(id: string, signal: AbortSignal) {
+  return (await apiFetch(`${project(id)}/options`, listResponseSchema(optionSchema), signal)).items;
+}
+export async function importLayout(id: string, layout: LayoutDto) {
+  return (
+    await apiFetch(`${project(id)}/layout`, option, undefined, { method: "POST", body: layout })
+  ).data;
+}
+export async function readPlan(id: string, photo: string) {
+  return (
+    await apiFetch(`${project(id)}/read-plan/${encodeURIComponent(photo)}`, option, undefined, {
+      method: "POST",
+    })
+  ).data;
+}

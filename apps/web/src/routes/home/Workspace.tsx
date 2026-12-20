@@ -2,6 +2,7 @@ import type { PhotoResponse, ProjectResponse } from "@chisel/contracts";
 import { ApiError } from "@web/api/client";
 import { addPhoto, listPhotos, type Purpose, removePhoto } from "@web/api/routes/photos";
 import { Photo } from "@web/components/Photo";
+import { Designs } from "@web/routes/home/Designs";
 import { useEffect, useRef, useState } from "react";
 
 type Props = { home: ProjectResponse; edit: () => void; back: () => void };
@@ -92,6 +93,7 @@ export function Workspace({ home, edit, back }: Props) {
       {load === "ready" && (
         <div className="grid items-start gap-8 lg:grid-cols-[2fr_1fr]">
           <section>
+            <Designs project={home.id} plan={plan?.id} />
             {plan ? (
               <figure>
                 <div className="flex h-[55svh] items-center justify-center overflow-hidden bg-white">
