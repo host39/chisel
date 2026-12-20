@@ -12,7 +12,7 @@ publish = false
 license = "PolyForm-Noncommercial-1.0.0"
 
 [workspace.dependencies]
-base64 = "0.22.1"
+base64 = "0.23.1"
 reqwest = {version="0.12",default-features=false,features=["rustls-tls","json","multipart"]}
 image = {version="0.25",default-features=false,features=["jpeg","png"]}
 async-trait = "0.1.92"
