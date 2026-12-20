@@ -17,4 +17,21 @@ pub struct TableDoc {
     pub omitted_columns: &'static [OmittedColumn],
 }
 
-pub const SCHEMA_TABLES: &[TableDoc] = &[];
+pub const SCHEMA_TABLES: &[TableDoc] = &[TableDoc {
+    name: "projects",
+    summary: "Private homes",
+    omitted_columns: &[
+        OmittedColumn {
+            name: "name",
+            reason: "Private home name",
+        },
+        OmittedColumn {
+            name: "context",
+            reason: "Private project notes",
+        },
+        OmittedColumn {
+            name: "owner_id",
+            reason: "Private account association",
+        },
+    ],
+}];

@@ -297,14 +297,17 @@ dependencies = [
 name = "chisel-core"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "serde_json",
  "thiserror",
+ "uuid",
 ]
 
 [[package]]
 name = "chisel-database"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "chisel-core",
  "chisel-logger",
  "rsauth",
@@ -312,6 +315,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
