@@ -5,6 +5,7 @@ use uuid::Uuid;
 /// Each repository is scoped to one caller, including reads by ID.
 #[async_trait::async_trait]
 pub trait ProjectRepository: Send + Sync {
+    async fn covers(&self) -> DomainResult<Vec<ProjectCover>>;
     async fn list(&self) -> DomainResult<Vec<Project>>;
     async fn get(&self, id: Uuid) -> DomainResult<Option<Project>>;
     async fn create(&self, details: ProjectDetails) -> DomainResult<Project>;
@@ -24,4 +25,13 @@ pub trait PhotoRepository: Send + Sync {
     ) -> DomainResult<Option<Photo>>;
     async fn content(&self, project: Uuid, photo: Uuid) -> DomainResult<Option<Vec<u8>>>;
     async fn remove(&self, project: Uuid, photo: Uuid) -> DomainResult<bool>;
+}
+
+/// A gallery projection excludes image contents, notes and pending proposals.
+pub struct ProjectCover {
+    pub id: Uuid,
+    pub cover_photo: Option<Uuid>,
+    pub has_plan: bool,
+    pub option_count: i32,
+    pub rooms: Vec<crate::Room>,
 }

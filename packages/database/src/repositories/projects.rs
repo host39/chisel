@@ -35,6 +35,43 @@ impl Row {
 
 #[async_trait::async_trait]
 impl ProjectRepository for SqlxProjects {
+    async fn covers(&self) -> DomainResult<Vec<chisel_core::ProjectCover>> {
+        #[derive(sqlx::FromRow)]
+        struct Cover {
+            id: Uuid,
+            cover_photo: Option<Uuid>,
+            has_plan: bool,
+            option_count: i32,
+            rooms: Option<sqlx::types::Json<Vec<chisel_core::Room>>>,
+        }
+        let rows = sqlx::query_as::<_, Cover>(
+            "SELECT p.id,
+                (SELECT id FROM photos WHERE project_id=p.id AND purpose='reference'
+                 ORDER BY created_at DESC,id LIMIT 1) AS cover_photo,
+                EXISTS (SELECT 1 FROM photos WHERE project_id=p.id AND purpose='plan') AS has_plan,
+                (SELECT count(*)::int FROM design_options
+                 WHERE project_id=p.id AND NOT pending) AS option_count,
+                (SELECT model #> '{layout,rooms}' FROM design_options
+                 WHERE project_id=p.id AND NOT pending ORDER BY created_at DESC,id LIMIT 1) AS rooms
+             FROM projects p WHERE p.owner_id IS NOT DISTINCT FROM $1
+             ORDER BY p.updated_at DESC,p.id",
+        )
+        .bind(self.owner)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DomainError::internal("database.projects.covers.failed", e))?;
+        Ok(rows
+            .into_iter()
+            .map(|row| chisel_core::ProjectCover {
+                id: row.id,
+                cover_photo: row.cover_photo,
+                has_plan: row.has_plan || row.option_count > 0,
+                option_count: row.option_count,
+                rooms: row.rooms.map(|rooms| rooms.0).unwrap_or_default(),
+            })
+            .collect())
+    }
+
     async fn list(&self) -> DomainResult<Vec<Project>> {
         sqlx::query_as::<_,Row>("SELECT id,name,context FROM projects WHERE owner_id IS NOT DISTINCT FROM $1 ORDER BY updated_at DESC,id")
 .bind(self.owner).fetch_all(&self.pool).await.map_err(|e|DomainError::internal("database.projects.list.failed",e))?.into_iter().map(Row::project).collect()
@@ -92,6 +129,14 @@ mod tests {
         let project = local.create("Flat", "East facing").await?;
         let id = project.id().to_string();
         assert!(!other.list().await?.iter().any(|p| p.id() == project.id()));
+        assert!(!other.0.covers().await?.iter().any(|c| c.id == project.id()));
+        let covers = local.0.covers().await?;
+        let cover = covers
+            .iter()
+            .find(|c| c.id == project.id())
+            .ok_or("missing cover")?;
+        assert!(!cover.has_plan && cover.cover_photo.is_none() && cover.rooms.is_empty());
+        assert_eq!(cover.option_count, 0);
         for result in [other.get(&id).await, other.update(&id, "Changed", "").await] {
             assert!(matches!(result, Err(DomainError::EntityNotFound { .. })));
         }

@@ -23,3 +23,24 @@ pub struct PhotoResponse {
     pub id: String,
     pub purpose: String,
 }
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct RoomOutline {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub depth: i32,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectCoverResponse {
+    pub id: String,
+    pub cover_photo: Option<String>,
+    pub room_count: usize,
+    pub option_count: i32,
+    pub has_plan: bool,
+    pub rooms: Vec<RoomOutline>,
+}

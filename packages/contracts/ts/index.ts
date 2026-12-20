@@ -144,3 +144,15 @@ export const optionSchema = z.object({
   summary: z.string(),
   layout: layoutSchema,
 }) satisfies z.ZodType<OptionResponse>;
+
+import type { ProjectCoverResponse } from "@contracts/generated/ProjectCoverResponse";
+
+export type { ProjectCoverResponse };
+export const projectCoverSchema = z.object({
+  id: z.uuid(),
+  coverPhoto: z.uuid().nullable(),
+  roomCount: z.number().int().nonnegative(),
+  optionCount: z.number().int().nonnegative(),
+  hasPlan: z.boolean(),
+  rooms: z.array(z.object({ x: z.number(), y: z.number(), width: z.number(), depth: z.number() })),
+}) satisfies z.ZodType<ProjectCoverResponse>;
