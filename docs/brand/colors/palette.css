@@ -1,22 +1,22 @@
 /* Chisel brand kit. Colour tokens as light-dark() pairs. */
 :root {
   color-scheme: light dark;
-  --chisel-canvas: light-dark(#F7F4EF, #0F171B);
-  --chisel-surface: light-dark(#FFFFFF, #172228);
-  --chisel-line: light-dark(#E2DDD4, #2B3A41);
-  --chisel-fg: light-dark(#16323D, #EEF2F3); /* 12.3 / 16.1 */
-  --chisel-muted: light-dark(#566A71, #A8B8BE); /* 5.2 / 8.9 */
-  --chisel-accent: light-dark(#F2B33D, #F2B33D);
-  --chisel-accent-strong: light-dark(#1F4E5F, #F2B33D);
-  --chisel-on-accent: light-dark(#FFFFFF, #0F171B); /* 9.1 / 9.7 */
-  --chisel-accent-text: light-dark(#1F5A70, #F5C66B); /* 6.9 / 11.4 */
-  --chisel-option: light-dark(#9A5B00, #F2B33D); /* 4.9 / 9.7 */
-  --chisel-font-heading: 'DM Serif Display', 'Inter', system-ui, sans-serif;
-  --chisel-font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --chisel-canvas: light-dark(#f7f4ef, #0f171b);
+  --chisel-surface: light-dark(#ffffff, #172228);
+  --chisel-line: light-dark(#e2ddd4, #2b3a41);
+  --chisel-fg: light-dark(#16323d, #eef2f3); /* 12.3 / 16.1 */
+  --chisel-muted: light-dark(#566a71, #a8b8be); /* 5.2 / 8.9 */
+  --chisel-accent: light-dark(#f2b33d, #f2b33d);
+  --chisel-accent-strong: light-dark(#1f4e5f, #f2b33d);
+  --chisel-on-accent: light-dark(#ffffff, #0f171b); /* 9.1 / 9.7 */
+  --chisel-accent-text: light-dark(#1f5a70, #f5c66b); /* 6.9 / 11.4 */
+  --chisel-option: light-dark(#9a5b00, #f2b33d); /* 4.9 / 9.7 */
+  --chisel-font-heading: "DM Serif Display", "Inter", system-ui, sans-serif;
+  --chisel-font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Logo only */
-  --chisel-logo-tile: #1F4E5F;
-  --chisel-logo-chisel: #F5EFE6;
-  --chisel-logo-swatch: #F2B33D;
-  --chisel-logo-tile-on-dark: #28627A;
+  --chisel-logo-tile: #1f4e5f;
+  --chisel-logo-chisel: #f5efe6;
+  --chisel-logo-swatch: #f2b33d;
+  --chisel-logo-tile-on-dark: #28627a;
 }

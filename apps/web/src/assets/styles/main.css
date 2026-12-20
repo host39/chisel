@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #eceae6;
+  --color-ink: #22201d;
+  --color-rule: #d8d3ca;
+  --color-accent: #a9512b;
+  --color-accent-pressed: #8a3f20;
+}
+
+body {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: "Work Sans", system-ui, sans-serif;
+  background-color: var(--color-paper);
+}

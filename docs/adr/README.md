@@ -2,7 +2,7 @@
 
 This directory captures significant technical decisions for Chisel. Each ADR records **why** a choice was made, not how it is implemented today.
 
-ADRs 001 to 005 are reserved for the shared decisions that come with the template alignment (#1). Chisel's own decisions start at 006.
+ADRs 001 to 005 describe the shared foundation. Chisel's own decisions start at 006.
 
 To add a new ADR:
 
@@ -12,6 +12,11 @@ To add a new ADR:
 
 ## Index
 
+- [001 - Domain-Driven Design and Clean Architecture](./001-domain-driven-design.md)
+- [002 - Database Migrations and Local Seed](./002-database-migrations-and-seed.md)
+- [003 - Rust Backend Stack](./003-rust-backend-stack.md)
+- [004 - Contracts and Type Sharing](./004-contracts-and-type-sharing.md)
+- [005 - Authentication With rsauth](./005-authentication-with-rsauth.md)
 - [006 - Home Model and Floor Plan Intake](./006-home-model-and-floor-plan-intake.md)
 - [007 - Rendering and Room Consistency](./007-rendering-and-room-consistency.md)
 - [008 - Reference Image Placement](./008-reference-image-placement.md)
