@@ -1,6 +1,6 @@
 # Requirement Coverage
 
-Maps each requirement in [requirements.md](./requirements.md) to the issue that delivers it, a decision, or an explicit deferral. Nothing is implemented yet; the repository holds documentation only.
+Maps each requirement in [requirements.md](./requirements.md) to the issue that delivers it, a decision, or an explicit deferral. The initial workspace provides an API health check and web client. Track product behavior in the linked issues.
 
 | Requirement | Covered by |
 | --- | --- |
