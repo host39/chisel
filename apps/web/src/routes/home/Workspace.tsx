@@ -93,7 +93,7 @@ export function Workspace({ home, edit, back }: Props) {
       {load === "ready" && (
         <div className="grid items-start gap-8 lg:grid-cols-[2fr_1fr]">
           <section>
-            <Designs project={home.id} plan={plan?.id} />
+            <Designs references={references} project={home.id} plan={plan?.id} />
             {plan ? (
               <figure>
                 <div className="flex h-[55svh] items-center justify-center overflow-hidden bg-white">

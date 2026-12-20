@@ -1,4 +1,4 @@
-import type { RoomDto } from "@chisel/contracts";
+import type { ChangeDto, RoomDto } from "@chisel/contracts";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -14,7 +14,14 @@ type Box = (
   room: number
 ) => void;
 const sides = ["north", "east", "south", "west"];
-function wall(room: RoomDto, index: number, side: string, box: Box, height: number) {
+function wall(
+  room: RoomDto,
+  index: number,
+  side: string,
+  box: Box,
+  height: number,
+  plaster: string
+) {
   const horizontal = side === "north" || side === "south";
   const length = horizontal ? room.width : room.depth;
   const edge = horizontal
@@ -34,7 +41,7 @@ function wall(room: RoomDto, index: number, side: string, box: Box, height: numb
       index
     );
   };
-  const plaster = "#f4efe6";
+
   const solid = (from: number, to: number, bottom: number, top: number) => {
     if (bottom >= top) return;
     segment(from, to, bottom, top, plaster);
@@ -55,16 +62,92 @@ function wall(room: RoomDto, index: number, side: string, box: Box, height: numb
   solid(start, length, 0, height);
 }
 
-function build(rooms: RoomDto[], selected: number, box: Box) {
+function fixture(room: RoomDto, item: ChangeDto, box: Box) {
+  const { side, width, depth, offset, height, color } = item;
+  const horizontal = side === "north" || side === "south";
+  const along = offset + width / 2;
+  const piece = (
+    u: number,
+    v: number,
+    z: number,
+    w: number,
+    d: number,
+    h: number,
+    tint: string
+  ) => {
+    const x = horizontal ? along + u : side === "west" ? 64 + v : room.width - 64 - v;
+    const y = horizontal ? (side === "north" ? 64 + v : room.depth - 64 - v) : along + u;
+    box(room.x + x, z, room.y + y, horizontal ? w : d, h, horizontal ? d : w, tint, item.room);
+  };
+  if (item.kind === "sink") {
+    piece(0, depth / 2, height * 0.42, width * 0.94, depth * 0.94, height * 0.84, "#976d48");
+    piece(0, depth / 2, height * 0.88, width, depth, height * 0.08, color);
+    piece(0, depth * 0.55, height * 0.93, width * 0.8, depth * 0.62, 10, "#b7b6ac");
+    for (const sign of [-1, 1]) {
+      piece(
+        sign * width * 0.45,
+        depth / 2,
+        height * 0.96,
+        width * 0.1,
+        depth,
+        height * 0.08,
+        color
+      );
+      piece(
+        0,
+        depth * (0.5 + sign * 0.44),
+        height * 0.96,
+        width * 0.81,
+        depth * 0.12,
+        height * 0.08,
+        color
+      );
+    }
+    piece(0, depth * 0.1, height + 90, 26, 26, 210, "#9f9990");
+    piece(0, depth * 0.23, height + 185, 26, depth * 0.28, 24, "#9f9990");
+  } else if (item.kind === "sofa" || item.kind === "bed") {
+    piece(0, depth / 2, height * 0.28, width, depth, height * 0.56, color);
+    piece(0, depth * 0.07, height * 0.5, width, depth * 0.14, height, color);
+    for (const sign of [-1, 1])
+      piece(
+        sign * width * 0.225,
+        depth * 0.26,
+        height * 0.65,
+        width * 0.39,
+        depth * 0.25,
+        height * 0.18,
+        "#faf6e9"
+      );
+  } else if (item.kind === "table") {
+    piece(0, depth / 2, height * 0.95, width, depth, height * 0.1, color);
+    for (const sign of [-1, 1]) {
+      piece(sign * width * 0.4, depth * 0.1, height * 0.45, 45, 45, height * 0.9, color);
+      piece(sign * width * 0.4, depth * 0.9, height * 0.45, 45, 45, height * 0.9, color);
+    }
+  } else {
+    piece(0, depth / 2, item.kind === "art" ? 1400 : height / 2, width, depth, height, color);
+  }
+}
+function build(rooms: RoomDto[], changes: ChangeDto[], selected: number, box: Box) {
   rooms.forEach((room, index) => {
     const { x, y, width, depth } = room;
+    const items = changes.filter((c) => c.room === index);
+    const finish = (side: string) =>
+      items.find((c) => c.kind === "finish" && c.side === side)?.color;
     const color = room.confidence < 65 ? "#e6b866" : selected === index ? "#e3bd92" : "#e6dac7";
-    box(x + width / 2, -65, y + depth / 2, width, 130, depth, color, index);
-    for (const side of sides) wall(room, index, side, box, selected >= 0 ? 1750 : 920);
+    box(x + width / 2, -65, y + depth / 2, width, 130, depth, finish("floor") ?? color, index);
+    for (const side of sides)
+      wall(room, index, side, box, selected >= 0 ? 1750 : 920, finish(side) ?? "#f4efe6");
+    for (const item of items.filter((i) => i.kind !== "finish")) fixture(room, item, box);
   });
 }
-type Props = { rooms: RoomDto[]; selected: number; select: (index: number) => void };
-export default function Scene({ rooms, selected, select }: Props) {
+type Props = {
+  changes: ChangeDto[];
+  rooms: RoomDto[];
+  selected: number;
+  select: (index: number) => void;
+};
+export default function Scene({ rooms, changes, selected, select }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -89,7 +172,7 @@ export default function Scene({ rooms, selected, select }: Props) {
     const palette = new Map<string, THREE.MeshStandardMaterial>();
     const model = new THREE.Group();
     scene.add(model);
-    build(rooms, selected, (x, y, z, w, h, d, color, room) => {
+    build(rooms, changes, selected, (x, y, z, w, h, d, color, room) => {
       let material = palette.get(color);
       if (!material) {
         material = new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
@@ -188,7 +271,7 @@ export default function Scene({ rooms, selected, select }: Props) {
       light.shadow.dispose();
       renderer.dispose();
     };
-  }, [rooms, selected, select]);
+  }, [rooms, changes, selected, select]);
   return failed ? (
     <p role="status">3D is unavailable on this device. Use Plan to inspect each room.</p>
   ) : (
