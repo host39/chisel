@@ -19,10 +19,10 @@ Floor plan reading itself has moved in 2026. Fine-tuned vision language models s
 
 ### Home Model as the Single Source of Truth
 
-- Chisel keeps one structured **home model** per design version: levels, walls (centerline, thickness, height), openings (doors, windows, with sill and head heights), rooms (polygon, name, type, floor and ceiling), fixed fixtures, furniture and decorations (placed objects), surface finishes (per wall face, floor, ceiling), lights and cameras. All lengths are in millimetres, all angles in degrees.
+- Chisel keeps one structured **home model** per option (a saved look of the home, see [ADR-009](./009-ai-edit-loop-and-providers.md)): levels, walls (centerline, thickness, height), openings (doors, windows, with sill and head heights), rooms (polygon, name, type, floor and ceiling), fixed fixtures, furniture and decorations (placed objects), surface finishes (per wall face, floor, ceiling), lights and cameras. All lengths are in millimetres, all angles in degrees.
 - Every picture, every 3D view and every AI edit is derived from or applied to this model. A rendered image is an output, never an input to the next edit.
 - Every element carries **provenance and confidence**: where it came from (plan vector, plan raster, a person's answer, an AI edit, a default) and how sure the reader was. The confidence drives the uncertainty display below.
-- The model is a versioned document (JSON on the wire, rows in Postgres on the server; schema owned by the domain layer). Edits are typed operations on it (see [ADR-009](./009-ai-edit-loop-and-providers.md)).
+- The model is an immutable document per option (JSON on the wire, rows in Postgres on the server; schema owned by the domain layer). Edits are typed operations on it (see [ADR-009](./009-ai-edit-loop-and-providers.md)).
 
 ### Floor Plan Intake
 
@@ -47,7 +47,7 @@ Floor plan reading itself has moved in 2026. Fine-tuned vision language models s
 ### Positive
 
 - Room identity and layout stay stable across every edit and every view, which is the main thing the requirements ask for.
-- Edits are small, reviewable diffs of a document, so versions, undo and comparison come cheap.
+- Edits are small, reviewable diffs of a document, so options, undo and comparison come cheap.
 - Plan reading improves as the person picks better models, without a change to Chisel.
 
 ### Negative

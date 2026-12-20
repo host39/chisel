@@ -15,7 +15,7 @@ To add a new ADR:
 - [006 - Home Model and Floor Plan Intake](./006-home-model-and-floor-plan-intake.md)
 - [007 - Rendering and Room Consistency](./007-rendering-and-room-consistency.md)
 - [008 - Reference Image Placement](./008-reference-image-placement.md)
-- [009 - AI Edit Loop, Versions, and Model Providers](./009-ai-edit-loop-and-providers.md)
+- [009 - AI Edit Loop, Options, and Model Providers](./009-ai-edit-loop-and-providers.md)
 - [010 - Walkthrough and Immersive Navigation](./010-walkthrough-and-immersive-navigation.md)
 
 ## Research Status
