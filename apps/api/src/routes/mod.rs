@@ -7,6 +7,7 @@ pub mod docs;
 pub mod edits;
 pub mod health;
 pub mod photos;
+pub mod preview;
 pub mod projects;
 
 use axum::Extension;
@@ -38,6 +39,7 @@ pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
     let mut protected = ai::router()
         .merge(projects::router())
         .merge(photos::router())
+        .merge(preview::router())
         .merge(designs::router())
         .merge(edits::router())
         .fallback(not_found);
