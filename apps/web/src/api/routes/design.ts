@@ -51,3 +51,17 @@ export async function renderRoom(
     )
   ).blob();
 }
+export async function proposals(id: string, signal: AbortSignal) {
+  return (await apiFetch(`${project(id)}/proposals`, listResponseSchema(optionSchema), signal))
+    .items;
+}
+export async function decide(id: string, proposal: string, action: "accept" | "reject") {
+  return (
+    await apiFetch(
+      `${project(id)}/proposals/${encodeURIComponent(proposal)}/${action}`,
+      option,
+      undefined,
+      { method: "POST" }
+    )
+  ).data;
+}
