@@ -79,3 +79,11 @@ export const projectInputSchema = z.strictObject({
 export const projectSchema = projectInputSchema.extend({
   id: z.uuid(),
 }) satisfies z.ZodType<ProjectResponse>;
+
+import type { PhotoResponse } from "@contracts/generated/PhotoResponse";
+
+export type { PhotoResponse };
+export const photoSchema = z.object({
+  id: z.uuid(),
+  purpose: z.enum(["plan", "reference"]),
+}) satisfies z.ZodType<PhotoResponse>;

@@ -4,6 +4,7 @@ pub mod ai;
 #[cfg(feature = "docs")]
 pub mod docs;
 pub mod health;
+pub mod photos;
 pub mod projects;
 
 use axum::Extension;
@@ -32,7 +33,10 @@ pub struct ApiDoc;
 /// Every documented route, collected into one router plus the OpenAPI document.
 pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
     // All application routes, including the fallback, go behind the same guard.
-    let mut protected = ai::router().merge(projects::router()).fallback(not_found);
+    let mut protected = ai::router()
+        .merge(projects::router())
+        .merge(photos::router())
+        .fallback(not_found);
     let application = match auth {
         Some(provider) => {
             document_guard(&mut protected);

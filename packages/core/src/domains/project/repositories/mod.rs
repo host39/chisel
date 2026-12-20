@@ -11,3 +11,17 @@ pub trait ProjectRepository: Send + Sync {
     async fn update(&self, id: Uuid, details: ProjectDetails) -> DomainResult<Option<Project>>;
     async fn delete(&self, id: Uuid) -> DomainResult<bool>;
 }
+
+use crate::{Photo, Purpose};
+#[async_trait::async_trait]
+pub trait PhotoRepository: Send + Sync {
+    async fn photos(&self, project: Uuid) -> DomainResult<Vec<Photo>>;
+    async fn attach(
+        &self,
+        project: Uuid,
+        purpose: Purpose,
+        content: Vec<u8>,
+    ) -> DomainResult<Option<Photo>>;
+    async fn content(&self, project: Uuid, photo: Uuid) -> DomainResult<Option<Vec<u8>>>;
+    async fn remove(&self, project: Uuid, photo: Uuid) -> DomainResult<bool>;
+}

@@ -5,3 +5,4 @@
 //! `DomainError::internal("database.<area>.<operation>.failed", error)`.
 mod projects;
 pub use projects::SqlxProjects;
+mod photos;

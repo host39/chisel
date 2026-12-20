@@ -12,6 +12,7 @@ publish = false
 license = "PolyForm-Noncommercial-1.0.0"
 
 [workspace.dependencies]
+image = {version="0.25",default-features=false,features=["jpeg","png"]}
 async-trait = "0.1.92"
 url = "2.5.9"
 # Internal crates

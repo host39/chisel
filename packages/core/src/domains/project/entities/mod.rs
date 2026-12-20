@@ -67,3 +67,33 @@ mod tests {
         assert_eq!(details.context(), "Balcony\nEast");
     }
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Purpose {
+    Plan,
+    Reference,
+}
+impl Purpose {
+    pub fn parse(value: &str) -> DomainResult<Self> {
+        match value {
+            "plan" => Ok(Self::Plan),
+            "reference" => Ok(Self::Reference),
+            _ => {
+                Err(DomainError::validation("Choose a plan or reference photo.")
+                    .with_field("purpose"))
+            }
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Plan => "plan",
+            Self::Reference => "reference",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Photo {
+    pub id: Uuid,
+    pub purpose: Purpose,
+}

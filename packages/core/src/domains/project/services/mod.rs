@@ -34,3 +34,44 @@ impl<R: ProjectRepository> ProjectService<R> {
         }
     }
 }
+
+use crate::{Photo, PhotoRepository, Purpose};
+fn photo_key(id: &str) -> DomainResult<Uuid> {
+    Uuid::parse_str(id)
+        .map_err(|_| DomainError::validation("Invalid photo ID.").with_field("photo"))
+}
+impl<R: ProjectRepository + PhotoRepository> ProjectService<R> {
+    pub async fn photos(&self, project: &str) -> DomainResult<Vec<Photo>> {
+        let home = self.get(project).await?;
+        self.0.photos(home.id()).await
+    }
+    pub async fn attach(
+        &self,
+        project: &str,
+        purpose: Purpose,
+        content: Vec<u8>,
+    ) -> DomainResult<Photo> {
+        if content.is_empty() || content.len() > 12 * 1024 * 1024 {
+            return Err(DomainError::validation(
+                "The processed image must fit within 12 MiB.",
+            ));
+        }
+        self.0
+            .attach(key(project)?, purpose, content)
+            .await?
+            .ok_or_else(|| DomainError::not_found("Project", project))
+    }
+    pub async fn content(&self, project: &str, id: &str) -> DomainResult<Vec<u8>> {
+        self.0
+            .content(key(project)?, photo_key(id)?)
+            .await?
+            .ok_or_else(|| DomainError::not_found("Photo", id))
+    }
+    pub async fn remove(&self, project: &str, id: &str) -> DomainResult<()> {
+        if self.0.remove(key(project)?, photo_key(id)?).await? {
+            Ok(())
+        } else {
+            Err(DomainError::not_found("Photo", id))
+        }
+    }
+}
