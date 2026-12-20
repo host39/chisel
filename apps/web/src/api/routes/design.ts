@@ -25,3 +25,13 @@ export async function readPlan(id: string, photo: string) {
     })
   ).data;
 }
+
+import type { EditRequest } from "@chisel/contracts";
+export async function editOption(id: string, parent: string, body: EditRequest) {
+  return (
+    await apiFetch(`${project(id)}/options/${encodeURIComponent(parent)}/edit`, option, undefined, {
+      method: "POST",
+      body,
+    })
+  ).data;
+}

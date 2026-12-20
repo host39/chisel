@@ -1,12 +1,21 @@
-import type { AiCapabilities, OptionResponse, RoomDto } from "@chisel/contracts";
+import type { AiCapabilities, OptionResponse, PhotoResponse, RoomDto } from "@chisel/contracts";
 import { fetchCapabilities } from "@web/api/routes/ai";
 import { importLayout, listOptions, readPlan } from "@web/api/routes/design";
+import { Conversation } from "@web/routes/home/Conversation";
 import { readSvg } from "@web/routes/home/vector";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 const Scene = lazy(() => import("@web/routes/home/Scene"));
 
-export function Designs({ project, plan }: { project: string; plan?: string }) {
+export function Designs({
+  project,
+  plan,
+  references,
+}: {
+  project: string;
+  plan?: string;
+  references: PhotoResponse[];
+}) {
   const [options, setOptions] = useState<OptionResponse[]>([]);
   const [active, setActive] = useState(0);
   const [roles, setRoles] = useState<AiCapabilities>();
@@ -39,6 +48,7 @@ export function Designs({ project, plan }: { project: string; plan?: string }) {
         : await readPlan(project, String(plan));
       setOptions((previous) => [next, ...previous]);
       setActive(0);
+      select(-1);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn’t read this plan.");
     } finally {
@@ -46,9 +56,32 @@ export function Designs({ project, plan }: { project: string; plan?: string }) {
     }
   }
   const current = options[active];
+  const [selected, select] = useState(-1);
+  function save(next: OptionResponse) {
+    setOptions((previous) => [next, ...previous]);
+    setActive(0);
+  }
   return (
     <div className="mb-6 grid gap-5">
-      {current && <Review key={current.id} option={current} />}
+      {current && (
+        <>
+          <Review selected={selected} select={select} option={current} />
+          <p className="text-sm" role="status">
+            {current.summary}
+          </p>
+          {roles?.chat && (
+            <Conversation
+              key={current.id + selected}
+              option={current}
+              roles={roles}
+              project={project}
+              room={selected}
+              references={references}
+              save={save}
+            />
+          )}
+        </>
+      )}
       {options.length > 1 && (
         <label>
           Saved options{" "}
@@ -108,8 +141,15 @@ export function Designs({ project, plan }: { project: string; plan?: string }) {
   );
 }
 
-function Review({ option }: { option: OptionResponse }) {
-  const [selected, select] = useState(-1);
+function Review({
+  option,
+  selected,
+  select,
+}: {
+  option: OptionResponse;
+  selected: number;
+  select: (i: number) => void;
+}) {
   const [view, setView] = useState<"Plan" | "3D">("3D");
   const { rooms, questions, estimated } = option.layout;
   const picked = rooms[selected];
@@ -135,7 +175,7 @@ function Review({ option }: { option: OptionResponse }) {
         <Plan rooms={rooms} selected={selected} />
       ) : (
         <Suspense fallback={<p role="status">Preparing your home…</p>}>
-          <Scene rooms={rooms} selected={selected} select={select} />
+          <Scene changes={option.changes} rooms={rooms} selected={selected} select={select} />
         </Suspense>
       )}
       <div className="flex flex-wrap gap-2">
