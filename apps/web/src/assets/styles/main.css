@@ -1,3 +1,5 @@
+@import "@fontsource/instrument-serif/latin-400.css";
+@import "@fontsource-variable/work-sans/wght.css";
 @import "tailwindcss";
 
 @theme {
@@ -11,6 +13,29 @@
 body {
   margin: 0;
   color: var(--color-ink);
-  font-family: "Work Sans", system-ui, sans-serif;
+  font-family: "Work Sans Variable", system-ui, sans-serif;
   background-color: var(--color-paper);
 }
+
+.display {
+  font: 400 clamp(3rem, 5vw, 5rem) / 1 "Instrument Serif", serif;
+  letter-spacing: -0.035em;
+}
+.field {
+  display:block;
+  width:100%;
+  border-bottom:1px solid #827b71;
+  padding:0.6rem 0;
+  font-size:1rem;
+}
+.primary {
+  min-height:46px;
+  padding:.6rem 1.4rem;
+  background:var(--color-ink);
+  color:white;
+  border-radius:2px;
+}
+.primary:hover {background:var(--color-accent-pressed)}
+button:enabled {cursor:pointer}
+button:disabled {opacity:.55}
+:focus-visible {outline:2px solid var(--color-accent);outline-offset:4px}

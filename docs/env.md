@@ -138,3 +138,7 @@ Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `PUBLIC_API_URL` | No | `http://localhost:3000` | Base URL for API requests from the browser (inlined at build time) |
+
+### First Sign-In
+
+When password authentication is enabled, open Chisel and use the server setup token to create the first owner. Choose a username and a password of at least 12 characters. The password stays on the client during registration and login. The web client holds the bearer token in memory, so a reload requires signing in again. Sign Out asks the server to revoke the session. Use HTTPS for the web app and its API outside local development.
