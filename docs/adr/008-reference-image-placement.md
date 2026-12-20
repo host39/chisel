@@ -33,6 +33,14 @@ Chisel is provider agnostic and runs no model itself ([ADR-009](./009-ai-edit-lo
 - Shiny, transparent and very thin objects (glass shelves, chrome taps, pendant wires) are the weakest cases for image models.
 - A product photo with a studio background works much better than a photo of a cluttered showroom.
 
+### Controlled placement check (issue #12, December 20, 2026)
+
+The reference was the manufacturer's [three-quarter view of a white drop-in basin](https://www.kohler.com/en/products/bathroom-sinks/shop-bathroom-sinks/cimarron-drop-in-bathroom-sink-with-8-widespread-faucet-holes-2351-8). The [dimension sheet, page 3](https://techcomm.kohler.com/techcomm/pdf/K-2351-8_spec_US-CA_Kohler_en.pdf) gives a width of 576 mm, depth of 454 mm and height of 194 mm.
+
+The test used those dimensions as explicit inputs. The measured proxy bounds matched each axis to the nearest millimetre. The window midpoint from the plan set the horizontal placement on the bathroom counter. This checks unit conversion and placement with known dimensions. An illustrative 550 mm width prior would undersize this basin by 26 mm (4.5%).
+
+The photographic pass kept a white drop-in basin beneath the window and three faucet positions. Its rim and bowl are approximate. A bounding box estimated by a configured vision service, an independently annotated reference box and a blind size estimate are still required to assess detection and scale from a photo alone.
+
 ## Consequences
 
 ### Positive

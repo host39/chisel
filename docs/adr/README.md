@@ -25,4 +25,4 @@ To add a new ADR:
 
 ## Research Status
 
-ADRs 006 to 010 come from the research issues #3 and #10. They are recommended defaults: the repository owner reviews them and may change any of them before development starts. Nothing in them was measured on real floor plans yet; the validation spike (see [ADR-007](./007-rendering-and-room-consistency.md)) is the first place numbers come from.
+ADRs 006 to 010 come from the research issues #3 and #10. They are recommended defaults: the repository owner reviews them and may change any of them before development starts. The [controlled experiment](./007-rendering-and-room-consistency.md#validation-spike) records initial measurements and the evidence still needed for a real home.
