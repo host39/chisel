@@ -6,8 +6,8 @@ use std::io::Cursor;
 
 pub const SIDES: [&str; 4] = ["north", "east", "south", "west"];
 const HEIGHT: f32 = 2700.0;
-const WIDTH: u32 = 960;
-const ROWS: u32 = 720;
+pub(crate) const WIDTH: u32 = 960;
+pub(crate) const ROWS: u32 = 720;
 struct Solid {
     low: Vec3,
     high: Vec3,
@@ -253,7 +253,7 @@ impl<'a> Scene<'a> {
     }
 }
 
-pub fn render(design: &Design, index: usize, side: &str) -> DomainResult<Vec<u8>> {
+pub(crate) fn raster(design: &Design, index: usize, side: &str) -> DomainResult<RgbImage> {
     let room = design
         .layout
         .rooms
@@ -271,6 +271,11 @@ pub fn render(design: &Design, index: usize, side: &str) -> DomainResult<Vec<u8>
         let color = scene.trace(eye, forward + right * dx + Vec3::Y * dy);
         Rgb(color.to_array().map(|value| value.round() as u8))
     });
+    Ok(picture)
+}
+
+pub fn render(design: &Design, index: usize, side: &str) -> DomainResult<Vec<u8>> {
+    let picture = raster(design, index, side)?;
     let mut out = Cursor::new(Vec::new());
     picture
         .write_to(&mut out, image::ImageFormat::Png)

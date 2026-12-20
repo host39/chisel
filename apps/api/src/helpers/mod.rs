@@ -1,6 +1,7 @@
 pub mod bootstrap;
 pub mod serve;
 
+pub(crate) mod photographic;
 pub(crate) mod preview;
 pub(crate) mod provider;
 #[cfg(test)]

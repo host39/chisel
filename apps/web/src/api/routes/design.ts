@@ -65,3 +65,19 @@ export async function decide(id: string, proposal: string, action: "accept" | "r
     )
   ).data;
 }
+
+export async function roomPhoto(
+  id: string,
+  optionId: string,
+  room: number,
+  side: string,
+  signal: AbortSignal,
+  generate: boolean
+) {
+  const response = await request(
+    `${project(id)}/options/${encodeURIComponent(optionId)}/photograph/${room}/${side}`,
+    signal,
+    generate ? { method: "POST" } : {}
+  );
+  return response.status === 204 ? undefined : response.blob();
+}
