@@ -87,3 +87,37 @@ export const photoSchema = z.object({
   id: z.uuid(),
   purpose: z.enum(["plan", "reference"]),
 }) satisfies z.ZodType<PhotoResponse>;
+
+import type { LayoutDto } from "@contracts/generated/LayoutDto";
+import type { OpeningDto } from "@contracts/generated/OpeningDto";
+import type { OptionResponse } from "@contracts/generated/OptionResponse";
+import type { RoomDto } from "@contracts/generated/RoomDto";
+
+export type { LayoutDto, OpeningDto, OptionResponse, RoomDto };
+export const openingSchema = z.strictObject({
+  side: z.enum(["north", "east", "south", "west"]),
+  kind: z.enum(["window", "door", "passage"]),
+  offset: z.int(),
+  width: z.int(),
+}) satisfies z.ZodType<OpeningDto>;
+export const roomSchema = z.strictObject({
+  name: z.string(),
+  x: z.int(),
+  y: z.int(),
+  width: z.int(),
+  depth: z.int(),
+  confidence: z.int(),
+  openings: z.array(openingSchema),
+}) satisfies z.ZodType<RoomDto>;
+export const layoutSchema = z.strictObject({
+  rooms: z.array(roomSchema),
+  estimated: z.boolean(),
+  questions: z.array(z.string()),
+}) satisfies z.ZodType<LayoutDto>;
+export const optionSchema = z.object({
+  id: z.uuid(),
+  parent: z.uuid().nullable(),
+  source: z.string(),
+  summary: z.string(),
+  layout: layoutSchema,
+}) satisfies z.ZodType<OptionResponse>;

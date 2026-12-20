@@ -14,6 +14,8 @@ default = ["docs"]
 docs = ["dep:utoipa-swagger-ui"]
 
 [dependencies]
+base64.workspace = true
+reqwest.workspace = true
 image.workspace = true
 rsauth = { workspace = true, features = ["postgres", "axum", "password"] }
 serde = { workspace = true }

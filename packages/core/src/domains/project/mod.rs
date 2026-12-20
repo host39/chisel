@@ -1,7 +1,7 @@
 mod entities;
 mod repositories;
 mod services;
-pub use entities::{Photo, Project, ProjectDetails, Purpose};
-pub use repositories::PhotoRepository;
-pub use repositories::ProjectRepository;
-pub use services::ProjectService;
+pub use crate::domains::project::entities::{Photo, Project, ProjectDetails, Purpose};
+pub use crate::domains::project::repositories::PhotoRepository;
+pub use crate::domains::project::repositories::ProjectRepository;
+pub use crate::domains::project::services::ProjectService;

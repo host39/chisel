@@ -12,6 +12,7 @@ pub mod shared;
 // Ports (interfaces implemented by adapters in other crates)
 pub use crate::ports::logger::LogLevel;
 // Shared errors and types
+pub use crate::domains::design::{Design, DesignRepository, Layout, Opening, Room, Snapshot};
 pub use crate::domains::project::{Photo, PhotoRepository, Purpose};
 pub use crate::domains::project::{Project, ProjectDetails, ProjectRepository, ProjectService};
 pub use crate::shared::constants::DEFAULT_PAGE_SIZE;

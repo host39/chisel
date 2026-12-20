@@ -1,6 +1,7 @@
 //! Route modules. Each exposes `router()` with its OpenAPI-documented handlers; mount it here.
 
 pub mod ai;
+pub mod designs;
 #[cfg(feature = "docs")]
 pub mod docs;
 pub mod health;
@@ -36,6 +37,7 @@ pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
     let mut protected = ai::router()
         .merge(projects::router())
         .merge(photos::router())
+        .merge(designs::router())
         .fallback(not_found);
     let application = match auth {
         Some(provider) => {
