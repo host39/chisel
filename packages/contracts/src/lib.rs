@@ -22,3 +22,4 @@ pub use crate::project::{ProjectInput, ProjectResponse};
 pub mod design;
 pub use crate::design::{ChangeDto, EditRequest};
 pub use crate::design::{LayoutDto, OpeningDto, OptionResponse, RoomDto};
+pub use crate::project::{ProjectCoverResponse, RoomOutline};

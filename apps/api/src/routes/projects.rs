@@ -15,6 +15,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list, create))
+        .routes(routes!(covers))
         .routes(routes!(get, update, delete))
 }
 pub(super) fn service(
@@ -121,4 +122,41 @@ mod tests {
             assert_eq!(send(app(), request).await.status, StatusCode::BAD_REQUEST);
         }
     }
+}
+
+use chisel_contracts::{ProjectCoverResponse, RoomOutline};
+use chisel_core::ProjectRepository;
+#[utoipa::path(get,path="/projects/covers",tag="projects",responses((status=200,body=ListResponse<ProjectCoverResponse>),(status=401,body=ErrorResponse)))]
+async fn covers(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserId>,
+) -> Result<impl axum::response::IntoResponse, HttpError> {
+    let rows = service(state, user)?.0.covers().await?;
+    let result = ListResponse {
+        total: rows.len() as u64,
+        items: rows
+            .into_iter()
+            .map(|row| ProjectCoverResponse {
+                id: row.id.to_string(),
+                cover_photo: row.cover_photo.map(|id| id.to_string()),
+                room_count: row.rooms.len(),
+                option_count: row.option_count,
+                has_plan: row.has_plan,
+                rooms: row
+                    .rooms
+                    .into_iter()
+                    .map(|r| RoomOutline {
+                        x: r.x,
+                        y: r.y,
+                        width: r.width,
+                        depth: r.depth,
+                    })
+                    .collect(),
+            })
+            .collect(),
+    };
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "private, no-store")],
+        Json(result),
+    ))
 }
