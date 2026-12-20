@@ -67,3 +67,15 @@ export const aiCapabilitiesSchema = detailsResponseSchema(
     image: recipientSchema.nullable(),
   }) satisfies z.ZodType<AiCapabilities>
 );
+
+import type { ProjectInput } from "@contracts/generated/ProjectInput";
+import type { ProjectResponse } from "@contracts/generated/ProjectResponse";
+
+export type { ProjectInput, ProjectResponse };
+export const projectInputSchema = z.strictObject({
+  name: z.string(),
+  context: z.string(),
+}) satisfies z.ZodType<ProjectInput>;
+export const projectSchema = projectInputSchema.extend({
+  id: z.uuid(),
+}) satisfies z.ZodType<ProjectResponse>;

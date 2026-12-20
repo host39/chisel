@@ -12,6 +12,7 @@ publish = false
 license = "PolyForm-Noncommercial-1.0.0"
 
 [workspace.dependencies]
+async-trait = "0.1.92"
 url = "2.5.9"
 # Internal crates
 chisel-contracts = { path = "packages/contracts" }

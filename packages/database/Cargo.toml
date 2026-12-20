@@ -8,6 +8,8 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
+uuid.workspace = true
 rsauth = { workspace = true, features = ["migrate"] }
 chisel-core = { workspace = true }
 chisel-logger = { workspace = true }

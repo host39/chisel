@@ -1,0 +1,112 @@
+use crate::DbPool;
+use chisel_core::{DomainError, DomainResult, Project, ProjectDetails, ProjectRepository};
+use uuid::Uuid;
+
+pub struct SqlxProjects {
+    pool: DbPool,
+    owner: Option<Uuid>,
+}
+impl SqlxProjects {
+    pub fn for_caller(pool: DbPool, caller: &str) -> DomainResult<Self> {
+        let owner = match caller {
+            "dev-user" => None,
+            _ => Some(
+                Uuid::parse_str(caller).map_err(|_| DomainError::forbidden("Invalid account."))?,
+            ),
+        };
+        Ok(Self { pool, owner })
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: Uuid,
+    name: String,
+    context: String,
+}
+impl Row {
+    fn project(self) -> DomainResult<Project> {
+        Ok(Project::restore(
+            self.id,
+            ProjectDetails::new(&self.name, &self.context)?,
+        ))
+    }
+}
+
+#[async_trait::async_trait]
+impl ProjectRepository for SqlxProjects {
+    async fn list(&self) -> DomainResult<Vec<Project>> {
+        sqlx::query_as::<_,Row>("SELECT id,name,context FROM projects WHERE owner_id IS NOT DISTINCT FROM $1 ORDER BY updated_at DESC,id")
+.bind(self.owner).fetch_all(&self.pool).await.map_err(|e|DomainError::internal("database.projects.list.failed",e))?.into_iter().map(Row::project).collect()
+    }
+    async fn get(&self, id: Uuid) -> DomainResult<Option<Project>> {
+        sqlx::query_as::<_, Row>(
+            "SELECT id,name,context FROM projects WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2",
+        )
+        .bind(self.owner)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DomainError::internal("database.projects.get.failed", e))?
+        .map(Row::project)
+        .transpose()
+    }
+    async fn create(&self, details: ProjectDetails) -> DomainResult<Project> {
+        sqlx::query_as::<_,Row>("INSERT INTO projects(owner_id,name,context) VALUES ($1,$2,$3) RETURNING id,name,context")
+.bind(self.owner).bind(details.name()).bind(details.context()).fetch_one(&self.pool).await.map_err(|e|DomainError::internal("database.projects.create.failed",e))?.project()
+    }
+    async fn update(&self, id: Uuid, details: ProjectDetails) -> DomainResult<Option<Project>> {
+        sqlx::query_as::<_,Row>("UPDATE projects SET name=$3,context=$4,updated_at=now() WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2 RETURNING id,name,context")
+.bind(self.owner).bind(id).bind(details.name()).bind(details.context()).fetch_optional(&self.pool).await.map_err(|e|DomainError::internal("database.projects.update.failed",e))?.map(Row::project).transpose()
+    }
+    async fn delete(&self, id: Uuid) -> DomainResult<bool> {
+        Ok(
+            sqlx::query("DELETE FROM projects WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2")
+                .bind(self.owner)
+                .bind(id)
+                .execute(&self.pool)
+                .await
+                .map_err(|e| DomainError::internal("database.projects.delete.failed", e))?
+                .rows_affected()
+                == 1,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DbConfig, Env, create_pool};
+    use chisel_core::{BoxError, ProjectService};
+
+    #[tokio::test]
+    #[ignore = "requires isolated migrated Postgres"]
+    async fn project_lifecycle_is_scoped_to_the_owner() -> Result<(), BoxError> {
+        let pool = create_pool(&DbConfig::parse(&Env::load())?);
+        assert!(SqlxProjects::for_caller(pool.clone(), "").is_err());
+        let local = ProjectService(SqlxProjects::for_caller(pool.clone(), "dev-user")?);
+        let other = ProjectService(SqlxProjects::for_caller(
+            pool,
+            "00000000-0000-4000-8000-000000000001",
+        )?);
+        let project = local.create("Flat", "East facing").await?;
+        let id = project.id().to_string();
+        assert!(!other.list().await?.iter().any(|p| p.id() == project.id()));
+        for result in [other.get(&id).await, other.update(&id, "Changed", "").await] {
+            assert!(matches!(result, Err(DomainError::EntityNotFound { .. })));
+        }
+        assert!(matches!(
+            other.delete(&id).await,
+            Err(DomainError::EntityNotFound { .. })
+        ));
+        assert_eq!(local.get(&id).await?.details().context(), "East facing");
+        local.update(&id, "Home", "West facing").await?;
+        assert_eq!(local.get(&id).await?.details().name(), "Home");
+        local.delete(&id).await?;
+        assert!(matches!(
+            local.get(&id).await,
+            Err(DomainError::EntityNotFound { .. })
+        ));
+        Ok(())
+    }
+}

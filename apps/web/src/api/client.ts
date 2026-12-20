@@ -30,11 +30,17 @@ async function readError(response: Response): Promise<ApiError> {
 export async function apiFetch<T>(
   path: string,
   schema: ResponseSchema<T>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { method?: "POST" | "PUT" | "DELETE"; body?: unknown } = {}
 ): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     signal,
-    headers: { [REQUEST_ID_HEADER]: crypto.randomUUID() },
+    method: options.method,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    headers: {
+      [REQUEST_ID_HEADER]: crypto.randomUUID(),
+      ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
   });
 
   if (!response.ok) {
@@ -48,5 +54,5 @@ export async function apiFetch<T>(
     throw error;
   }
 
-  return schema.parse(await response.json());
+  return schema.parse(response.status === 204 ? undefined : await response.json());
 }

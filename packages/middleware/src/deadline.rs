@@ -21,7 +21,7 @@ pub async fn deadline(request: Request, next: Next) -> Response {
         Ok(response) => response,
         Err(_) => HttpError::Status {
             status: StatusCode::REQUEST_TIMEOUT,
-            body: ErrorResponse::new("The request took too long", "REQUEST_TIMEOUT"),
+            body: ErrorResponse::new("The request took too long", "REQUEST_TIMEOUT").into(),
         }
         .into_response(),
     }

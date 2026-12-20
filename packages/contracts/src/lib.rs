@@ -16,3 +16,5 @@ pub use crate::ai::{AiCapabilities, Recipient};
 pub use crate::envelopes::{DetailsResponse, ListResponse};
 pub use crate::error::ErrorResponse;
 pub use crate::health::{HealthResponse, ReadyResponse, RootResponse};
+pub mod project;
+pub use crate::project::{ProjectInput, ProjectResponse};
