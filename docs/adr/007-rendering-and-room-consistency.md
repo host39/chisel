@@ -44,7 +44,7 @@ Three ways to make the picture exist, each with a known weakness.
 
 ### Validation Spike
 
-Before #4 and #5 start building, one spike (#12) follows the "What to validate" scenario in the requirements: one floor plan, one reference photo of a sink, one room recreated, the sink placed, two wall treatments, compared on a phone and a laptop. It records per step the time, the cost per photo for at least two different image models, and whether three people recognize the room across the two versions. The numbers update this ADR.
+Before #4 and #5 start building, one spike (#12) follows the "What to validate" scenario in the requirements: one floor plan, one reference photo of a sink, one room recreated, the sink placed, two wall treatments, compared on a phone and a laptop. It records per step the time, the cost per photo for at least two different image models, and whether three people recognize the room across the two options. The numbers update this ADR.
 
 ## Consequences
 

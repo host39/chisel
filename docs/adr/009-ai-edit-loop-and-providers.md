@@ -1,4 +1,4 @@
-# ADR-009: AI Edit Loop, Versions, and Model Providers
+# ADR-009: AI Edit Loop, Options, and Model Providers
 
 ## Status
 
@@ -16,16 +16,16 @@ The research question here is only how an assistant edits the home model reliabl
 
 - The assistant never writes pictures or free-form model JSON. It calls typed operations, for example `set_finish(surface, material)`, `place_object(asset, room, anchor, offset, rotation)`, `move_object`, `remove_object`, `set_light`, `add_camera`, `answer_question(question, choice)`.
 - The server validates each operation against the home model (the room exists, the object fits, the surface is a wall face) and answers with a short plain description of what changed and what it could not do.
-- The same operations are the in-app chat tools and the MCP tools, so an outside assistant and the in-app one have the same powers. MCP adds read tools: list rooms, describe a room, render a room, compare two versions.
+- The same operations are the in-app chat tools and the MCP tools, so an outside assistant and the in-app one have the same powers. MCP adds read tools: list rooms, describe a room, render a room, compare two options.
 
-### Versions and Comparison
+### Options and Comparison
 
-- Every accepted chat turn that changes the model makes a new immutable **version** with its operations, its parent and its photos. Undo is moving back to a parent; branches are allowed, so "Option A" and "Option B" are two named versions.
-- Comparison of two versions of the same room from the same camera is a core screen (#13), because the requirements' validation ends with the person choosing between two treatments.
+- Every accepted chat turn that changes the model makes a new immutable **option** with its operations, its parent and its photos. Options are named by letter (Option A, Option B, and so on) and are never called versions in the product. Undo is moving back to a parent; branches are allowed, so any option can start a new line of options.
+- Comparison of two options of the same room from the same camera is a core screen (#13), because the requirements' validation ends with the person choosing between two treatments.
 
 ### Project Context
 
-- Each design holds context the assistant always reads: the home summary (rooms, sizes), the person's stated preferences, the open questions from intake, and the last few versions.
+- Each design holds context the assistant always reads: the home summary (rooms, sizes), the person's stated preferences, the open questions from intake, and the last few options.
 - Shipped skills describe how to do common edits well (paint a room, swap a floor, place a fixture from a photo, light a room for evening), in plain text the assistant reads, versioned with the app.
 
 ### Materials
