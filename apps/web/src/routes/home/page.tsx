@@ -1,6 +1,7 @@
 import { ApiError } from "@web/api/client";
 import { authenticate, connection, signOut } from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import { API_URL, isAndroidClient } from "@web/config";
 import { Homes } from "@web/routes/home/Homes";
 import { type SubmitEvent, useEffect, useState } from "react";
 
@@ -78,6 +79,9 @@ export default function HomePage() {
     <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-sm flex-col justify-center">
       <PageTitle />
       <img src="/chisel-lockup.svg" alt="Chisel" width="118" height="38" className="mb-12" />
+      {isAndroidClient && (
+        <p className="mb-5 text-sm wrap-anywhere">{API_URL} · Use Back to change servers.</p>
+      )}
       {(setup || status === "login") && <LoginForm setup={setup} busy={busy} submit={submit} />}
       {status === "checking" && <p role="status">Connecting to the server…</p>}
       {status === "unavailable" && (

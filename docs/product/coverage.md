@@ -1,6 +1,6 @@
 # Requirement Coverage
 
-Maps each requirement in [requirements.md](./requirements.md) to the issue that delivers it, a decision, or an explicit deferral. The initial workspace provides an API health check and web client. Track product behavior in the linked issues.
+Maps each requirement in [requirements.md](./requirements.md) to the issue that delivers it, a decision, or an explicit deferral. The [web client](../../README.md) and [Android app](../android.md) share a server. Track remaining work in the linked issues.
 
 | Requirement | Covered by |
 | --- | --- |

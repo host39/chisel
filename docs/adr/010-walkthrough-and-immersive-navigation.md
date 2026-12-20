@@ -18,7 +18,7 @@ What exists in late 2026:
 ## Decision
 
 - **Navigation is a separate feature, after core review ships.** Core review stays camera-based (fixed cameras per room, photo view, comparison). No core screen needs a walkthrough or a headset.
-- **First: browser walkthrough** on the live view, the same on phone and desktop, inside the browser and the Tauri shells. Eye height 1.6 m, collision with walls, doors as portals, a minimap from the home model. The photo view stays one tap away from any spot ("make a photo from here" saves a camera).
+- **First: browser walkthrough** on the live view, the same on phone and desktop, inside the browser and the [Android WebView](./011-android-client.md). Eye height 1.6 m, collision with walls, doors as portals, a minimap from the home model. The photo view stays one tap away from any spot ("make a photo from here" saves a camera).
 - **Second: "see this object in my room" AR** with `<model-viewer>` for placed objects from [ADR-008](./008-reference-image-placement.md): Scene Viewer on Android, Quick Look on iOS. This is cheap and works on most phones, unlike full-room AR.
 - **Third, optional: VR walkthrough** through WebXR on headsets that support it (Quest, Android with a viewer, visionOS), same scene, same controls code.
 - **Not planned:** full-room AR overlay on the real home (needs tracking of the real room and alignment; low value for a home not yet built or changed) and native ARKit or ARCore apps.
@@ -30,7 +30,7 @@ The prototype is a walkthrough of the validation spike's home in the browser. It
 
 ### Unverified
 
-- Whether the Android system WebView used by the Tauri shell exposes WebXR (Chrome does; the WebView may not). If not, the Android app opens VR in Chrome.
+- Whether the Android System WebView used by Chisel exposes WebXR (Chrome does; the WebView may not). If not, the Android app opens VR in Chrome.
 - Whether AR Quick Look opens from a USDZ link inside the iOS Tauri web view, or needs a small native plugin.
 
 ## Consequences

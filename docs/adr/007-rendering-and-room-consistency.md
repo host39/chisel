@@ -18,7 +18,7 @@ Three ways to make the picture exist, each with a known weakness.
 
 ### Two Tiers From One Home Model
 
-- **Live view (client).** The home model ([ADR-006](./006-home-model-and-floor-plan-intake.md)) is built into a glTF scene and shown with Three.js `WebGPURenderer` (WebGL 2 fallback), PBR materials, image-based lighting and baked or probe-based indirect light. It is for orientation: which room, which wall, where the camera stands, and a quick look at a change. It is the same code in the browser and the Tauri shells.
+- **Live view (client).** The home model ([ADR-006](./006-home-model-and-floor-plan-intake.md)) is built into a glTF scene and shown with Three.js `WebGPURenderer` (WebGL 2 fallback), PBR materials, image-based lighting and baked or probe-based indirect light. It is for orientation: which room, which wall, where the camera stands, and a quick look at a change. It is the same code in the browser and the [Android WebView](./011-android-client.md).
 - **Photo view (server).** For the picture a person decides on, the server renders the scene from a saved camera and then runs a **geometry-conditioned image pass**:
   1. A headless render of the same scene writes the beauty pass plus control passes: depth, normals, per-object and per-surface masks, and line art. It needs no GPU for a few frames; the renderer is chosen in #6 (the Three.js scene in a headless browser is the simplest start).
   2. The configured image model ([ADR-009](./009-ai-edit-loop-and-providers.md)) gets the beauty pass and is asked to make it photographic without moving anything, with the requested materials, colors and reference images as extra inputs. Models that accept control images also get the depth and line passes.

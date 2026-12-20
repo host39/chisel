@@ -22,6 +22,7 @@ To add a new ADR:
 - [008 - Reference Image Placement](./008-reference-image-placement.md)
 - [009 - AI Edit Loop, Options, and Model Providers](./009-ai-edit-loop-and-providers.md)
 - [010 - Walkthrough and Immersive Navigation](./010-walkthrough-and-immersive-navigation.md)
+- [011 - Android Client](./011-android-client.md)
 
 ## Research Status
 
