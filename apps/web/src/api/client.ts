@@ -27,23 +27,34 @@ async function readError(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, parsed.data?.code, requestId);
 }
 
+let bearer: string | undefined;
+export function setBearer(value?: string) {
+  bearer = value;
+}
+
 export async function apiFetch<T>(
   path: string,
   schema: ResponseSchema<T>,
   signal?: AbortSignal,
   options: { method?: "POST" | "PUT" | "DELETE"; body?: unknown } = {}
 ): Promise<T> {
+  const token = bearer;
   const response = await fetch(`${API_URL}${path}`, {
     signal,
     method: options.method,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       [REQUEST_ID_HEADER]: crypto.randomUUID(),
       ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
     },
   });
 
   if (!response.ok) {
+    if (response.status === 401 && token && token === bearer) {
+      setBearer();
+      window.dispatchEvent(new Event("chisel:expired"));
+    }
     const error = await readError(response);
     log("warn", "web.api.request.failed", {
       path,

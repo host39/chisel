@@ -1,62 +1,156 @@
-import { fetchHealth } from "@web/api/routes/health";
+import { ApiError } from "@web/api/client";
+import { authenticate, connection, signOut } from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Recipients } from "@web/components/Recipients";
-import { useEffect, useState } from "react";
+import { type SubmitEvent, useEffect, useState } from "react";
 
-const messages = {
-  checking: "Connecting to the server…",
-  connected: "Connected to the server.",
-  unavailable: "Couldn’t reach the server. Check your connection and try again.",
-};
-
+type Status = "checking" | "unavailable" | "setup" | "login" | "local" | "connected";
 export default function HomePage() {
-  const [status, setStatus] = useState<keyof typeof messages>("checking");
-
+  const [status, setStatus] = useState<Status>("checking");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState("");
+  useEffect(() => {
+    const expired = () => {
+      setStatus("login");
+      setName("");
+      setMessage("Your session ended. Sign in again.");
+    };
+    window.addEventListener("chisel:expired", expired);
+    return () => window.removeEventListener("chisel:expired", expired);
+  }, []);
   useEffect(() => {
     if (status !== "checking") return;
-
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
+    const timeout = window.setTimeout(() => {
       controller.abort();
       setStatus("unavailable");
     }, 10000);
-
-    fetchHealth(controller.signal)
-      .then((health) => {
-        if (!controller.signal.aborted) {
-          setStatus(health.status === "healthy" ? "connected" : "unavailable");
-        }
+    connection(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setStatus(result);
       })
       .catch(() => {
         if (!controller.signal.aborted) setStatus("unavailable");
-      });
-
+      })
+      .finally(() => window.clearTimeout(timeout));
     return () => {
-      window.clearTimeout(timer);
       controller.abort();
+      window.clearTimeout(timeout);
     };
   }, [status]);
-
+  const setup = status === "setup";
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setMessage("");
+    try {
+      const display = await authenticate(
+        String(form.get("username")).trim(),
+        String(form.get("password")),
+        setup ? String(form.get("setupToken")).trim() : undefined
+      );
+      setName(display);
+      setStatus("connected");
+    } catch (error) {
+      setMessage(authError(error, setup));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function logout() {
+    setMessage("");
+    setBusy(true);
+    try {
+      await signOut();
+    } catch {
+      setMessage("Signed out here. Couldn’t confirm server revocation.");
+    } finally {
+      setName("");
+      setStatus("login");
+      setBusy(false);
+    }
+  }
   return (
-    <div className="flex min-h-[calc(100svh-4rem)] flex-col items-center justify-center">
+    <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-sm flex-col justify-center">
       <PageTitle />
-      <h1>
-        <img src="/chisel-lockup.svg" alt="Chisel" width="199" height="64" />
-      </h1>
-      <div className="mt-8 w-full max-w-xs border-rule border-t pt-6 text-center">
-        <p role="status" className="text-sm leading-6">
-          {messages[status]}
+      <img src="/chisel-lockup.svg" alt="Chisel" width="118" height="38" className="mb-12" />
+      {(setup || status === "login") && <LoginForm setup={setup} busy={busy} submit={submit} />}
+      {status === "checking" && <p role="status">Connecting to the server…</p>}
+      {status === "unavailable" && (
+        <>
+          <p role="alert">Couldn’t reach the server. Check your connection and try again.</p>
+          <button className="primary mt-6" type="button" onClick={() => setStatus("checking")}>
+            Try Again
+          </button>
+        </>
+      )}
+      {(status === "connected" || status === "local") && (
+        <>
+          <h1 className="display">{name || "Chisel"}</h1>
+          <p role="status">Connected to the server.</p>
+          <Recipients />
+          {name && (
+            <button type="button" className="primary mt-8" disabled={busy} onClick={logout}>
+              Sign Out
+            </button>
+          )}
+        </>
+      )}
+      {message && (
+        <p className="mt-4 text-accent-pressed" role="alert">
+          {message}
         </p>
-        <button
-          type="button"
-          className="mt-5 min-h-11 rounded-[3px] bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60"
-          disabled={status === "checking"}
-          onClick={() => setStatus("checking")}
-        >
-          {status === "unavailable" ? "Try Again" : "Check Connection"}
-        </button>
-        {status === "connected" && <Recipients />}
-      </div>
+      )}
     </div>
+  );
+}
+
+function authError(error: unknown, setup: boolean) {
+  if (error instanceof ApiError && error.status === 429)
+    return "Too many attempts. Wait a minute and try again.";
+  return setup
+    ? "Couldn’t create the account. Check your username and setup token."
+    : "Couldn’t sign in. Check your username and password.";
+}
+
+function LoginForm({
+  setup,
+  busy,
+  submit,
+}: {
+  setup: boolean;
+  busy: boolean;
+  submit: (event: SubmitEvent<HTMLFormElement>) => Promise<void>;
+}) {
+  return (
+    <form onSubmit={submit} className="grid gap-5">
+      <h1 className="display">{setup ? "Set up Chisel" : "Sign in"}</h1>
+      <label>
+        Username
+        <input className="field" autoComplete="username" name="username" required />
+      </label>
+      <label>
+        Password
+        <input
+          className="field"
+          autoComplete={setup ? "new-password" : "current-password"}
+          name="password"
+          type="password"
+          required
+          minLength={setup ? 12 : undefined}
+        />
+      </label>
+      {setup && (
+        <label>
+          Server setup token
+          <input className="field" autoComplete="off" name="setupToken" type="password" required />
+        </label>
+      )}
+      <button type="submit" className="primary" disabled={busy}>
+        {busy ? "Please wait…" : setup ? "Create Owner Account" : "Sign In"}
+      </button>
+    </form>
   );
 }
