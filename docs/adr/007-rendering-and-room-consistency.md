@@ -62,6 +62,14 @@ A pixel counted as changed if any RGB channel differed. The effective mask inclu
 
 Chromium checks at 390 × 844 and 1440 × 900 covered side-by-side review and the slider. Issue #12 remains open for two configured image models with timings and prices, measured vision detection, physical phone and laptop review, and recognition judgments from three people.
 
+### Check Against the Server Preview
+
+A second trial on December 20 used Chisel’s fixed-camera 960 × 720 CPU preview, the basin photo and an external image tool. The first generation took 22.1 seconds and the terracotta repaint took 16.3 seconds. The tool provided neither a model ID nor pricing. The server’s provider adapters were tested separately against controlled responses.
+
+After resizing both generated frames to 960 × 720, the right wall started at x737 instead of x726 halfway down the frame. The raw repaint shifted at least one channel by more than 12 of 255 in 49,229 of 538,436 pixels outside the geometric mask (9.14%). The first generated frame matched 1,703 of 2,546 sampled guide edges. The second matched 1,644 of 2,958 globally and only 11 of 456 near the requested change. The verifier rejected that repaint. The client retains the plain room when generation fails.
+
+Keep the plain preview available even when a photograph passes the edge check. The [vanity width check](008-reference-image-placement.md) shows why visual plausibility alone cannot establish scale.
+
 ## Consequences
 
 ### Positive

@@ -41,6 +41,10 @@ The test used those dimensions as explicit inputs. The measured proxy bounds mat
 
 The photographic pass kept a white drop-in basin beneath the window and three faucet positions. Its rim and bowl are approximate. A bounding box estimated by a configured vision service, an independently annotated reference box and a blind size estimate are still required to assess detection and scale from a photo alone.
 
+### Projected Width Check
+
+In the second server-preview trial, the wooden vanity under the basin covered 125 of 960 columns in the plain view at row 520. In the first generated view it covered 233 of 1,448 columns at row 782. The measurements use the dark wood against the light wall near the middle of the cabinet. The apparent width grew by about 24% relative to the frame, even though the window and basin stayed in the expected area. This measures a projection change. It cannot determine the physical width of the sink. Keep measured inputs in the underlying option and verify fit independently.
+
 ## Consequences
 
 ### Positive
