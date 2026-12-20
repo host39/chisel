@@ -148,3 +148,12 @@ When password authentication is enabled, open Chisel and use the server setup to
 Each project can hold one floor plan and multiple reference photos. The server accepts JPEG and PNG up to 12 MiB, 8,192 pixels per side and 16 megapixels. It applies orientation, flattens transparency on white and stores a new JPEG in PostgreSQL. That removes embedded location metadata. Visible text, people and addresses remain in the image. Uploading alone sends nothing to an AI provider.
 
 Budget database and backup space for these images. Removing a home deletes its images in the same transaction. Existing backups retain their own copies until the backup retention period ends.
+
+### CI Downloads
+
+Open a successful **Code quality** run in GitHub Actions. Jobs retain their build outputs for 14 days. Choose a run that built the component you need, or run the workflow manually to build both components from one commit.
+
+- Extract **chisel-web** and serve the directory containing `index.html` at the site root. The default bundle contacts `http://localhost:3000` on the browsing device. Use the web build setting above for a different API.
+- Unzip **chisel-linux-x86_64** and unpack its tarball to preserve executable permissions. Run `./server migrate` with the database environment configured, then `./server`. These binaries target the Linux runner environment.
+
+These downloads contain no server configuration, passwords or database contents. The workflow does not publish releases or deploy applications.
