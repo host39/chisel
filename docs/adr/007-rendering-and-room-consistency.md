@@ -44,7 +44,23 @@ The operator selects the image service in the [server configuration file](../env
 
 ### Validation Spike
 
-Before #4 and #5 start building, one spike (#12) follows the "What to validate" scenario in the requirements: one floor plan, one reference photo of a sink, one room recreated, the sink placed, two wall treatments, compared on a phone and a laptop. It records per step the time, the cost per photo for at least two different image models, and whether three people recognize the room across the two options. The numbers update this ADR.
+On December 20, 2026 a temporary experiment took a controlled, single-level SVG plan through a bathroom render and two wall finishes. The test used the drawing's supplied 1:10 scale, orthogonal wall lines and known stroke conventions. The reader recovered 4 of 4 room rectangles, 6 of 6 wall centerlines and all 7 openings. Parsing took a median 0.081 ms over 101 warm runs, excluding file I/O. It asked no questions with all labels present and one when the bathroom label was removed. Scans, rotated geometry and unfamiliar drawing conventions remain untested.
+
+The guest bathroom measured 2.6 × 2.9 m between wall centerlines. The [basin](./008-reference-image-placement.md) sat directly below the window. Blender Cycles 4.3.2 rendered the fixed camera at 960 × 768 with two CPU threads and 28 samples. The two renders took 174.8 and 160.9 seconds before denoising. A six-sample wall mask took 1.6 seconds.
+
+A separate image-generation tool received the first render and a product photo. The photographic pass took about 23 seconds and the repaint took 19 seconds. Both outputs measured 1402 × 1122. These are elapsed times from one session. The tool did not report per-image pricing or a model ID.
+
+| Test | Changed pixels outside the effective mask | Mean absolute channel difference outside, 0 to 255 |
+| --- | --- | --- |
+| Denoised 3D rerender | 504,325 of 534,767 | 1.396 |
+| Same render after masked compositing | 0 of 534,767 | 0 |
+| Generative repaint with the projected geometry mask as the comparison area | 1,136,454 of 1,140,937 | 6.251 |
+| Same repaint after masked compositing | 0 of 1,140,937 | 0 |
+| Photographic composite with a source-color refinement near the wall boundary | 0 of 1,104,973 | 0 |
+
+A pixel counted as changed if any RGB channel differed. The effective mask included every nonzero edge pixel. The photographic pass shifted the back wall relative to the 3D frame. A direct resize of the original mask left visible green strips along the repainted wall. An exact outside-mask score can therefore coexist with a visibly incorrect edge. Check registration against the base photo before accepting a localized edit. Fall back to the plain render when the boundaries disagree.
+
+Chromium checks at 390 × 844 and 1440 × 900 covered side-by-side review and the slider. Issue #12 remains open for two configured image models with timings and prices, measured vision detection, physical phone and laptop review, and recognition judgments from three people.
 
 ## Consequences
 
