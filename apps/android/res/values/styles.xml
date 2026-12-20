@@ -1,0 +1,10 @@
+<resources>
+    <style name="Chisel" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#a9512b</item>
+        <item name="android:windowBackground">#eceae6</item>
+        <item name="android:statusBarColor">#eceae6</item>
+        <item name="android:navigationBarColor">#eceae6</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

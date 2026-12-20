@@ -14,7 +14,9 @@ See how your own home could look before you spend money on the interior. Start f
 
 ## Status
 
-The web client checks connectivity to the API. Operators can [configure AI on the server](docs/env.md#ai-connections) and check which models are available. Follow the [roadmap](https://github.com/host39/chisel/issues) for the design features.
+The web client and [Android debug app](docs/android.md) share homes, plans and saved options on the same server. Start with a [supported floor plan](docs/product/plan-import.md), inspect rooms in 2D and 3D, and compare fixed-camera previews. Check dimensions and fixture fit separately.
+
+Operators can [configure model access](docs/env.md#ai-connections) to enable plan reading, reference photos in chat and proposed edits. Review each proposed edit before saving it as an option. A trusted [MCP client](docs/product/assistant.md) can also propose changes.
 
 ## Docs
 
@@ -41,6 +43,7 @@ Open <http://localhost:4000> and check the API status. The server listens on por
 | Path | Package | Responsibility |
 | --- | --- | --- |
 | `apps/api` | `chisel-api` | axum HTTP server, composition root, OpenAPI routes and manual migration command |
+| `apps/android` | `app.host39.chisel` | Android WebView host, camera and file selection |
 | `apps/web` | `@chisel/web` | Rsbuild and React Router SPA |
 | `packages/core` | `chisel-core` | Domain entities, services, ports, shared errors and types |
 | `packages/database` | `chisel-database` | Postgres pool, env, migrations, seed, sqlx repositories |

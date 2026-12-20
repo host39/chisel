@@ -1,0 +1,43 @@
+package app.host39.chisel;
+
+import java.net.URI;
+
+/** Rules shared by WebView navigation, local asset loading and network requests. */
+final class Origin {
+    static final String APP = "https://appassets.androidplatform.net";
+
+    static String server(String url) {
+        try {
+            URI input = URI.create(url);
+            if (!url.startsWith(APP + "/?server=") || input.getRawFragment() != null) {
+                return null;
+            }
+            String query = input.getQuery();
+            String value = query.substring("server=".length());
+            if (!value.matches("https://[a-z0-9.-]+(:[0-9]{1,5})?")) {
+                return null;
+            }
+            URI origin = URI.create(value);
+            if (origin.getHost() == null || origin.getPort() == 0 || origin.getPort() > 65535
+                    || origin.getHost().equals("appassets.androidplatform.net")) return null;
+            return value;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    static String asset(String url) {
+        if (!url.startsWith(APP + "/")) return null;
+        String path = url.substring(APP.length() + 1);
+        if (path.contains("..") || !path.matches("[A-Za-z0-9_./-]+")) return null;
+        return path.startsWith("static/") || path.equals("favicon.ico")
+                || path.equals("chisel-lockup.svg") ? path : null;
+    }
+
+    static String policy(String server) {
+        return "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
+                + "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; "
+                + "base-uri 'none'; frame-ancestors 'none'; form-action 'none'; "
+                + "connect-src " + (server == null ? "'none'" : server);
+    }
+}
