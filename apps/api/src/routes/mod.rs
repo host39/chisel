@@ -4,6 +4,7 @@ pub mod ai;
 pub mod designs;
 #[cfg(feature = "docs")]
 pub mod docs;
+pub mod edits;
 pub mod health;
 pub mod photos;
 pub mod projects;
@@ -38,6 +39,7 @@ pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
         .merge(projects::router())
         .merge(photos::router())
         .merge(designs::router())
+        .merge(edits::router())
         .fallback(not_found);
     let application = match auth {
         Some(provider) => {

@@ -33,9 +33,33 @@ pub struct LayoutDto {
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct OptionResponse {
+    pub changes: Vec<ChangeDto>,
     pub id: String,
     pub parent: Option<String>,
     pub source: String,
     pub summary: String,
     pub layout: LayoutDto,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct ChangeDto {
+    pub room: usize,
+    pub kind: String,
+    pub side: String,
+    pub color: String,
+    pub width: i32,
+    pub depth: i32,
+    pub height: i32,
+    pub offset: i32,
+    pub reference: Option<String>,
+    pub crop: Option<[u16; 4]>,
+}
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct EditRequest {
+    pub room: usize,
+    pub instruction: String,
+    pub reference: Option<String>,
 }

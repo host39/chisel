@@ -114,7 +114,30 @@ export const layoutSchema = z.strictObject({
   estimated: z.boolean(),
   questions: z.array(z.string()),
 }) satisfies z.ZodType<LayoutDto>;
+
+import type { ChangeDto } from "@contracts/generated/ChangeDto";
+import type { EditRequest } from "@contracts/generated/EditRequest";
+
+export type { ChangeDto, EditRequest };
+export const editRequestSchema = z.strictObject({
+  room: z.int(),
+  instruction: z.string(),
+  reference: z.uuid().nullable(),
+}) satisfies z.ZodType<EditRequest>;
+export const changeSchema = z.object({
+  room: z.int(),
+  kind: z.string(),
+  side: z.string(),
+  color: z.string(),
+  width: z.int(),
+  depth: z.int(),
+  height: z.int(),
+  offset: z.int(),
+  reference: z.uuid().nullable(),
+  crop: z.tuple([z.int(), z.int(), z.int(), z.int()]).nullable(),
+}) satisfies z.ZodType<ChangeDto>;
 export const optionSchema = z.object({
+  changes: z.array(changeSchema),
   id: z.uuid(),
   parent: z.uuid().nullable(),
   source: z.string(),
