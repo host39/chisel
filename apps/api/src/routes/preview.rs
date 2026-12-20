@@ -1,0 +1,68 @@
+use crate::{config::AppState, helpers::preview};
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::{StatusCode, header},
+    response::IntoResponse,
+};
+use chisel_contracts::ErrorResponse;
+use chisel_core::{DesignRepository, DomainError, DomainResult, ProjectService, Snapshot};
+use chisel_database::repositories::SqlxProjects;
+use chisel_middleware::{HttpError, UserId};
+use tokio::sync::Semaphore;
+use utoipa_axum::{router::OpenApiRouter, routes};
+
+static RENDERS: Semaphore = Semaphore::const_new(2);
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(render))
+}
+
+pub(super) async fn lookup(
+    state: &AppState,
+    user: &UserId,
+    id: &str,
+    option: &str,
+) -> DomainResult<Snapshot> {
+    let projects = ProjectService(SqlxProjects::for_caller(state.db.clone(), &user.0)?);
+    let home = projects.get(id).await?;
+    projects
+        .0
+        .designs(home.id())
+        .await?
+        .into_iter()
+        .find(|row| row.id.to_string() == option)
+        .ok_or_else(|| DomainError::not_found("Option", option))
+}
+pub(super) async fn picture(
+    snapshot: Snapshot,
+    room: usize,
+    side: String,
+) -> Result<Vec<u8>, HttpError> {
+    let permit = RENDERS.try_acquire().map_err(|_| HttpError::Status {
+        status: StatusCode::TOO_MANY_REQUESTS,
+        body: ErrorResponse::new("Preview busy. Try again.", "RENDER_BUSY").into(),
+    })?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        preview::render(&snapshot.design, room, &side)
+    })
+    .await
+    .map_err(|e| DomainError::internal("preview.render.failed", e))??;
+    Ok(bytes)
+}
+#[utoipa::path(get,path="/projects/{id}/options/{option}/preview/{room}/{side}",tag="design",params(("id"=String,Path),("option"=String,Path),("room"=usize,Path),("side"=String,Path)),responses((status=200,body=Vec<u8>,content_type="image/png"),(status=404,body=ErrorResponse)))]
+async fn render(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserId>,
+    Path((id, option, room, side)): Path<(String, String, usize, String)>,
+) -> Result<impl IntoResponse, HttpError> {
+    let snapshot = lookup(&state, &user, &id, &option).await?;
+    let bytes = picture(snapshot, room, side).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "private, no-store"),
+        ],
+        bytes,
+    ))
+}
