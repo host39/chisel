@@ -22,6 +22,23 @@ pub fn router() -> OpenApiRouter<AppState> {
 pub(super) fn response(row: Snapshot) -> OptionResponse {
     let layout = row.design.layout;
     OptionResponse {
+        changes: row
+            .design
+            .changes
+            .into_iter()
+            .map(|c| chisel_contracts::ChangeDto {
+                room: c.room,
+                kind: c.kind,
+                side: c.side,
+                color: c.color,
+                width: c.width,
+                depth: c.depth,
+                height: c.height,
+                offset: c.offset,
+                reference: c.reference,
+                crop: c.crop,
+            })
+            .collect(),
         id: row.id.to_string(),
         summary: row.summary,
         source: row.design.source,
@@ -57,6 +74,7 @@ pub(super) fn response(row: Snapshot) -> OptionResponse {
 fn model(input: LayoutDto, source: &str) -> Design {
     Design {
         source: source.into(),
+        changes: Vec::new(),
         layout: Layout {
             estimated: input.estimated,
             questions: input.questions,

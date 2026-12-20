@@ -31,6 +31,8 @@ pub struct Layout {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Design {
+    #[serde(default)]
+    pub changes: Vec<Change>,
     pub layout: Layout,
     pub source: String,
 }
@@ -173,3 +175,5 @@ mod tests {
         assert!(layout.validate().is_err());
     }
 }
+mod edits;
+pub use crate::domains::design::edits::Change;
