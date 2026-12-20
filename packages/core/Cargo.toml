@@ -8,6 +8,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+serde.workspace = true
 async-trait.workspace = true
 uuid.workspace = true
 serde_json = { workspace = true }

@@ -4,5 +4,6 @@
 //! `SqlxWidgetRepository`, and re-export it here. Map driver errors with
 //! `DomainError::internal("database.<area>.<operation>.failed", error)`.
 mod projects;
-pub use projects::SqlxProjects;
+pub use crate::repositories::projects::SqlxProjects;
+mod designs;
 mod photos;
