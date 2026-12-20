@@ -7,3 +7,5 @@ mod projects;
 pub use crate::repositories::projects::SqlxProjects;
 mod designs;
 mod photos;
+mod views;
+pub use crate::repositories::views::RoomView;

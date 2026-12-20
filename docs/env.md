@@ -93,7 +93,22 @@ Use the protected `GET /ai/capabilities` route to see which roles the server has
 }
 ```
 
-The provider display name and model ID are public to clients with access. Use accurate names so people know who receives their data before uploading a plan or photo. A null role hides the corresponding actions. This endpoint reports configuration only. Provider requests for plan reading, edits and rendering are tracked in #4, #5 and #6.
+The provider display name and model ID are public to clients with access. Use accurate names so people know who receives their data before uploading a plan or photo. A null role hides the corresponding actions. This endpoint reports configuration only.
+
+### Photographic Room Previews
+
+Select a room, open **Room Preview** and choose a direction. The plain render uses a fixed camera and runs on the server without an AI service. **Make AI Photo** appears when the image role is configured. The button names the recipient and shows the maximum request count before sending anything. Each missing earlier option may need a separate paid request to establish a consistent comparison. Closing the preview stops subsequent requests. A provider may still finish or charge for an in-flight call.
+
+The first request sends a plain render. Later requests send the previous AI photo, the new render, a change mask, the edited object's type, side and color, and its selected reference crop when applicable. Crops may contain sensitive details. The server checks ownership, reference purpose and crop bounds. A missing reference prevents generation. Unchanged views reuse the prior photograph. Project notes and floor plans are excluded from image requests.
+
+| Protocol | Endpoint and response |
+| --- | --- |
+| `openai-images` | Use an image edits endpoint supporting multipart PNG input, multiple images and an alpha mask. It must return a 1024 × 1024 image in `data[0].b64_json`. The server centers the 960 × 720 frame with black margins and removes them after editing. |
+| `openai-chat` | Use an image-capable chat completions endpoint supporting image and text modalities. Return a 4∶3 PNG or JPEG as an inline data URL in the first message's images or content array. For edits, white marks the editable area of the last image. |
+
+The provider has 25 seconds to respond within the server's 30-second request deadline. Responses are limited to 16 MiB. Remote image URLs are never fetched. The server rejects malformed images, unsuitable dimensions and obvious shifts against the plain guide. This edge check is heuristic. It can miss small changes or reject a plausible picture. A failed check leaves the plain render available. Accepted variations blend inward along the mask edge and preserve all outside pixels. Seams, reflections, small details and colors may be inaccurate.
+
+Each approved option, room and direction has one saved PNG in PostgreSQL, alongside the provider, requested model and reported model when available. **Show Saved Photo** retrieves it without a model call, including after a provider change. Removing a reference alone keeps existing generated views. Deleting a project removes its views. Backup retention still applies.
 
 ## Migrate and Seed Binaries
 

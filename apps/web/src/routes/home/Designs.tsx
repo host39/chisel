@@ -73,6 +73,8 @@ export function Designs({
             {current.summary}
           </p>
           <Compare
+            options={options}
+            image={roles?.image}
             project={project}
             current={current}
             room={selected}

@@ -1,8 +1,15 @@
-import type { OptionResponse } from "@chisel/contracts";
-import { renderRoom } from "@web/api/routes/design";
+import type { AiCapabilities, OptionResponse } from "@chisel/contracts";
+import { renderRoom, roomPhoto } from "@web/api/routes/design";
 import { useEffect, useState } from "react";
 
-type Props = { project: string; current: OptionResponse; previous?: OptionResponse; room: number };
+type Props = {
+  image?: AiCapabilities["image"];
+  options: OptionResponse[];
+  project: string;
+  current: OptionResponse;
+  previous?: OptionResponse;
+  room: number;
+};
 type Mode = "Current" | "Slider" | "Side by Side";
 
 export function Compare(props: Props) {
@@ -58,7 +65,6 @@ export function Compare(props: Props) {
             side={side}
             mode={previous ? mode : "Current"}
           />
-          <p className="text-xs">Fixed camera · Approximate shapes and finishes</p>
         </>
       )}
     </section>
@@ -87,16 +93,161 @@ function useFrame(project: string, option: string | undefined, room: number, sid
   }, [project, option, room, side]);
   return url;
 }
-function Frames({
-  project,
-  current,
-  previous,
-  room,
-  side,
-  mode,
-}: Props & { side: string; mode: Mode }) {
+type View = Props & { side: string; mode: Mode };
+type Pair = { before?: string; after: string };
+
+function sequence(current: OptionResponse, options: OptionResponse[]) {
+  const parents = new Map(options.map((entry) => [entry.id, entry.parent]));
+  const steps: string[] = [];
+  let id: string | null | undefined = current.id;
+  while (id && steps.length < options.length) {
+    steps.push(id);
+    id = parents.get(id);
+  }
+  return id === null ? steps.reverse() : [];
+}
+
+type Camera = { project: string; room: number; side: string };
+async function loadPhotos(
+  camera: Camera,
+  current: string,
+  previous: string | undefined,
+  request: string[] | undefined,
+  signal: AbortSignal,
+  progress: (text: string) => void
+) {
+  const view = (id: string, create: boolean) =>
+    roomPhoto(camera.project, id, camera.room, camera.side, signal, create);
+  if (!request) {
+    const last = await view(current, false);
+    const first = last && previous ? await view(previous, false) : undefined;
+    return { first, last };
+  }
+  // Start at the most recent saved predecessor. Older views are immutable.
+  let index = request.length - 1;
+  let first: Blob | undefined;
+  let last: Blob | undefined;
+  while (index > 0) {
+    last = await view(request[index - 1], false);
+    if (last) break;
+    index--;
+  }
+  for (; index < request.length; index++) {
+    if (signal.aborted) break;
+    progress(`Preparing photo ${index + 1} of ${request.length}…`);
+    first = last;
+    last = await view(request[index], true);
+  }
+  return { first, last };
+}
+
+function usePhotos({ project, current, previous, room, side }: View) {
+  const parent = previous?.id;
+  // Only an explicit click starts POSTs. Opening or changing a view can
+  // retrieve saved photos without authorizing another provider call.
+  const [request, setRequest] = useState<string[]>();
+  const [photos, setPhotos] = useState<Pair>();
+  const [showPhoto, setShowPhoto] = useState(false);
+  const [progress, setProgress] = useState("Checking saved photos…");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const urls: string[] = [];
+    async function load() {
+      const { first, last } = await loadPhotos(
+        { project, room, side },
+        current.id,
+        parent,
+        request,
+        controller.signal,
+        setProgress
+      );
+      if (!last || (parent && !first) || controller.signal.aborted) return;
+      const after = URL.createObjectURL(last);
+      urls.push(after);
+      const before = first && URL.createObjectURL(first);
+      if (before) urls.push(before);
+      setPhotos({ before, after });
+      setShowPhoto(!!request);
+    }
+    load()
+      .catch((reason) => {
+        if (!controller.signal.aborted) {
+          setError(reason instanceof Error ? reason.message : "Couldn’t open a photo.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setProgress("");
+      });
+    return () => {
+      controller.abort();
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+  }, [project, current.id, parent, room, side, request]);
+  function generate(steps: string[]) {
+    setError("");
+    setProgress("Preparing photos…");
+    setRequest(steps);
+  }
+  return { photos, showPhoto, setShowPhoto, progress, error, generate };
+}
+
+function Frames(props: View) {
+  const { project, current, previous, image, options, room, side } = props;
   const after = useFrame(project, current.id, room, side);
   const before = useFrame(project, previous?.id, room, side);
+  const steps = sequence(current, options);
+  const { photos, showPhoto, setShowPhoto, progress, error, generate } = usePhotos(props);
+  const active = showPhoto ? photos : undefined;
+  return (
+    <div className="grid gap-3">
+      <Picture {...props} after={active?.after ?? after} before={active?.before ?? before} />
+      <p className="text-xs">
+        {active
+          ? "AI photo · Seams and small details may be inaccurate"
+          : "Plain render · Fixed camera"}
+        {" · "}Approximate shapes, finishes and colors. Check measurements, fit and code
+        requirements separately.
+      </p>
+      {photos ? (
+        <button
+          type="button"
+          className="pill justify-self-start"
+          aria-pressed={showPhoto}
+          onClick={() => setShowPhoto(!showPhoto)}
+        >
+          {showPhoto ? "Show Plain Render" : "Show Saved Photo"}
+        </button>
+      ) : image && steps.length > 0 ? (
+        <>
+          <p className="text-sm">
+            {image.provider} · {image.model} receives this room’s renders, previous AI photos,
+            change masks and relevant reference crops. Maximum model calls for this view and earlier
+            options · {steps.length}. Saved photos are reused.
+          </p>
+          <button
+            type="button"
+            className="pill justify-self-start"
+            disabled={!!progress || !after}
+            onClick={() => generate(steps)}
+          >
+            Make AI Photo
+          </button>
+        </>
+      ) : null}
+      {progress && image && <p role="status">{progress}</p>}
+      {error && <p role="alert">{error} Showing the plain render.</p>}
+    </div>
+  );
+}
+
+function Picture({
+  after,
+  before,
+  previous,
+  current,
+  mode,
+}: View & { after?: string; before?: string }) {
   const [position, setPosition] = useState(50);
   if (after === "" || (mode !== "Current" && before === ""))
     return <p role="alert">Couldn’t render the room. Close the preview and try again.</p>;

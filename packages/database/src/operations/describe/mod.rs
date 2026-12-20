@@ -72,4 +72,30 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
             },
         ],
     },
+    TableDoc {
+        name: "room_views",
+        summary: "Saved photographic room previews",
+        omitted_columns: &[
+            OmittedColumn {
+                name: "option_id",
+                reason: "Private design association",
+            },
+            OmittedColumn {
+                name: "content",
+                reason: "Private generated image",
+            },
+            OmittedColumn {
+                name: "provider",
+                reason: "Private provider information",
+            },
+            OmittedColumn {
+                name: "requested_model",
+                reason: "Private model information",
+            },
+            OmittedColumn {
+                name: "served_model",
+                reason: "Private model information",
+            },
+        ],
+    },
 ];
