@@ -8,6 +8,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+rsauth = { workspace = true, features = ["axum"] }
 axum = { workspace = true }
 chisel-contracts = { workspace = true }
 chisel-core = { workspace = true }

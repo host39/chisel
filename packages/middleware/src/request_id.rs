@@ -26,7 +26,7 @@ tokio::task_local! {
     static CURRENT: String;
 }
 
-pub async fn request_id(request: Request, next: Next) -> Response {
+pub async fn request_id(mut request: Request, next: Next) -> Response {
     let id = request
         .headers()
         .get(&REQUEST_ID_HEADER)
@@ -35,6 +35,11 @@ pub async fn request_id(request: Request, next: Next) -> Response {
         .map_or_else(|| Uuid::new_v4().to_string(), str::to_owned);
 
     let header = HeaderValue::from_str(&id).ok();
+    if let Some(value) = &header {
+        request
+            .headers_mut()
+            .insert(REQUEST_ID_HEADER, value.clone());
+    }
     let mut response = CURRENT.scope(id, next.run(request)).await;
     if let Some(value) = header {
         response.headers_mut().insert(REQUEST_ID_HEADER, value);

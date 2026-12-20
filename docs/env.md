@@ -20,7 +20,7 @@ Invalid or missing variables stop the process with a dotted key and every offend
 | `PORT` | No | `3000` | HTTP port |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error` |
 | `CHISEL_AI_CONFIG` | No | unset | Path to the private [AI connections file](#ai-connections) on the server |
-| `AUTH_DISABLED` | No | `true` for `local`, else `false` | `true` accepts every request (`NoopTokenVerifier`); `false` uses the configured `TokenVerifier`. Refused outside `local` |
+| `AUTH_DISABLED` | No | `true` for `local`, else `false` | Only local development can bypass [authentication](#authentication) |
 | `CORS_ALLOWED_ORIGINS` | No | none | Comma-separated origins browsers may call from, each exactly as the browser sends it: scheme, host, and a port unless it is the default (`https://app.example.com`, `tauri://localhost`). No wildcards, paths, or trailing slashes; an entry in another form stops the server at startup. `http://localhost` and `http://127.0.0.1` on any port are always allowed in `local` |
 | `AUTO_MIGRATE` | No | `true` | Apply pending migrations before listening. `false` requires [manually applied migrations](./deployment-container.md#migrations) and only verifies their history |
 | `DB_HOST` | Yes | none | Postgres host |
@@ -97,6 +97,8 @@ The provider display name and model ID are public to clients with access. Use ac
 
 ## Migrate and Seed Binaries
 
+Startup applies the RSAuth schema before Chisel migrations. With `AUTO_MIGRATE=false`, startup checks both migration histories without changing either schema. Resolve missing migrations with `server migrate`. Investigate changed checksums or a newer schema before starting an older binary.
+
 The local `migrate` binary and `server migrate` apply migrations even when `AUTO_MIGRATE=false`. Only these manual commands use the optional `DB_READONLY_*` pair. Avoid passing those credentials to the running API.
 
 The manual commands and `seed` use the database connection settings above. Only `seed` reads `SEED_*` variables.
@@ -111,14 +113,25 @@ The manual commands and `seed` use the database connection settings above. Only 
 
 ## Authentication
 
-| `AUTH_DISABLED` | Behavior |
-| --- | --- |
-| `true` (default for `local`, refused elsewhere) | `NoopTokenVerifier`: every route passes; the caller is `dev-user` |
-| `false` | `RejectingTokenVerifier` placeholder: returns `401` until you wire a real provider |
+Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-in and bearer sessions. In local development, `AUTH_DISABLED=true` skips sign-in, hides the provider routes and gives application handlers the identity `dev-user`. Keep that server private to your development machine. Outside `local`, the server rejects this bypass.
 
-For applications that need sign-in, follow [ADR-005](./adr/005-authentication-with-rsauth.md) to integrate rsauth.
+### Enable Password Sign-In
 
-Public routes (no token required): `/`, `/health`, `/health/ready`. In `local`, `/doc` and `/ui` are open too; elsewhere they do not exist ([OpenAPI](./openapi.md)).
+1. Set `AUTH_DISABLED=false`. Run `server generate-auth-setup` once in a private environment, directing stdout into your secret manager. The command uses RSAuth's OPAQUE setup generator. For a source checkout, use `cargo run --quiet -p chisel-api --bin server -- generate-auth-setup`.
+2. Inject that value as `AUTH_OPAQUE_SETUP` and supply a separate, random `AUTH_SETUP_TOKEN` through the server environment. Protect these secrets from logs and source control. Keep the same OPAQUE setup on all instances and across restarts. Store a recovery copy separately from database backups. Replacing it without [RSAuth's rotation procedure](https://github.com/atb00ker/rsauth/blob/68aa834a7e79c2d94bea785f98fd305ccb77cde1/docs/integration.md#rotate-the-setup) can lock people out.
+3. Start the server behind HTTPS and check `GET /auth/setup`. When `needsSetup` is true, use an RSAuth-compatible client and the setup token to register the first administrator through `/auth/opaque/register/start` and `/auth/opaque/register/finish`. The client performs the password exchange locally. Only the protocol messages go to the server.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AUTH_METHODS` | `password` | Password sign-in is the method included in this build |
+| `AUTH_OPAQUE_SETUP` | Required with authentication | Persistent server setup for password sign-in |
+| `AUTH_SETUP_TOKEN` | Required with authentication | First administrator registration, at least 16 characters without whitespace. Chisel requires an explicit value to avoid logging a generated secret |
+| `AUTH_REGISTRATION` | `off` | Subsequent sign-ups can be disabled, `pending` for administrator approval, or `open` |
+| `AUTH_TRUSTED_PROXIES` | Empty | Comma-separated IP addresses or CIDRs of reverse proxies trusted to set `X-Forwarded-For` for rate limits |
+
+Sign in through the provider's `/auth/opaque/login/start` and `/auth/opaque/login/finish` routes. Send the session token in `Authorization: Bearer <token>` for protected requests. `POST /auth/logout` revokes the current session. RSAuth checks the session and account on each request. See the [provider reference](https://github.com/atb00ker/rsauth/blob/68aa834a7e79c2d94bea785f98fd305ccb77cde1/docs/reference.md) for session lifetimes, account administration and access limits.
+
+Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature in `local`, `/doc` and `/ui` are also public ([OpenAPI](./openapi.md)). RSAuth manages its own public setup and sign-in endpoints and protects its account and administrator routes.
 
 ## Web (`apps/web/.env.local`)
 

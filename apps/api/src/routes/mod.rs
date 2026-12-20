@@ -5,8 +5,13 @@ pub mod ai;
 pub mod docs;
 pub mod health;
 
+use axum::Extension;
+use axum::middleware::from_fn;
 use chisel_contracts::ErrorResponse;
+use chisel_middleware::{UserId, caller, not_found};
+use rsauth::RsAuth;
 use utoipa::OpenApi;
+use utoipa::openapi::security::SecurityRequirement;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::config::AppState;
@@ -24,9 +29,44 @@ use crate::config::AppState;
 pub struct ApiDoc;
 
 /// Every documented route, collected into one router plus the OpenAPI document.
-pub fn router() -> OpenApiRouter<AppState> {
-    // utoipa fills `info.license` from the workspace `license` in Cargo.toml.
+pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
+    // All application routes, including the fallback, go behind the same guard.
+    let mut protected = ai::router().fallback(not_found);
+    let application = match auth {
+        Some(provider) => {
+            document_guard(&mut protected);
+            protected
+                .layer(from_fn(caller))
+                .layer(provider.guard())
+                .merge(provider.router())
+        }
+        None => protected.layer(Extension(UserId("dev-user".to_owned()))),
+    };
+
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::router())
-        .merge(ai::router())
+        .merge(application)
+}
+
+/// Advertise the provider's bearer scheme only where its guard is mounted.
+fn document_guard(routes: &mut OpenApiRouter<AppState>) {
+    let bearer = SecurityRequirement::new(rsauth::SECURITY_SCHEME, Vec::<String>::new());
+    for path in routes.get_openapi_mut().paths.paths.values_mut() {
+        for operation in [
+            &mut path.get,
+            &mut path.put,
+            &mut path.post,
+            &mut path.delete,
+            &mut path.options,
+            &mut path.head,
+            &mut path.patch,
+            &mut path.trace,
+            &mut path.query,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            operation.security = Some(vec![bearer.clone()]);
+        }
+    }
 }

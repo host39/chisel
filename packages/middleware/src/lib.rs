@@ -1,7 +1,7 @@
 //! HTTP cross-cutting concerns for axum apps.
 //!
 //! Layer order in `apps/api` (outermost first): [`cors()`], [`security_headers()`], [`request_id()`],
-//! [`request_logger()`], [`deadline()`], then [`auth()`] around the routes. Handlers return `Result<_, HttpError>` and let
+//! [`request_logger()`], [`deadline()`], then the RSAuth guard and [`caller()`] on protected routes. Handlers return `Result<_, HttpError>` and let
 //! [`HttpError`] map domain errors to status codes and the shared error body.
 //!
 //! This crate must not depend on `chisel-database`.
@@ -15,7 +15,7 @@ pub mod headers;
 pub mod request_id;
 pub mod request_logger;
 
-pub use crate::auth::{PUBLIC_PATHS, UserId, auth};
+pub use crate::auth::{UserId, caller};
 pub use crate::cors::{CorsOptions, cors, origin};
 pub use crate::deadline::{REQUEST_TIMEOUT, deadline};
 pub use crate::error_handler::{HttpError, not_found};

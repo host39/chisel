@@ -12,6 +12,12 @@ use crate::types::DbPool;
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 pub async fn prepare(pool: &DbPool, auto_migrate: bool) -> Result<(), BoxError> {
+    // Application tables can reference auth.users, so prepare that schema first.
+    if auto_migrate {
+        rsauth::migrate(pool).await?;
+    } else if !rsauth::schema_status(pool).await?.is_current() {
+        return Err("database.auth.migrations.out-of-date".into());
+    }
     reconcile(pool, &MIGRATOR, auto_migrate).await?;
     tracing::info!(auto_migrate, "database.migrations.ready");
     Ok(())
