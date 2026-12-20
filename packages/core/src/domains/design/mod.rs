@@ -122,6 +122,15 @@ impl Layout {
 #[async_trait::async_trait]
 pub trait DesignRepository: Send + Sync {
     async fn designs(&self, project: Uuid) -> DomainResult<Vec<Snapshot>>;
+    async fn proposals(&self, project: Uuid) -> DomainResult<Vec<Snapshot>>;
+    async fn decide(&self, project: Uuid, proposal: &str, accept: bool) -> DomainResult<Snapshot>;
+    async fn propose(
+        &self,
+        project: Uuid,
+        parent: Uuid,
+        summary: &str,
+        design: &Design,
+    ) -> DomainResult<Snapshot>;
     async fn save_design(
         &self,
         project: Uuid,

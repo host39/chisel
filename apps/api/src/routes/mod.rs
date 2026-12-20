@@ -6,6 +6,7 @@ pub mod designs;
 pub mod docs;
 pub mod edits;
 pub mod health;
+pub mod mcp;
 pub mod photos;
 pub mod preview;
 pub mod projects;
@@ -39,6 +40,7 @@ pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
     let mut protected = ai::router()
         .merge(projects::router())
         .merge(photos::router())
+        .merge(mcp::router())
         .merge(preview::router())
         .merge(designs::router())
         .merge(edits::router())

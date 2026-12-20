@@ -3,6 +3,7 @@ import { fetchCapabilities } from "@web/api/routes/ai";
 import { importLayout, listOptions, readPlan } from "@web/api/routes/design";
 import { Compare } from "@web/routes/home/Compare";
 import { Conversation } from "@web/routes/home/Conversation";
+import { Proposals } from "@web/routes/home/Proposals";
 import { readSvg } from "@web/routes/home/vector";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
@@ -19,6 +20,7 @@ export function Designs({
 }) {
   const [options, setOptions] = useState<OptionResponse[]>([]);
   const [active, setActive] = useState(0);
+  const [revision, refresh] = useState(0);
   const [roles, setRoles] = useState<AiCapabilities>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -76,6 +78,13 @@ export function Designs({
             room={selected}
             previous={options.find((entry) => entry.id === current.parent)}
           />
+          <Proposals
+            options={options}
+            project={project}
+            save={save}
+            revision={revision}
+            references={references}
+          />
           {roles?.chat && (
             <Conversation
               key={current.id + selected}
@@ -84,7 +93,7 @@ export function Designs({
               project={project}
               room={selected}
               references={references}
-              save={save}
+              save={() => refresh((value) => value + 1)}
             />
           )}
         </>
