@@ -1,9 +1,22 @@
 import type { AiCapabilities, OptionResponse } from "@chisel/contracts";
 import { renderRoom, roomPhoto } from "@web/api/routes/design";
 import { letter } from "@web/routes/home/Options";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+// Both the scene pin and the regular preview control use this camera.
+export function useRoomCamera() {
+  const [side, setSide] = useState("north");
+  const trigger = useRef<HTMLButtonElement>(null);
+  function show() {
+    trigger.current?.focus({ preventScroll: true });
+    trigger.current?.click();
+  }
+  return { side, setSide, trigger, show };
+}
+
+export type RoomCamera = ReturnType<typeof useRoomCamera>;
 type Props = {
+  camera: RoomCamera;
   image?: AiCapabilities["image"];
   options: OptionResponse[];
   project: string;
@@ -15,7 +28,7 @@ type Mode = "Current" | "Slider" | "Side by Side";
 
 export function Compare(props: Props) {
   const [open, setOpen] = useState(false);
-  const [side, setSide] = useState("north");
+  const { side, setSide, trigger } = props.camera;
   const [mode, setMode] = useState<Mode>("Current");
   const { current, options, room } = props;
   const [baseline, setBaseline] = useState(props.previous?.id ?? "");
@@ -26,7 +39,13 @@ export function Compare(props: Props) {
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap gap-3">
-        <button className="pill" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button
+          ref={trigger}
+          className="pill"
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
           {open ? "Close Preview" : "Room Preview"}
         </button>
         {open && (

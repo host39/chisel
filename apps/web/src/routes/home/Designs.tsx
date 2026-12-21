@@ -2,7 +2,7 @@ import type { AiCapabilities, OptionResponse, ProjectResponse } from "@chisel/co
 import { importLayout, listOptions, readPlan } from "@web/api/routes/design";
 import { useRecipients } from "@web/components/Recipients";
 import { Icon } from "@web/components/Studio";
-import { Compare } from "@web/routes/home/Compare";
+import { Compare, type RoomCamera, useRoomCamera } from "@web/routes/home/Compare";
 import { Conversation } from "@web/routes/home/Conversation";
 import { type Board, MoodBoard } from "@web/routes/home/MoodBoard";
 import { isEditing } from "@web/routes/home/Navigation";
@@ -29,6 +29,7 @@ export function Designs({ home, edit, plan, board, children }: Props) {
   const [options, setOptions] = useState<OptionResponse[]>([]);
   const [active, setActive] = useState(0);
   const [selected, select] = useState(-1);
+  const camera = useRoomCamera();
   const [preview, setPreview] = useState<OptionResponse>();
   const [revision, refresh] = useState(0);
   const roles = useRecipients();
@@ -109,6 +110,7 @@ export function Designs({ home, edit, plan, board, children }: Props) {
           />
           <div className="studio">
             <Review
+              camera={camera}
               notes={review && !preview ? notes : undefined}
               key={shown.id}
               option={shown}
@@ -120,6 +122,7 @@ export function Designs({ home, edit, plan, board, children }: Props) {
             <Options options={options} active={active} choose={choose} />
             {!preview && (
               <RoomPreview
+                camera={camera}
                 project={project}
                 options={options}
                 active={active}
@@ -233,6 +236,7 @@ function PlanInput({
 }
 
 function Review({
+  camera,
   notes,
   option,
   selected: requested,
@@ -243,6 +247,7 @@ function Review({
   selected: number;
   select: (i: number) => void;
   preview: boolean;
+  camera: RoomCamera;
   notes?: PlanNotes;
 }) {
   const [view, setView] = useState<"Plan" | "3D">(notes ? "Plan" : "3D");
@@ -282,6 +287,7 @@ function Review({
         ) : (
           <Suspense fallback={<p role="status">Preparing your home…</p>}>
             <Scene
+              previewCamera={preview ? undefined : camera}
               key={reset}
               changes={option.changes}
               rooms={rooms}
@@ -341,6 +347,7 @@ function Review({
 }
 
 function RoomPreview({
+  camera,
   project,
   options,
   active,
@@ -350,6 +357,7 @@ function RoomPreview({
   options: OptionResponse[];
   active: number;
   selected: number;
+  camera: RoomCamera;
 }) {
   const roles = useRecipients();
   const current = options[active];
@@ -357,6 +365,7 @@ function RoomPreview({
   return (
     <div className="preview">
       <Compare
+        camera={camera}
         key={`${current.id}:${selected}`}
         options={options}
         image={needsPlanReview(current) ? null : roles?.image}
