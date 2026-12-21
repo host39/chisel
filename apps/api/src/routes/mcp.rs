@@ -41,8 +41,10 @@ fn tools() -> Value {
     tool("render_room","View a room from a fixed camera. Use saved only for an existing photograph. No provider calls.",camera.clone(),required.clone()),
     tool("compare_room","Return the parent view first, then this option, at the same camera. Both must exist for source saved.",camera,required),
     tool("edit_room","Propose one change for review in Chisel. Only the person can approve it. Dimensions in millimetres. Use offset from west or north along the wall.",json!({"project":id,"option":id,"room":index,
-    "kind":{"enum":["finish","sink","cabinet","art","sofa","table","bed","plant"]},
+    "kind":{"enum":["finish","sink","cabinet","art","sofa","table","bed","plant","lamp","vase"]},
     "side":{"enum":["north","south","east","west","floor"]},"color":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"},
+    "pattern":{"enum":["stripes","tile","checker","trellis"],"description":"For a finish only. Requires a distinct accent color."},
+    "accent":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"},
     "width":index,"depth":index,"height":index,"offset":index}),vec!["project","option","room","kind","side","color"])
     ]})
 }
@@ -147,10 +149,19 @@ async fn call(state: AppState, user: UserId, params: &Value) -> DomainResult<Val
     fields.remove("project");
     fields.remove("option");
     let edit: Change = serde_json::from_value(Value::Object(fields)).map_err(|_| missing())?;
+    let summary = edit.summary(
+        &snapshot
+            .design
+            .layout
+            .rooms
+            .get(room)
+            .ok_or_else(missing)?
+            .name,
+    );
     let changed = snapshot.design.edited(edit)?;
     let saved = projects
         .0
-        .propose(home.id(), snapshot.id, "Assistant edit", &changed)
+        .propose(home.id(), snapshot.id, &summary, &changed)
         .await?;
     Ok(text(
         json!({"pendingApproval":true,"proposal":designs::response(saved)}),

@@ -39,6 +39,8 @@ pub(super) fn response(row: Snapshot) -> OptionResponse {
                 kind: c.kind,
                 side: c.side,
                 color: c.color,
+                pattern: c.pattern.map(|p| p.label().to_owned()),
+                accent: c.accent,
                 width: c.width,
                 depth: c.depth,
                 height: c.height,

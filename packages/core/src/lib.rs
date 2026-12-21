@@ -12,7 +12,7 @@ pub mod shared;
 // Ports (interfaces implemented by adapters in other crates)
 pub use crate::ports::logger::LogLevel;
 // Shared errors and types
-pub use crate::domains::design::Change;
+pub use crate::domains::design::{Change, Pattern};
 pub use crate::domains::design::{
     Design, DesignRepository, Layout, Opening, PlanReview, Room, Snapshot,
 };
