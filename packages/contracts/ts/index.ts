@@ -174,6 +174,14 @@ export type { ProjectCoverResponse };
 export const projectCoverSchema = z.object({
   id: z.uuid(),
   coverPhoto: z.uuid().nullable(),
+  savedView: z
+    .object({
+      option: z.uuid(),
+      room: z.number().int().nonnegative(),
+      side: z.enum(["north", "east", "south", "west"]),
+    })
+    .nullable()
+    .default(null),
   roomCount: z.number().int().nonnegative(),
   optionCount: z.number().int().nonnegative(),
   hasPlan: z.boolean(),

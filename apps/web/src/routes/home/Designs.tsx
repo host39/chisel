@@ -353,11 +353,6 @@ function RoomPreview({
         previous={options[parent]}
       />
       {selected < 0 && <span className="caption">{current.layout.rooms[0]?.name}</span>}
-      {parent >= 0 && (
-        <span className="caption comparison-pair">
-          Comparing with parent option {letter(options.length - parent - 1)}
-        </span>
-      )}
       <p className="disclaimer">
         A visual approximation, not a guarantee of size, fit, color or code compliance.
       </p>

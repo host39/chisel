@@ -79,7 +79,7 @@ export function Homes({ name, logout, busy }: Account) {
   const active = homes.find((home) => home.id === selected);
   const results = homes.filter((home) => {
     const cover = covers?.get(home.id);
-    return (!photos || cover?.coverPhoto) && (!designs || cover?.optionCount);
+    return (!photos || cover?.savedView || cover?.coverPhoto) && (!designs || cover?.optionCount);
   });
   return (
     <Connections>
@@ -151,6 +151,11 @@ export function Homes({ name, logout, busy }: Account) {
               {(photos || designs) && !results.length && (
                 <p role="status" className="mb-5">
                   No homes match these filters.
+                </p>
+              )}
+              {results.some((home) => covers?.get(home.id)?.savedView) && (
+                <p className="mb-4 text-sm text-muted">
+                  A visual approximation, not a guarantee of size, fit, color or code compliance.
                 </p>
               )}
               <div className="home-grid">

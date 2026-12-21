@@ -16,9 +16,9 @@ pub use crate::domains::design::Change;
 pub use crate::domains::design::{
     Design, DesignRepository, Layout, Opening, PlanReview, Room, Snapshot,
 };
-pub use crate::domains::project::ProjectCover;
 pub use crate::domains::project::{Photo, PhotoRepository, Purpose};
 pub use crate::domains::project::{Project, ProjectDetails, ProjectRepository, ProjectService};
+pub use crate::domains::project::{ProjectCover, SavedCamera};
 pub use crate::shared::constants::DEFAULT_PAGE_SIZE;
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};
 pub use crate::shared::types::{Environment, PaginatedResult, PaginationOptions};

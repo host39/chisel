@@ -40,6 +40,7 @@ impl ProjectRepository for SqlxProjects {
         struct Cover {
             id: Uuid,
             cover_photo: Option<Uuid>,
+            saved_view: Option<sqlx::types::Json<chisel_core::SavedCamera>>,
             has_plan: bool,
             option_count: i32,
             rooms: Option<sqlx::types::Json<Vec<chisel_core::Room>>>,
@@ -48,12 +49,19 @@ impl ProjectRepository for SqlxProjects {
             "SELECT p.id,
                 (SELECT id FROM photos WHERE project_id=p.id AND purpose='reference'
                  ORDER BY created_at DESC,id LIMIT 1) AS cover_photo,
+                (SELECT jsonb_build_object('option',v.option_id,'room',v.room,'side',v.side)
+                 FROM room_views v WHERE v.option_id=latest.id
+                 ORDER BY v.created_at DESC,v.room,v.side LIMIT 1) AS saved_view,
                 EXISTS (SELECT 1 FROM photos WHERE project_id=p.id AND purpose='plan') AS has_plan,
                 (SELECT count(*)::int FROM design_options
                  WHERE project_id=p.id AND NOT pending) AS option_count,
-                (SELECT model #> '{layout,rooms}' FROM design_options
-                 WHERE project_id=p.id AND NOT pending ORDER BY created_at DESC,id LIMIT 1) AS rooms
-             FROM projects p WHERE p.owner_id IS NOT DISTINCT FROM $1
+                latest.rooms
+             FROM projects p
+             LEFT JOIN LATERAL (
+                 SELECT id,model #> '{layout,rooms}' AS rooms FROM design_options
+                 WHERE project_id=p.id AND NOT pending ORDER BY created_at DESC,id LIMIT 1
+             ) latest ON TRUE
+             WHERE p.owner_id IS NOT DISTINCT FROM $1
              ORDER BY p.updated_at DESC,p.id",
         )
         .bind(self.owner)
@@ -65,6 +73,7 @@ impl ProjectRepository for SqlxProjects {
             .map(|row| chisel_core::ProjectCover {
                 id: row.id,
                 cover_photo: row.cover_photo,
+                saved_view: row.saved_view.map(|view| view.0),
                 has_plan: row.has_plan || row.option_count > 0,
                 option_count: row.option_count,
                 rooms: row.rooms.map(|rooms| rooms.0).unwrap_or_default(),
@@ -137,6 +146,7 @@ mod tests {
             .ok_or("missing cover")?;
         assert!(!cover.has_plan && cover.cover_photo.is_none() && cover.rooms.is_empty());
         assert_eq!(cover.option_count, 0);
+        assert!(cover.saved_view.is_none());
         for result in [other.get(&id).await, other.update(&id, "Changed", "").await] {
             assert!(matches!(result, Err(DomainError::EntityNotFound { .. })));
         }

@@ -31,7 +31,14 @@ export function HomeCard({
   return (
     <button ref={card} type="button" className="home-card text-left" onClick={open}>
       <span className="home-cover">
-        {visible && cover?.coverPhoto ? (
+        {visible && cover?.savedView ? (
+          <Photo
+            project={home.id}
+            id={cover.savedView.option}
+            camera={cover.savedView}
+            label="Saved room preview"
+          />
+        ) : visible && cover?.coverPhoto && !cover.rooms.length ? (
           <Photo project={home.id} id={cover.coverPhoto} label="" />
         ) : cover?.rooms.length ? (
           <MiniPlan rooms={cover.rooms} />
@@ -40,7 +47,11 @@ export function HomeCard({
         )}
       </span>
       <span className="home-caption">
-        {cover && <span className="eyebrow">{statusLabel(cover)}</span>}
+        {cover && (
+          <span className="eyebrow">
+            {cover.savedView ? "AI room preview" : statusLabel(cover)}
+          </span>
+        )}
         <span className="home-title line-clamp-2 wrap-anywhere">{home.name}</span>
         {cover?.optionCount ? (
           <span>
