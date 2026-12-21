@@ -299,6 +299,7 @@ mod tests {
             openings: vec![],
         };
         let design = Design {
+            review: None,
             layout: Layout {
                 rooms: vec![room],
                 estimated: false,

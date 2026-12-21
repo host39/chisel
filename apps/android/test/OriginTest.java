@@ -26,7 +26,7 @@ public final class OriginTest {
         }
         expect("image/svg+xml", Origin.documentTypes(new String[]{".svg"})[0]);
         expect("application/pdf", Origin.documentTypes(new String[]{"image/jpeg, application/pdf"})[3]);
-        if (Origin.documentTypes(new String[]{"image/*"}).length != 2) throw new AssertionError();
+        expect("image/webp", Origin.documentTypes(new String[]{"image/*"})[2]);
         if (!Origin.policy(null).contains("worker-src 'self'")) throw new AssertionError();
         if (!Origin.policy(null).contains("connect-src 'none'")) throw new AssertionError();
     }

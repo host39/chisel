@@ -93,6 +93,7 @@ impl Change {
 
 impl Design {
     pub fn edited(&self, change: Change) -> DomainResult<Self> {
+        self.require_reviewed()?;
         let room = self
             .layout
             .rooms
@@ -134,6 +135,7 @@ mod tests {
     #[test]
     fn edits_are_local_and_must_fit() {
         let original = Design {
+            review: None,
             source: "vector".into(),
             changes: vec![],
             layout: Layout {
@@ -167,6 +169,12 @@ mod tests {
             reference: None,
             crop: None,
         };
+        let mut uncertain = original.clone();
+        uncertain.layout.estimated = true;
+        assert!(uncertain.edited(change.clone()).is_err());
+        uncertain.layout.estimated = false;
+        uncertain.layout.questions.push("Where is the door?".into());
+        assert!(uncertain.edited(change.clone()).is_err());
         let with_sink = original.edited(change.clone()).unwrap();
         assert!(original.changes.is_empty());
         change.offset += 10;

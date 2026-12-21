@@ -9,6 +9,7 @@ pub mod health;
 pub mod mcp;
 pub mod photographic;
 pub mod photos;
+pub mod plan_review;
 pub mod preview;
 pub mod projects;
 
@@ -42,6 +43,7 @@ pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
         .merge(projects::router())
         .merge(photos::router())
         .merge(photographic::router())
+        .merge(plan_review::router())
         .merge(mcp::router())
         .merge(preview::router())
         .merge(designs::router())

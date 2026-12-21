@@ -77,6 +77,7 @@ pub(super) async fn interpret(
         .into_iter()
         .find(|row| row.id.to_string() == option)
         .ok_or_else(|| DomainError::not_found("Option", option))?;
+    original.design.require_reviewed()?;
     let room = original
         .design
         .layout

@@ -1,4 +1,6 @@
 import type { ProjectResponse } from "@chisel/contracts";
+import { type Cover, listCovers } from "@web/api/routes/covers";
+import { addPhoto } from "@web/api/routes/photos";
 import {
   createProject,
   deleteProject,
@@ -6,7 +8,11 @@ import {
   updateProject,
 } from "@web/api/routes/projects";
 import { PageTitle } from "@web/components/Layout/PageTitle";
-import { Recipients } from "@web/components/Recipients";
+import { Connections } from "@web/components/Recipients";
+import { Icon } from "@web/components/Studio";
+import { HomeCard } from "@web/routes/home/HomeCard";
+import { Navigation } from "@web/routes/home/Navigation";
+import { Picker, prepare } from "@web/routes/home/Upload";
 import { Workspace } from "@web/routes/home/Workspace";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 
@@ -17,7 +23,27 @@ export function Homes({ name, logout, busy }: Account) {
   const [homes, setHomes] = useState<ProjectResponse[]>([]);
   const [selected, setSelected] = useState<string>();
   const [editor, setEditor] = useState<Editor>();
-  const [filter, setFilter] = useState("");
+  const [photos, setPhotos] = useState(false);
+  const [designs, setDesigns] = useState(false);
+  const [warning, warn] = useState("");
+  const [covers, setCovers] = useState<Map<string, Cover>>();
+  useEffect(() => {
+    if (selected) return;
+    const controller = new AbortController();
+    listCovers(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted)
+          setCovers(new Map(result.map((cover) => [cover.id, cover])));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setPhotos(false);
+          setDesigns(false);
+          setCovers(undefined);
+        }
+      });
+    return () => controller.abort();
+  }, [selected]);
   const [load, setLoad] = useState<"loading" | "ready" | "failed">("loading");
   useEffect(() => {
     if (load !== "loading") return;
@@ -34,43 +60,52 @@ export function Homes({ name, logout, busy }: Account) {
       });
     return () => controller.abort();
   }, [load]);
-  function saved(home: ProjectResponse, removed: boolean) {
+  function saved(home: ProjectResponse, removed: boolean, warning = "") {
     setHomes((previous) => [
       ...(removed ? [] : [home]),
       ...previous.filter((item) => item.id !== home.id),
     ]);
     setSelected(removed ? undefined : home.id);
     setEditor(undefined);
-    setFilter("");
+    warn(warning);
+  }
+  function open(id?: string) {
+    setSelected(id);
+    setPhotos(false);
+    setDesigns(false);
+    warn("");
+    window.scrollTo(0, 0);
   }
   const active = homes.find((home) => home.id === selected);
-  const results = homes.filter((home) =>
-    home.name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase())
-  );
+  const results = homes.filter((home) => {
+    const cover = covers?.get(home.id);
+    return (!photos || cover?.coverPhoto) && (!designs || cover?.optionCount);
+  });
   return (
-    <>
-      <PageTitle page="Your Homes" />
-      <header className="flex items-center justify-between gap-4">
-        <img src="/chisel-lockup.svg" alt="Chisel" width="100" height="32" />
-        <div className="flex items-center gap-4 text-sm">
-          <span className="hidden max-w-48 truncate sm:block">{name || "Local workspace"}</span>
-          {name && (
-            <button type="button" className="pill" onClick={logout} disabled={busy}>
-              Sign Out
-            </button>
-          )}
-        </div>
-      </header>
+    <Connections>
+      <PageTitle page={active?.name ?? "Your Homes"} />
+      <Navigation
+        name={name}
+        busy={busy}
+        logout={logout}
+        homes={homes}
+        active={active}
+        open={open}
+      />
+      {warning && (
+        <p role="alert" className="setting">
+          {warning}
+        </p>
+      )}
       {active ? (
         <Workspace
           key={active.id}
           home={active}
-          back={() => setSelected(undefined)}
           edit={() => setEditor({ kind: "edit", home: active })}
         />
       ) : (
         <>
-          <section className="mt-10 mb-9 flex flex-wrap items-end justify-between gap-5 sm:mt-16 sm:mb-14">
+          <section className="gallery-heading">
             <div>
               <p className="eyebrow mb-2 hidden sm:block">
                 {new Intl.DateTimeFormat("en", {
@@ -81,15 +116,25 @@ export function Homes({ name, logout, busy }: Account) {
               </p>
               <h1 className="display">Your Homes</h1>
             </div>
-            {homes.length > 0 && (
-              <input
-                className="pill w-full sm:w-56"
-                type="search"
-                aria-label="Search homes"
-                placeholder="Search homes"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-              />
+            {covers && homes.length > 0 && (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="pill"
+                  aria-pressed={photos}
+                  onClick={() => setPhotos(!photos)}
+                >
+                  Has Photos
+                </button>
+                <button
+                  type="button"
+                  className="pill"
+                  aria-pressed={designs}
+                  onClick={() => setDesigns(!designs)}
+                >
+                  Has Options
+                </button>
+              </div>
             )}
           </section>
           {load === "failed" && (
@@ -102,50 +147,37 @@ export function Homes({ name, logout, busy }: Account) {
           )}
           {load === "loading" && <p role="status">Loading homes…</p>}
           {load === "ready" && (
-            <div className="home-grid">
-              {results.map((home) => (
+            <>
+              {(photos || designs) && !results.length && (
+                <p role="status" className="mb-5">
+                  No homes match these filters.
+                </p>
+              )}
+              <div className="home-grid">
+                {results.map((home) => (
+                  <HomeCard
+                    key={home.id}
+                    home={home}
+                    cover={covers?.get(home.id)}
+                    open={() => open(home.id)}
+                  />
+                ))}
                 <button
                   type="button"
-                  key={home.id}
-                  className="home-card text-left"
-                  onClick={() => setSelected(home.id)}
+                  className={homes.length ? "home-card new-home floating" : "home-card new-home"}
+                  onClick={() => setEditor({ kind: "new" })}
                 >
-                  <span aria-hidden="true" className="home-cover grid place-items-center">
-                    <svg
-                      aria-hidden="true"
-                      width="100"
-                      height="100"
-                      viewBox="0 0 100 100"
-                      fill="none"
-                      stroke="#766a59"
-                      strokeWidth="1.25"
-                    >
-                      <path d="M12 47 50 26 88 47 50 69Z M12 47v9l38 21 38-21v-9M50 69v8M29 56V37l21-12 21 12v19M50 25v18l21 13M50 43 29 55M48 23V12M88 42V31M12 43V32" />
-                    </svg>
+                  <span className="round">
+                    <Icon name="plus" size={22} />
                   </span>
-                  <span className="block grow bg-ink px-5 py-4 text-paper">
-                    <span className="eyebrow">Open home</span>
-                    <span className="home-title line-clamp-2 wrap-anywhere">{home.name}</span>
-                  </span>
+                  <span className="home-title">Start a New Home</span>
+                  <span className="text-sm">From a floor plan</span>
                 </button>
-              ))}
-              {filter && !results.length && <p>No homes match your search.</p>}
-              <button
-                type="button"
-                className="home-card new-home"
-                onClick={() => setEditor({ kind: "new" })}
-              >
-                <span className="round" aria-hidden="true">
-                  +
-                </span>
-                <span className="home-title">Start a New Home</span>
-                <span className="text-sm">From a floor plan</span>
-              </button>
-            </div>
+              </div>
+            </>
           )}
         </>
       )}
-      <Recipients />
       {editor && (
         <HomeEditor
           editor={editor}
@@ -154,20 +186,21 @@ export function Homes({ name, logout, busy }: Account) {
           remove={(home) => setEditor({ kind: "delete", home })}
         />
       )}
-    </>
+    </Connections>
   );
 }
 
 type EditorProps = {
   editor: Editor;
   close: () => void;
-  saved: (home: ProjectResponse, removed: boolean) => void;
+  saved: (home: ProjectResponse, removed: boolean, warning?: string) => void;
   remove: (home: ProjectResponse) => void;
 };
 function HomeEditor({ editor, close, saved, remove }: EditorProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [file, attach] = useState<File>();
   const home = editor.kind === "new" ? undefined : editor.home;
   const deleting = editor.kind === "delete";
   useEffect(() => {
@@ -194,10 +227,15 @@ function HomeEditor({ editor, close, saved, remove }: EditorProps) {
         setError("Enter a name for your home.");
         return;
       }
+      const plan = file ? await prepare(file, "plan") : undefined;
       const result = home ? await updateProject(home.id, input) : await createProject(input);
-      saved(result.data, false);
+      saved(result.data, false, await uploadPlan(result.data.id, plan));
     } catch {
-      setError("Couldn’t save your changes. Check your connection and try again.");
+      setError(
+        file
+          ? "Couldn’t save your changes. Use an image or an unlocked single-page PDF. Check your connection and try again."
+          : "Couldn’t save your changes. Check your connection and try again."
+      );
     } finally {
       setSaving(false);
     }
@@ -206,7 +244,7 @@ function HomeEditor({ editor, close, saved, remove }: EditorProps) {
     <dialog
       ref={ref}
       aria-labelledby="editor-heading"
-      className="m-auto w-[min(34rem,94vw)] bg-paper p-6 text-ink backdrop:bg-black/45 sm:p-8"
+      className="panel"
       onCancel={(event) => {
         event.preventDefault();
         if (!saving) close();
@@ -236,7 +274,7 @@ function HomeEditor({ editor, close, saved, remove }: EditorProps) {
             <label>
               <span className="eyebrow">Name</span>
               <input
-                className="field"
+                className="field project-name"
                 name="name"
                 required
                 maxLength={100}
@@ -244,10 +282,26 @@ function HomeEditor({ editor, close, saved, remove }: EditorProps) {
                 placeholder="Lakeview Apartment"
               />
             </label>
+            {!home &&
+              (file ? (
+                <div className="row setting">
+                  <span className="truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    className="pill"
+                    disabled={saving}
+                    onClick={() => attach(undefined)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <Picker purpose="plan" staged busy={saving} upload={(file) => attach(file)} />
+              ))}
             <label>
               <span className="eyebrow">Project notes (optional)</span>
               <textarea
-                rows={3}
+                rows={home ? 3 : 1}
                 className="field"
                 name="context"
                 maxLength={4000}
@@ -289,4 +343,13 @@ function editorTitle(editor: Editor) {
 }
 function actionTitle(editor: Editor) {
   return { new: "Create Home", edit: "Save Changes", delete: "Delete Home" }[editor.kind];
+}
+
+async function uploadPlan(id: string, body?: Blob) {
+  if (!body) return;
+  try {
+    await addPhoto(id, "plan", body);
+  } catch {
+    return "Home created. The plan didn’t upload. Check your connection and add the plan again.";
+  }
 }

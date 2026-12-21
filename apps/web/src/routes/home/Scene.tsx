@@ -141,6 +141,34 @@ function build(rooms: RoomDto[], changes: ChangeDto[], selected: number, box: Bo
     for (const item of items.filter((i) => i.kind !== "finish")) fixture(room, item, box);
   });
 }
+// Use the same dimensions and wall-relative offsets as the model.
+function anchor(room: RoomDto, change: ChangeDto) {
+  const horizontal = change.side === "north" || change.side === "south";
+  const length = horizontal ? room.width : room.depth;
+  const along = change.kind === "finish" ? length / 2 : change.offset + change.width / 2;
+  const inset = 64 + change.depth / 2;
+  const x =
+    change.side === "floor"
+      ? room.width / 2
+      : horizontal
+        ? along
+        : change.side === "west"
+          ? inset
+          : room.width - inset;
+  const y =
+    change.side === "floor"
+      ? room.depth / 2
+      : horizontal
+        ? change.side === "north"
+          ? inset
+          : room.depth - inset
+        : along;
+  return new THREE.Vector3(
+    (room.x + x) / 1000,
+    Math.max(0.65, change.height / 1000),
+    (room.y + y) / 1000
+  );
+}
 type Props = {
   changes: ChangeDto[];
   rooms: RoomDto[];
@@ -148,6 +176,7 @@ type Props = {
   select: (index: number) => void;
 };
 export default function Scene({ rooms, changes, selected, select }: Props) {
+  const labels = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -217,7 +246,21 @@ export default function Scene({ rooms, changes, selected, select }: Props) {
     controls.minZoom = 0.45;
     controls.maxZoom = 7;
     controls.update();
-    const draw = () => renderer.render(scene, camera);
+    const markers = changes.map((change, index) => ({
+      anchor: anchor(rooms[change.room], change),
+      element: labels.current?.children[index] as HTMLElement | undefined,
+    }));
+    const point = new THREE.Vector3();
+    const draw = () => {
+      renderer.render(scene, camera);
+      for (const marker of markers) {
+        if (!marker.element) continue;
+        point.copy(marker.anchor).project(camera);
+        marker.element.hidden = Math.abs(point.x) > 0.97 || Math.abs(point.y) > 0.94;
+        marker.element.style.left = `${(point.x + 1) * 50}%`;
+        marker.element.style.top = `${(1 - point.y) * 50}%`;
+      }
+    };
     controls.addEventListener("change", draw);
     const resize = () => {
       const width = target.clientWidth,
@@ -226,7 +269,7 @@ export default function Scene({ rooms, changes, selected, select }: Props) {
       const aspect = width / height;
       const w = focus ? focus.width / 1000 + 1 : size.x;
       const d = focus ? focus.depth / 1000 + 1 : size.z;
-      const extent = Math.max((w + 0.32 * d) / aspect, d + 0.28 * w + size.y) * 0.55;
+      const extent = Math.max((w + 0.3 * d) / aspect, (d + 0.3 * w) * 0.8 + size.y * 0.62) * 0.53;
       Object.assign(camera, {
         left: -extent * aspect,
         right: extent * aspect,
@@ -275,10 +318,25 @@ export default function Scene({ rooms, changes, selected, select }: Props) {
   return failed ? (
     <p role="status">3D is unavailable on this device. Use Plan to inspect each room.</p>
   ) : (
-    <canvas
-      ref={canvas}
-      aria-label="3D home. Drag to orbit and pinch to zoom."
-      className="block h-[50svh] min-h-72 w-full"
-    />
+    <>
+      <canvas
+        ref={canvas}
+        aria-label="3D home. Drag to orbit and pinch to zoom."
+        className="block h-full w-full"
+      />
+      <div ref={labels}>
+        {changes.map((change, i) => (
+          <button
+            type="button"
+            className="map-pin"
+            key={`${change.room}-${change.side}-${change.offset}-${change.kind}`}
+            aria-label={`Item ${i + 1}, ${change.kind} in ${rooms[change.room].name}`}
+            onClick={() => select(change.room)}
+          >
+            {i + 1}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

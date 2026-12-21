@@ -1,6 +1,6 @@
 import type { OptionResponse, PhotoResponse } from "@chisel/contracts";
 import { decide, proposals } from "@web/api/routes/design";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 type Props = {
   project: string;
@@ -8,18 +8,35 @@ type Props = {
   references: PhotoResponse[];
   save: (option: OptionResponse) => void;
   revision: number;
+  preview?: OptionResponse;
+  inspect: (draft?: OptionResponse) => void;
 };
-export function Proposals({ project, options, references, save, revision }: Props) {
+export function Proposals({
+  project,
+  options,
+  references,
+  save,
+  revision,
+  preview,
+  inspect,
+}: Props) {
   const [drafts, setDrafts] = useState<OptionResponse[]>([]);
   const [error, setError] = useState("");
+  const [decisionError, refuse] = useState("");
   const [busy, setBusy] = useState(false);
+  const received = useEffectEvent((pending: OptionResponse[]) => {
+    if (preview && !pending.some((item) => item.id === preview.id)) inspect(undefined);
+    setDrafts(pending);
+    setError("");
+  });
   useEffect(() => {
+    if (busy) return;
     const controller = new AbortController();
     async function refresh() {
       if (document.hidden) return;
       try {
         const pending = await proposals(project, controller.signal);
-        if (!controller.signal.aborted) setDrafts(pending);
+        if (!controller.signal.aborted) received(pending);
       } catch {
         if (!controller.signal.aborted) setError("Couldn’t load proposed edits.");
       }
@@ -30,16 +47,17 @@ export function Proposals({ project, options, references, save, revision }: Prop
       window.clearInterval(timer);
       controller.abort();
     };
-  }, [project, revision]);
+  }, [project, revision, busy]);
   async function review(id: string, action: "accept" | "reject") {
     setBusy(true);
-    setError("");
+    refuse("");
     try {
       const result = await decide(project, id, action);
       setDrafts((previous) => previous.filter((item) => item.id !== id));
+      if (preview?.id === id) inspect(undefined);
       if (action === "accept") save(result);
     } catch {
-      setError("Couldn’t apply this decision. The change may already have been reviewed.");
+      refuse("Couldn’t apply this decision. The change may already have been reviewed.");
     } finally {
       setBusy(false);
     }
@@ -53,25 +71,35 @@ export function Proposals({ project, options, references, save, revision }: Prop
         const parent = options.find((entry) => entry.id === draft.parent);
         const reference = references.findIndex((f) => f.id === change.reference);
         return (
-          <section className="grid gap-3 bg-[#f4e7bf] p-5" key={draft.id}>
+          <section className="proposal" key={draft.id}>
             <h3 className="home-title">Review Change</h3>
-            <p>
-              From {parent?.summary ?? "another option"} · {room.name} · {change.side} ·{" "}
-              {change.kind} · {change.color}
-            </p>
-            {change.kind !== "finish" && (
+            <div>
               <p>
-                Width {change.width} mm · Depth {change.depth} mm · Height {change.height} mm ·
-                Offset {change.offset} mm
+                From {parent?.summary ?? "another option"} · {room.name} · {change.side} ·{" "}
+                {change.kind} · {change.color}
               </p>
-            )}
-            {change.reference && (
-              <p>
-                {reference >= 0 ? `Reference ${reference + 1}` : "Reference removed"} · Crop{" "}
-                {change.crop?.join(", ")} (thousandths)
-              </p>
-            )}
+              {change.kind !== "finish" && (
+                <p>
+                  Width {change.width} mm · Depth {change.depth} mm · Height {change.height} mm ·
+                  Offset {change.offset} mm
+                </p>
+              )}
+              {change.reference && (
+                <p>
+                  {reference >= 0 ? `Reference ${reference + 1}` : "Reference removed"} · Crop{" "}
+                  {change.crop?.join(", ")} (thousandths)
+                </p>
+              )}
+            </div>
             <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                className="small-btn"
+                aria-pressed={preview?.id === draft.id}
+                onClick={() => inspect(preview?.id === draft.id ? undefined : draft)}
+              >
+                {preview?.id === draft.id ? "Hide Draft" : "Preview"}
+              </button>
               <button
                 type="button"
                 className="primary"
@@ -92,7 +120,7 @@ export function Proposals({ project, options, references, save, revision }: Prop
           </section>
         );
       })}
-      {error && <p role="alert">{error}</p>}
+      {(decisionError || error) && <p role="alert">{decisionError || error}</p>}
     </>
   );
 }
