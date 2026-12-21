@@ -68,6 +68,8 @@ A second trial on December 20 used Chisel’s fixed-camera 960 × 720 CPU previe
 
 After resizing both generated frames to 960 × 720, the right wall started at x737 instead of x726 halfway down the frame. The raw repaint shifted at least one channel by more than 12 of 255 in 49,229 of 538,436 pixels outside the geometric mask (9.14%). The first generated frame matched 1,703 of 2,546 sampled guide edges. The second matched 1,644 of 2,958 globally and only 11 of 456 near the requested change. The verifier rejected that repaint. The client retains the plain room when generation fails.
 
+On December 21 a furnished living room tested a denser scene with a trellis wall, checkerboard floor, sofa, framed print, floor lamp, plant and vase. An external image tool took 26.4 seconds to turn the fixed view into a photographic study. After scaling both views to 960 × 720, the server’s unmasked alignment check matched 15,142 of 15,907 sampled guide edges (95.2%). This single pass tests framing. It supplies no provider identity, billing data or evidence of dimensional accuracy.
+
 Keep the plain preview available even when a photograph passes the edge check. The [vanity width check](008-reference-image-placement.md) shows why visual plausibility alone cannot establish scale.
 
 ## Consequences
