@@ -11,6 +11,7 @@ import {
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Connections } from "@web/components/Recipients";
 import { Icon } from "@web/components/Studio";
+import { Composer } from "@web/routes/home/EditDraft";
 import { HomeCard } from "@web/routes/home/HomeCard";
 import { Navigation } from "@web/routes/home/Navigation";
 import { Picker, prepare } from "@web/routes/home/Upload";
@@ -20,7 +21,16 @@ import { type SubmitEvent, useEffect, useRef, useState } from "react";
 type Account = { name: string; logout: () => Promise<void>; busy: boolean };
 type Editor = { kind: "new" } | { kind: "edit" | "delete"; home: ProjectResponse };
 
-export function Homes({ name, logout, busy }: Account) {
+export function Homes(account: Account) {
+  const composer = useRef<HTMLInputElement>(null);
+  return (
+    <Composer.Provider value={composer}>
+      <Library {...account} />
+    </Composer.Provider>
+  );
+}
+
+function Library({ name, logout, busy }: Account) {
   const [homes, setHomes] = useState<ProjectResponse[]>([]);
   const [archived, showArchive] = useState(false);
   const [notice, announce] = useState("");

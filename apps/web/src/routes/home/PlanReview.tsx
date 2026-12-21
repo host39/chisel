@@ -1,46 +1,32 @@
-import type { AiCapabilities, LayoutDto, OptionResponse, RoomDto } from "@chisel/contracts";
+import type { AiCapabilities, LayoutDto, OptionResponse } from "@chisel/contracts";
 import { confirmPlan, correctPlan } from "@web/api/routes/planReview";
 import { Plan } from "@web/routes/home/Plan";
+import { Notes, type PlanNotes, uncertain, usePlanNotes } from "@web/routes/home/PlanNotes";
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
   project: string;
+  notes: PlanNotes;
   option: OptionResponse;
   plan?: string;
   roles?: AiCapabilities;
   save: (next: OptionResponse) => void;
 };
 
-function uncertain(room: RoomDto) {
-  return room.confidence < 65 || room.name.trim().toLowerCase() === "unknown";
-}
-
 export function needsPlanReview(option: OptionResponse) {
   const { estimated, questions, rooms } = option.layout;
   return !option.review?.original && (estimated || questions.length > 0 || rooms.some(uncertain));
 }
 
-function Assumptions({ layout }: { layout: LayoutDto }) {
-  const rooms = layout.rooms.filter(uncertain);
-  return (
-    <div className="grid gap-1">
-      {layout.estimated && <p>The scale is estimated. A known wall length can help.</p>}
-      {rooms.length > 0 && <p>Uncertain rooms · {rooms.map((room) => room.name).join(", ")}</p>}
-      {Array.from(new Set(layout.questions)).map((q) => (
-        <p key={q}>{q}</p>
-      ))}
-    </div>
-  );
-}
-
 function Candidate({ layout }: { layout: LayoutDto }) {
+  const notes = usePlanNotes(layout);
   return (
-    <div className="grid gap-3">
+    <div className="candidate grid gap-3">
       <h3 className="font-semibold">Proposed layout · Check before saving</h3>
       <div className="h-64">
-        <Plan rooms={layout.rooms} selected={-1} />
+        <Plan rooms={layout.rooms} selected={-1} notes={notes} />
       </div>
-      <Assumptions layout={layout} />
+      <Notes notes={notes} />
       <ul className="grid max-h-64 gap-2 overflow-auto">
         {layout.rooms.map((room) => (
           <li key={`${room.x}-${room.y}`}>
@@ -69,12 +55,17 @@ export function PlanReview(props: Props) {
       <p>Choose the original plan in saved options to check its assumptions.</p>
     ) : null;
   }
+  if (required)
+    return (
+      <section className="review-card p-4 text-sm">
+        <h2 className="font-semibold">Check Your Floor Plan</h2>
+        <ReviewForm {...props} required />
+      </section>
+    );
   return (
-    <details className="grid gap-3 rounded-2xl border border-rule p-4 text-sm" open={required}>
-      <summary className="cursor-pointer font-semibold">
-        {required ? "Check Your Floor Plan" : "Review or Correct Floor Plan"}
-      </summary>
-      <ReviewForm {...props} required={required} />
+    <details className="grid gap-3 rounded-2xl border border-rule p-4 text-sm">
+      <summary className="cursor-pointer font-semibold">Review or Correct Floor Plan</summary>
+      <ReviewForm {...props} required={false} />
     </details>
   );
 }
@@ -84,6 +75,7 @@ function message(reason: unknown) {
 }
 
 function ReviewForm({
+  notes,
   project,
   option,
   plan,
@@ -138,14 +130,9 @@ function ReviewForm({
 
   return (
     <div className="mt-4 grid gap-3 wrap-anywhere">
-      {required && (
-        <p>
-          Check these details against your plan, then confirm the approximation or preview a
-          correction.
-        </p>
-      )}
+      {required && <p>Check each note against your plan. Accepting applies to all notes.</p>}
       {option.review?.original && <p>Assumptions accepted. The original plan is still saved.</p>}
-      {draft ? <Candidate layout={draft} /> : <Assumptions layout={option.layout} />}
+      {draft ? <Candidate layout={draft} /> : <Notes notes={notes} />}
       {history.length > 0 && (
         <p>
           <strong>Your answers</strong> · {history.join(" · ")}
