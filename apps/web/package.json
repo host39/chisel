@@ -5,6 +5,8 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
+    "build:assistant": "node assistant/build.mjs",
+    "test": "node assistant/build.mjs && node --test assistant/bridge.test.mjs",
     "dev": "rsbuild dev --port 4000",
     "build": "rsbuild build",
     "preview": "rsbuild preview --port 4000",
