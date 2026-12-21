@@ -1,0 +1,9 @@
+{
+  "tool_seconds": [22.068, 16.338],
+  "comparison_size": [960, 720],
+  "mask_pixels": 152764,
+  "outside_pixels": 538436,
+  "outside_change_over_12": 49229,
+  "outside_max_channel_mean": 7.52796618353899,
+  "wall_edge_x": [726, 737]
+}

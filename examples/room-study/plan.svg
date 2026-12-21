@@ -1,0 +1,27 @@
+<svg data-mm-per-unit="1" xmlns="http://www.w3.org/2000/svg" width="720mm" height="580mm" viewBox="0 0 7200 5800">
+<title>Four-room plan with guest bath, bedroom, kitchen and living room</title>
+<rect width="7200" height="5800" fill="#faf8f3"/>
+<g fill="none" stroke="#26231d" stroke-width="100">
+<line x1="100" y1="100" x2="7100" y2="100"/>
+<line x1="7100" y1="100" x2="7100" y2="5700"/>
+<line x1="7100" y1="5700" x2="100" y2="5700"/>
+<line x1="100" y1="5700" x2="100" y2="100"/>
+<line x1="2700" y1="100" x2="2700" y2="5700"/>
+<line x1="100" y1="3000" x2="7100" y2="3000"/>
+</g>
+<g stroke-width="110">
+<line stroke="#86bac8" x1="720" y1="100" x2="2080" y2="100"/>
+<line stroke="#86bac8" x1="3650" y1="100" x2="5850" y2="100"/>
+<line stroke="#86bac8" x1="7100" y1="3800" x2="7100" y2="4900"/>
+<line stroke="#faf8f3" x1="1350" y1="3000" x2="2150" y2="3000"/>
+<line stroke="#faf8f3" x1="2700" y1="3800" x2="2700" y2="4800"/>
+<line stroke="#faf8f3" x1="3200" y1="3000" x2="4000" y2="3000"/>
+<line stroke="#faf8f3" x1="4100" y1="5700" x2="5000" y2="5700"/>
+</g>
+<g text-anchor="middle" fill="#29251e" font-family="sans-serif" font-size="235">
+<text x="1400" y="1600">Guest bath</text>
+<text x="4900" y="1600">Bedroom</text>
+<text x="1400" y="4400">Kitchen</text>
+<text x="4900" y="4400">Living</text>
+</g>
+</svg>

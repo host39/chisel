@@ -26,7 +26,7 @@ pub(super) fn service(
 ) -> Result<ProjectService<SqlxProjects>, HttpError> {
     Ok(ProjectService(SqlxProjects::for_caller(state.db, &user.0)?))
 }
-fn response(project: Project) -> ProjectResponse {
+pub(super) fn response(project: Project) -> ProjectResponse {
     ProjectResponse {
         archived: project.archived(),
         id: project.id().to_string(),

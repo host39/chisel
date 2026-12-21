@@ -231,7 +231,7 @@ function usePhotos({ project, current, previous, room, side }: View) {
       const before = first && URL.createObjectURL(first);
       if (before) urls.push(before);
       setPhotos({ before, after });
-      setShowPhoto(!!request);
+      setShowPhoto(!!request || current.source === "sample");
     }
     load()
       .catch((reason) => {
@@ -246,7 +246,7 @@ function usePhotos({ project, current, previous, room, side }: View) {
       controller.abort();
       for (const url of urls) URL.revokeObjectURL(url);
     };
-  }, [project, current.id, parent, room, side, request]);
+  }, [project, current.id, current.source, parent, room, side, request]);
   function generate(steps: string[]) {
     setError("");
     setProgress("Preparing photos…");

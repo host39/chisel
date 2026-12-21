@@ -42,6 +42,8 @@ export function Designs({ home, edit, plan, board, children }: Props) {
       .then((result) => {
         if (!controller.signal.aborted) {
           setOptions(result);
+          if (result[0]?.source === "sample")
+            select(result[0].layout.rooms.findIndex((room) => room.name === "Living"));
           status("ready");
         }
       })
@@ -54,7 +56,7 @@ export function Designs({ home, edit, plan, board, children }: Props) {
   function choose(index: number) {
     setPreview(undefined);
     setActive(index);
-    select(-1);
+    if (options[index]?.source !== "sample" || current?.source !== "sample") select(-1);
   }
   function save(next: OptionResponse) {
     setOptions((previous) => [next, ...previous.filter((entry) => entry.id !== next.id)]);
@@ -99,6 +101,7 @@ export function Designs({ home, edit, plan, board, children }: Props) {
       )}
       {current && (
         <>
+          <SampleHint source={current.source} />
           <Proposals
             options={options}
             project={project}
@@ -255,6 +258,16 @@ function Review({
   const { rooms } = option.layout;
   const picked = rooms[requested];
   const selected = picked ? requested : -1;
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const rail = strip.current;
+    const button = rail?.children[selected + 1];
+    if (!rail || !button) return;
+    // Reveal the selected room without moving the page or the 3D view.
+    const item = button.getBoundingClientRect();
+    rail.scrollLeft +=
+      item.left - rail.getBoundingClientRect().left + (item.width - rail.clientWidth) / 2;
+  }, [selected]);
   function chooseRoom(index: number) {
     select(index);
     if (!notes) return;
@@ -310,7 +323,7 @@ function Review({
             </button>
           ))}
         </div>
-        <div className="rooms">
+        <div className="rooms" ref={strip}>
           <button
             type="button"
             className="pill"
@@ -412,5 +425,15 @@ function Heading({
         Home Details
       </button>
     </div>
+  );
+}
+
+function SampleHint({ source }: { source: string }) {
+  if (source !== "sample") return null;
+  return (
+    <p className="mb-4 text-sm">
+      Sample home · Open Room Preview facing north in Living or Main balcony. Compare the two wall
+      colours in Living with the slider. The photos illustrate a furnished design.
+    </p>
   );
 }

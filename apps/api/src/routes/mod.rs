@@ -12,6 +12,7 @@ pub mod photos;
 pub mod plan_review;
 pub mod preview;
 pub mod projects;
+mod sample;
 
 use axum::Extension;
 use axum::middleware::from_fn;
@@ -41,6 +42,7 @@ pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
     // All application routes, including the fallback, go behind the same guard.
     let mut protected = ai::router()
         .merge(projects::router())
+        .merge(sample::router())
         .merge(photos::router())
         .merge(photographic::router())
         .merge(plan_review::router())

@@ -1,0 +1,496 @@
+{
+  "rooms": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 3570,
+      "depth": 1220,
+      "name": "Private balcony",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "window",
+          "offset": 350,
+          "width": 2750
+        },
+        {
+          "side": "south",
+          "kind": "door",
+          "offset": 380,
+          "width": 2640
+        }
+      ]
+    },
+    {
+      "x": 0,
+      "y": 1220,
+      "width": 3570,
+      "depth": 3880,
+      "name": "Bedroom 1",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "west",
+          "kind": "window",
+          "offset": 1950,
+          "width": 1060
+        },
+        {
+          "side": "north",
+          "kind": "door",
+          "offset": 380,
+          "width": 2640
+        },
+        {
+          "side": "east",
+          "kind": "door",
+          "offset": 2910,
+          "width": 850
+        },
+        {
+          "side": "south",
+          "kind": "passage",
+          "offset": 460,
+          "width": 990
+        }
+      ]
+    },
+    {
+      "x": 200,
+      "y": 5100,
+      "width": 1630,
+      "depth": 4100,
+      "name": "Walk-in wardrobe",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "south",
+          "kind": "window",
+          "offset": 360,
+          "width": 800
+        },
+        {
+          "side": "east",
+          "kind": "door",
+          "offset": 1250,
+          "width": 750
+        },
+        {
+          "side": "north",
+          "kind": "passage",
+          "offset": 260,
+          "width": 990
+        }
+      ]
+    },
+    {
+      "x": 1830,
+      "y": 5100,
+      "width": 1700,
+      "depth": 3050,
+      "name": "Bathroom 1",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "south",
+          "kind": "window",
+          "offset": 230,
+          "width": 680
+        },
+        {
+          "side": "west",
+          "kind": "door",
+          "offset": 1250,
+          "width": 750
+        }
+      ]
+    },
+    {
+      "x": 3530,
+      "y": 5100,
+      "width": 3490,
+      "depth": 4100,
+      "name": "Bedroom 4",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "south",
+          "kind": "window",
+          "offset": 710,
+          "width": 1820
+        },
+        {
+          "side": "north",
+          "kind": "door",
+          "offset": 2470,
+          "width": 900
+        },
+        {
+          "side": "east",
+          "kind": "door",
+          "offset": 1520,
+          "width": 750
+        }
+      ]
+    },
+    {
+      "x": 3570,
+      "y": 0,
+      "width": 3450,
+      "depth": 3990,
+      "name": "Bedroom 3",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "window",
+          "offset": 740,
+          "width": 1990
+        },
+        {
+          "side": "south",
+          "kind": "door",
+          "offset": 2430,
+          "width": 900
+        },
+        {
+          "side": "east",
+          "kind": "door",
+          "offset": 2410,
+          "width": 750
+        }
+      ]
+    },
+    {
+      "x": 3570,
+      "y": 3990,
+      "width": 5050,
+      "depth": 1110,
+      "name": "Hall",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "west",
+          "kind": "door",
+          "offset": 140,
+          "width": 850
+        },
+        {
+          "side": "north",
+          "kind": "door",
+          "offset": 2430,
+          "width": 900
+        },
+        {
+          "side": "south",
+          "kind": "door",
+          "offset": 2430,
+          "width": 900
+        },
+        {
+          "side": "south",
+          "kind": "door",
+          "offset": 3620,
+          "width": 750
+        },
+        {
+          "side": "east",
+          "kind": "passage",
+          "offset": 80,
+          "width": 950
+        }
+      ]
+    },
+    {
+      "x": 7020,
+      "y": 1290,
+      "width": 1600,
+      "depth": 2700,
+      "name": "Bathroom 3",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "window",
+          "offset": 230,
+          "width": 700
+        },
+        {
+          "side": "west",
+          "kind": "door",
+          "offset": 1120,
+          "width": 750
+        }
+      ]
+    },
+    {
+      "x": 7020,
+      "y": 5100,
+      "width": 1600,
+      "depth": 1260,
+      "name": "Powder room",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "door",
+          "offset": 170,
+          "width": 750
+        }
+      ]
+    },
+    {
+      "x": 7020,
+      "y": 6360,
+      "width": 1600,
+      "depth": 2680,
+      "name": "Bathroom 4",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "south",
+          "kind": "window",
+          "offset": 230,
+          "width": 700
+        },
+        {
+          "side": "west",
+          "kind": "door",
+          "offset": 260,
+          "width": 750
+        }
+      ]
+    },
+    {
+      "x": 8620,
+      "y": 2000,
+      "width": 5790,
+      "depth": 1990,
+      "name": "Main balcony",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "window",
+          "offset": 210,
+          "width": 2400
+        },
+        {
+          "side": "south",
+          "kind": "door",
+          "offset": 530,
+          "width": 4730
+        },
+        {
+          "side": "north",
+          "kind": "passage",
+          "offset": 3040,
+          "width": 2550
+        }
+      ]
+    },
+    {
+      "x": 8620,
+      "y": 3990,
+      "width": 7680,
+      "depth": 4360,
+      "name": "Living",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "door",
+          "offset": 530,
+          "width": 4730
+        },
+        {
+          "side": "north",
+          "kind": "door",
+          "offset": 5960,
+          "width": 900
+        },
+        {
+          "side": "west",
+          "kind": "passage",
+          "offset": 80,
+          "width": 950
+        },
+        {
+          "side": "south",
+          "kind": "passage",
+          "offset": 170,
+          "width": 1620
+        },
+        {
+          "side": "south",
+          "kind": "passage",
+          "offset": 2480,
+          "width": 1500
+        },
+        {
+          "side": "south",
+          "kind": "passage",
+          "offset": 4860,
+          "width": 1700
+        }
+      ]
+    },
+    {
+      "x": 8620,
+      "y": 8350,
+      "width": 1960,
+      "depth": 850,
+      "name": "Alcove",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "passage",
+          "offset": 170,
+          "width": 1620
+        }
+      ]
+    },
+    {
+      "x": 8620,
+      "y": 9200,
+      "width": 1960,
+      "depth": 2980,
+      "name": "Utility",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "west",
+          "kind": "window",
+          "offset": 650,
+          "width": 1750
+        },
+        {
+          "side": "east",
+          "kind": "door",
+          "offset": 600,
+          "width": 800
+        }
+      ]
+    },
+    {
+      "x": 10580,
+      "y": 8350,
+      "width": 2540,
+      "depth": 3990,
+      "name": "Kitchen",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "west",
+          "kind": "door",
+          "offset": 1450,
+          "width": 800
+        },
+        {
+          "side": "north",
+          "kind": "passage",
+          "offset": 520,
+          "width": 1500
+        }
+      ]
+    },
+    {
+      "x": 11460,
+      "y": 160,
+      "width": 2950,
+      "depth": 1840,
+      "name": "Garden",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "window",
+          "offset": 200,
+          "width": 2550
+        },
+        {
+          "side": "south",
+          "kind": "passage",
+          "offset": 200,
+          "width": 2550
+        }
+      ]
+    },
+    {
+      "x": 13120,
+      "y": 8350,
+      "width": 2200,
+      "depth": 1600,
+      "name": "Foyer",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "east",
+          "kind": "door",
+          "offset": 370,
+          "width": 1040
+        },
+        {
+          "side": "north",
+          "kind": "passage",
+          "offset": 360,
+          "width": 1700
+        }
+      ]
+    },
+    {
+      "x": 14410,
+      "y": 40,
+      "width": 3450,
+      "depth": 3950,
+      "name": "Bedroom 2",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "north",
+          "kind": "window",
+          "offset": 690,
+          "width": 2000
+        },
+        {
+          "side": "south",
+          "kind": "door",
+          "offset": 170,
+          "width": 900
+        },
+        {
+          "side": "south",
+          "kind": "door",
+          "offset": 2140,
+          "width": 750
+        }
+      ]
+    },
+    {
+      "x": 16300,
+      "y": 3990,
+      "width": 1600,
+      "depth": 2700,
+      "name": "Bathroom 2",
+      "confidence": 90,
+      "openings": [
+        {
+          "side": "south",
+          "kind": "window",
+          "offset": 440,
+          "width": 700
+        },
+        {
+          "side": "north",
+          "kind": "door",
+          "offset": 250,
+          "width": 750
+        }
+      ]
+    }
+  ],
+  "estimated": false,
+  "questions": []
+}

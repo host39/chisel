@@ -31,3 +31,8 @@ export function setArchived(id: string, archived: boolean) {
     method: "PUT",
   });
 }
+
+export async function createSample() {
+  const result = await apiFetch(`${API.projects}/sample`, details, undefined, { method: "POST" });
+  return result.data;
+}

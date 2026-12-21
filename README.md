@@ -18,6 +18,12 @@ The web client and [Android debug app](docs/android.md) share homes, plans and s
 
 Operators can [configure model access](docs/env.md#ai-connections) to enable plan reading, reference photos in chat and proposed edits. Review each proposed edit before saving it as an option. A trusted [MCP client](docs/product/assistant.md) can also propose changes.
 
+## Try an Example
+
+Choose **Try Bengaluru 4 BHK** in **Your Homes** to create your own copy of the [four-bedroom apartment](examples/bengaluru/README.md). Explore both balconies and compare two saved living room finishes without configuring AI.
+
+For offline comparisons, open the [four-room study](examples/room-study/README.md). The [walkthrough experiment](docs/research/walkthrough/README.md) also runs independently of the server.
+
 ## Docs
 
 - [Idea](docs/product/idea.md), [requirements](docs/product/requirements.md) and [coverage](docs/product/coverage.md)
