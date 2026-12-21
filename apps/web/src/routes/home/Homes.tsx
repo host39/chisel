@@ -3,6 +3,7 @@ import { type Cover, listCovers } from "@web/api/routes/covers";
 import { addPhoto } from "@web/api/routes/photos";
 import {
   createProject,
+  createSample,
   deleteProject,
   listProjects,
   setArchived,
@@ -181,11 +182,9 @@ function Library({ name, logout, busy }: Account) {
                   No homes match these filters.
                 </p>
               )}
-              {results.some((home) => covers?.get(home.id)?.savedView) && (
-                <p className="mb-4 text-sm text-muted">
-                  A visual approximation, not a guarantee of size, fit, color or code compliance.
-                </p>
-              )}
+              <p className="mb-4 text-sm text-muted">
+                A visual approximation, not a guarantee of size, fit, color or code compliance.
+              </p>
               <div className="home-grid">
                 {results.map((home) => (
                   <HomeCard
@@ -210,6 +209,7 @@ function Library({ name, logout, busy }: Account) {
                     <span className="text-sm">From a floor plan</span>
                   </button>
                 )}
+                {!archived && <SampleHome onCreated={(home) => saved(home, false)} />}
               </div>
             </>
           )}
@@ -460,4 +460,46 @@ async function uploadPlan(id: string, body?: Blob) {
   } catch {
     return "Home created. The plan didn’t upload. Check your connection and add the plan again.";
   }
+}
+
+function SampleHome({ onCreated }: { onCreated: (home: ProjectResponse) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  async function start() {
+    setBusy(true);
+    setError(false);
+    try {
+      onCreated(await createSample());
+    } catch {
+      setError(true);
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="grid">
+      <button
+        type="button"
+        className="home-card text-left"
+        aria-label="Try Bengaluru 4 BHK"
+        disabled={busy}
+        onClick={start}
+      >
+        <span className="home-cover">
+          <img
+            loading="lazy"
+            alt=""
+            src={new URL("../../../../../examples/bengaluru/living-b.png", import.meta.url).href}
+          />
+        </span>
+        <span className="home-caption">
+          <span className="eyebrow">Sample home · AI preview</span>
+          <span className="home-title">Try Bengaluru 4 BHK</span>
+          <span role="status">
+            {busy ? "Creating your copy…" : "Create your own copy · 2 options"}
+          </span>
+        </span>
+      </button>
+      {error && <p role="alert">Couldn’t open the sample. Check Your Homes before trying again.</p>}
+    </div>
+  );
 }

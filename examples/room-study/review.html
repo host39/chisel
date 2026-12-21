@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    >
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <link rel="icon" href="data:,">
+    <title>Interior Review · Chisel</title>
+    <style>
+      :root {
+        --ink: #22201d;
+        --paper: #f0eee9;
+        --muted: #625e56;
+        --line: #c9c3b9;
+        --accent: #93431e;
+        --serif: Georgia, "Times New Roman", serif;
+        color: var(--ink);
+        background: var(--paper);
+        font:
+          15px / 1.45 system-ui,
+          sans-serif;
+      }
+      *,
+      *:before,
+      *:after {
+        box-sizing: border-box;
+      }
+      #details[hidden] {
+        display: none;
+      }
+      body,
+      h1,
+      h2,
+      p,
+      figure,
+      fieldset {
+        margin: 0;
+      }
+      body {
+        padding: 0 clamp(16px, 3.8vw, 64px) 32px;
+      }
+      main {
+        width: min(100%, 1500px);
+        margin: auto;
+      }
+      header,
+      .row,
+      figcaption,
+      .actions,
+      .bar,
+      .choice {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        justify-content: space-between;
+        padding: 18px 0;
+      }
+      header img {
+        width: 93px;
+        height: auto;
+      }
+      h1,
+      h2,
+      legend {
+        font: 400 clamp(24px, 2.1vw, 36px) / 1.15 var(--serif);
+        letter-spacing: -0.03em;
+      }
+      h1 {
+        font-size: clamp(21px, 1.8vw, 28px);
+        border-left: 1px solid var(--line);
+        padding-left: 16px;
+      }
+      .offline {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .offline:before {
+        content: "";
+        border: 1.5px solid currentColor;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: clamp(12px, 1.65vw, 28px);
+      }
+      figure {
+        min-width: 0;
+      }
+      button,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: none;
+        background: none;
+        cursor: pointer;
+        padding: 0;
+      }
+      button:focus-visible,
+      textarea:where(:focus-visible),
+      :where(input:focus-visible) + span {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .view {
+        display: block;
+        width: 100%;
+        cursor: zoom-in;
+      }
+      .view img {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1402 / 1122;
+      }
+      figcaption {
+        justify-content: space-between;
+        min-height: 40px;
+      }
+      figcaption strong,
+      .kicker {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-weight: 600;
+      }
+      .enlarge,
+      .tool {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 40px;
+        font-size: 13px;
+      }
+      .enlarge:hover,
+      .tool:hover {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      .prompt {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+        border-top: 1px solid var(--line);
+        padding: 21px 0;
+      }
+      .prompt p,
+      .hint,
+      .small {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 5px;
+      }
+      fieldset {
+        border: 0;
+        padding: 0;
+        min-width: 0;
+      }
+      legend {
+        padding: 0;
+      }
+      .chips {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .chips label {
+        position: relative;
+        cursor: pointer;
+        flex: auto;
+      }
+      .chips input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+      }
+      .chips span,
+      .solid,
+      .plain {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 8px 18px;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.25;
+        text-align: center;
+        border: 1px solid var(--ink);
+        border-radius: 24px;
+      }
+      .chips input:checked + span,
+      .plain[aria-pressed="true"] {
+        color: white;
+        background: var(--ink);
+      }
+      .chips label:hover span,
+      .plain:hover {
+        box-shadow: 0 0 0 1px var(--ink);
+      }
+      #details {
+        border-block: 1px solid var(--line);
+        padding: 24px 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+      }
+      #details legend,
+      .field-title {
+        display: block;
+        font: 400 23px / 1.2 var(--serif);
+        letter-spacing: -0.02em;
+        margin-bottom: 12px;
+      }
+      textarea {
+        display: block;
+        background: #fffdf9;
+        width: 100%;
+        resize: vertical;
+        border: 1px solid var(--line);
+        padding: 12px;
+        border-radius: 3px;
+        font-size: 16px;
+      }
+      .actions {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        padding: 20px 0;
+      }
+      .actions p {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .solid {
+        background: var(--accent);
+        color: white;
+        gap: 10px;
+        border-color: transparent;
+        border-radius: 3px;
+        min-height: 46px;
+      }
+      .solid:hover {
+        background: #71371c;
+      }
+      .solid:disabled {
+        background: var(--line);
+        color: #4d4942;
+        cursor: default;
+      }
+      #done {
+        max-width: 620px;
+        margin: 12vh auto;
+        border-block: 1px solid var(--line);
+        padding: 32px 0;
+      }
+      #done > p,
+      #done > h2,
+      #done > details {
+        margin-bottom: 20px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      #copy {
+        font: 13px / 1.6 monospace;
+        margin-top: 14px;
+      }
+      dialog {
+        background: var(--ink);
+        color: white;
+        max-width: none;
+        max-height: none;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: none;
+      }
+      dialog[open] {
+        display: flex;
+        flex-direction: column;
+      }
+      body:has(dialog[open]) {
+        overflow: hidden;
+      }
+      .bar {
+        padding: 10px 16px;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .bar .plain {
+        border-color: #eee;
+        color: #eee;
+        font-size: 13px;
+        padding: 7px 12px;
+        min-height: 40px;
+      }
+      .bar .plain[aria-pressed="true"] {
+        background: var(--paper);
+        color: var(--ink);
+      }
+      #viewport {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        display: flex;
+      }
+      #zoom {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        cursor: zoom-in;
+      }
+      #viewport.full #zoom {
+        flex: none;
+        width: auto;
+        height: auto;
+        margin: auto;
+        cursor: zoom-out;
+      }
+      @media (max-width: 900px) {
+        .prompt {
+          display: grid;
+          gap: 14px;
+        }
+        .chips span {
+          padding: 9px 12px;
+        }
+        #details {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 650px) {
+        header {
+          padding: 14px 0;
+        }
+        header img {
+          width: 78px;
+        }
+        header .row {
+          gap: 9px;
+        }
+        h1 {
+          font-size: 20px;
+          padding-left: 9px;
+        }
+        .offline {
+          font-size: 12px;
+          gap: 5px;
+        }
+        .offline span {
+          display: none;
+        }
+        .pair {
+          grid-template-columns: 1fr;
+          gap: 6px;
+        }
+        figcaption,
+        .enlarge {
+          min-height: 32px;
+        }
+        figcaption strong {
+          font-size: 11px;
+        }
+        .prompt {
+          padding: 16px 0;
+        }
+        .chips {
+          gap: 6px;
+        }
+        .chips span {
+          font-size: 13px;
+          padding: 8px;
+        }
+        .actions .solid {
+          width: 100%;
+        }
+        .bar,
+        .bar .row {
+          gap: 6px;
+        }
+        .bar {
+          padding: 8px;
+        }
+        .bar .plain {
+          font-size: 12px;
+          padding: 8px;
+        }
+      }
+      @media (max-width: 370px) {
+        .chips span {
+          font-size: 12px;
+          padding: 6px 5px;
+        }
+        h1 {
+          font-size: 18px;
+        }
+        .bar .tool {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="row">
+          <img alt="Chisel" width="93" height="30" src="assets/chisel-lockup.svg">
+          <h1>Interior Review</h1>
+        </div>
+        <div class="offline">Offline<span>· Local results</span></div>
+      </header>
+      <form id="survey" autocomplete="off">
+        <div class="pair">
+          <figure>
+            <button class="view" type="button" aria-label="Enlarge image 1" data-open="0">
+              <img alt="Interior 1" width="1402" height="1122">
+            </button>
+            <figcaption>
+              <strong>Image 1</strong>
+              <button
+                class="enlarge"
+                type="button"
+                data-open="0"
+                aria-label="Open image 1 in viewer"
+              >
+                Enlarge<svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  aria-hidden="true"
+                >
+                  <path d="M3 9V3h6m2 0h6v6m0 2v6h-6m-2 0H3v-6" />
+                </svg>
+              </button>
+            </figcaption>
+          </figure>
+          <figure>
+            <button class="view" type="button" aria-label="Enlarge image 2" data-open="1">
+              <img alt="Interior 2" width="1402" height="1122">
+            </button>
+            <figcaption>
+              <strong>Image 2</strong>
+              <button
+                class="enlarge"
+                type="button"
+                data-open="1"
+                aria-label="Open image 2 in viewer"
+              >
+                Enlarge<svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  aria-hidden="true"
+                >
+                  <path d="M3 9V3h6m2 0h6v6m0 2v6h-6m-2 0H3v-6" />
+                </svg>
+              </button>
+            </figcaption>
+          </figure>
+        </div>
+        <section class="prompt">
+          <div>
+            <h2 id="question">What do these images show?</h2>
+            <p>Choose your own answer before discussing it with anyone.</p>
+          </div>
+          <fieldset class="chips" aria-labelledby="question">
+            <label>
+              <input required type="radio" name="recognition" value="same">
+              <span>The same room</span>
+            </label>
+            <label>
+              <input required type="radio" name="recognition" value="different">
+              <span>Different rooms</span>
+            </label>
+            <label>
+              <input required type="radio" name="recognition" value="unsure">
+              <span>Unsure</span>
+            </label>
+          </fieldset>
+        </section>
+        <div id="details" hidden>
+          <div>
+            <label class="field-title" for="reason">What led you to that answer?</label>
+            <textarea
+              name="reason"
+              id="reason"
+              maxlength="1200"
+              rows="2"
+              placeholder="Optional"
+              autocomplete="off"
+              spellcheck="false"
+              autocorrect="off"
+            ></textarea>
+            <p class="hint">Leave out names and personal details.</p>
+          </div>
+          <fieldset>
+            <legend>Which look do you prefer?</legend>
+            <div class="chips">
+              <label>
+                <input type="radio" name="preference" value="1">
+                <span>Image 1</span>
+              </label>
+              <label>
+                <input type="radio" name="preference" value="2">
+                <span>Image 2</span>
+              </label>
+              <label>
+                <input type="radio" name="preference" value="none">
+                <span>No preference</span>
+              </label>
+            </div>
+            <p class="hint">Optional</p>
+          </fieldset>
+        </div>
+        <div class="actions">
+          <p>Only your answers and the image order go in the file. Nothing is sent online.</p>
+          <button type="submit" class="solid" disabled id="save">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 20 20"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5" />
+            </svg>
+            Save Result
+          </button>
+        </div>
+      </form>
+      <section id="done" hidden>
+        <p class="kicker">Review complete</p>
+        <h2 tabindex="-1" id="thanks">Thank you for taking a look.</h2>
+        <p>
+          Check your downloads for<strong id="filename"></strong>. Share that file with the person
+          who gave you this review.
+        </p>
+        <details id="fallback">
+          <summary>Having trouble saving?</summary>
+          <p class="small">
+            Copy the text below into a file ending in .json or send the text directly to the
+            reviewer.
+          </p>
+          <textarea
+            id="copy"
+            aria-label="Result to copy"
+            rows="9"
+            readonly
+            spellcheck="false"
+          ></textarea>
+        </details>
+        <div class="actions">
+          <button type="button" class="plain" id="again">Download Again</button>
+          <button type="button" class="solid" id="fresh">Clear &amp; Start a New Review</button>
+        </div>
+        <p class="small">
+          Start fresh before passing the device to another person. This clears your answers from the
+          page. The saved file stays in Downloads.
+        </p>
+      </section>
+      <noscript>Open this file in a browser with JavaScript enabled.</noscript>
+    </main>
+    <dialog id="viewer" aria-label="Image viewer">
+      <div class="bar">
+        <div class="row">
+          <button type="button" class="plain" data-view="0">Image 1</button>
+          <button type="button" class="plain" data-view="1">Image 2</button>
+        </div>
+        <button type="button" class="tool" id="size">Actual Size</button>
+        <button type="button" class="tool" id="close">Close ×</button>
+      </div>
+      <div id="viewport"><img id="zoom" alt=""></div>
+    </dialog>
+    <script>
+      "use strict";
+      const pictures = {
+        A: "assets/comparison-eucalyptus.png",
+        B: "assets/comparison-fired-earth.png",
+      };
+      const byId = (id) => document.getElementById(id);
+      const survey = byId("survey"),
+        done = byId("done"),
+        save = byId("save");
+      const viewer = byId("viewer"),
+        zoom = byId("zoom"),
+        viewport = byId("viewport");
+      const choose = [...document.querySelectorAll("[data-view]")];
+      const randomByte = () => crypto.getRandomValues(new Uint8Array(1))[0];
+      let order = [],
+        active = 0;
+      function resetReview() {
+        survey.reset();
+        save.disabled = true;
+        byId("details").hidden = true;
+        byId("fallback").open = false;
+        byId("copy").value = "";
+        byId("filename").textContent = "";
+        done.hidden = true;
+        survey.hidden = false;
+        order = randomByte() % 2 ? ["A", "B"] : ["B", "A"];
+        document.querySelectorAll(".view img").forEach((img, index) => {
+          img.src = pictures[order[index]];
+        });
+        window.scrollTo(0, 0);
+      }
+      function fit(full) {
+        viewport.classList.toggle("full", full);
+        byId("size").textContent = full ? "Fit to Screen" : "Actual Size";
+        if (full) {
+          viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
+          viewport.scrollTop = (viewport.scrollHeight - viewport.clientHeight) / 2;
+        }
+      }
+      function show(index) {
+        active = index;
+        zoom.alt = `Interior ${index + 1}`;
+        zoom.src = pictures[order[index]];
+        choose.forEach((b, i) => {
+          b.setAttribute("aria-pressed", String(i === index));
+        });
+      }
+      document.querySelectorAll("[data-open]").forEach((button) => {
+        button.onclick = () => {
+          fit(false);
+          show(Number(button.dataset.open));
+          viewer.showModal();
+        };
+      });
+      choose.forEach((button, index) => {
+        button.onclick = () => show(index);
+      });
+      viewer.onkeydown = (event) => {
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") show(1 - active);
+      };
+      byId("close").onclick = () => viewer.close();
+      zoom.onclick = byId("size").onclick = () => fit(!viewport.classList.contains("full"));
+      survey.onchange = () => {
+        if (!survey.elements.recognition.value) return;
+        byId("details").hidden = false;
+        save.disabled = false;
+      };
+      function download() {
+        const url = URL.createObjectURL(
+          new Blob([byId("copy").value], { type: "application/json" }),
+        );
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = byId("filename").textContent;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+      survey.onsubmit = (event) => {
+        event.preventDefault();
+        const data = new FormData(survey),
+          choice = data.get("preference");
+        if (!data.get("recognition")) return;
+        const result = {
+          imageOrder: order,
+          recognition: data.get("recognition"),
+          reason: data.get("reason").trim() || null,
+          preferredImage: choice === "none" ? "none" : choice ? order[Number(choice) - 1] : null,
+        };
+        byId("copy").value = JSON.stringify(result, null, 2);
+        const suffix = Array.from({ length: 5 }, () =>
+          randomByte().toString(16).padStart(2, "0"),
+        ).join("");
+        byId("filename").textContent = `Chisel-review-${suffix}.json`;
+        survey.reset();
+        survey.hidden = true;
+        done.hidden = false;
+        byId("thanks").focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+        download();
+      };
+      byId("again").onclick = download;
+      byId("fresh").onclick = resetReview;
+      resetReview();
+    </script>
+  </body>
+</html>

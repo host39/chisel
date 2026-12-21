@@ -1,0 +1,38 @@
+{
+  "vanity": {
+    "pixels": 123200,
+    "mean_channel_delta": 8.837564935064934,
+    "max_channel_delta": 100,
+    "changed_pixels": 123157,
+    "changed_over_8": 69475,
+    "changed_over_24": 7382
+  },
+  "inside": {
+    "pixels": 432107,
+    "mean_channel_delta": 28.825065705176417,
+    "max_channel_delta": 77,
+    "changed_pixels": 432097,
+    "changed_over_8": 421249,
+    "changed_over_24": 406379
+  },
+  "outside": {
+    "pixels": 1140937,
+    "mean_channel_delta": 6.251094202981117,
+    "max_channel_delta": 156,
+    "changed_pixels": 1136454,
+    "changed_over_8": 350337,
+    "changed_over_24": 51186
+  },
+  "masked_outside": {
+    "pixels": 1140937,
+    "mean_channel_delta": 0.0,
+    "max_channel_delta": 0,
+    "changed_pixels": 0
+  },
+  "masked_inside": {
+    "pixels": 432107,
+    "mean_channel_delta": 28.59845979506619,
+    "max_channel_delta": 77,
+    "changed_pixels": 431912
+  }
+}

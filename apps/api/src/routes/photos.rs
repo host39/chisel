@@ -36,7 +36,7 @@ fn response(photo: Photo) -> PhotoResponse {
 fn invalid() -> DomainError {
     DomainError::validation("Choose a valid JPEG or PNG of at most 16 megapixels.")
 }
-fn normalize(bytes: &[u8]) -> DomainResult<Vec<u8>> {
+pub(super) fn normalize(bytes: &[u8]) -> DomainResult<Vec<u8>> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|_| invalid())?;

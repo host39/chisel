@@ -9,6 +9,7 @@ WORKDIR /app
 COPY .cargo/config.toml .cargo/config.toml
 COPY Cargo.toml Cargo.lock ./
 COPY apps/api/ apps/api/
+COPY examples/bengaluru/layout.json examples/bengaluru/living-a.png examples/bengaluru/living-b.png examples/bengaluru/balcony.png examples/bengaluru/reference.png examples/bengaluru/
 COPY packages/ packages/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/target \

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    >
+    <link rel="icon" href="data:,">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chisel | Guest Bath</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        width: min(1440px, 94%);
+        padding: 26px 0;
+        color: #22201d;
+        background: #eceae6;
+        font:
+          15px / 1.5 system-ui,
+          sans-serif;
+      }
+      header,
+      footer,
+      .captions,
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      header {
+        border-bottom: 1px solid #c9c3b9;
+        padding-bottom: 15px;
+      }
+      header strong {
+        font:
+          32px Georgia,
+          serif;
+        letter-spacing: -0.04em;
+      }
+      a {
+        color: #8a3f20;
+        text-underline-offset: 4px;
+      }
+      h1 {
+        font:
+          normal clamp(38px, 5vw, 68px) / 1.08 Georgia,
+          serif;
+        margin: 26px 0 7px;
+        letter-spacing: -0.04em;
+      }
+      p {
+        margin: 0 0 18px;
+        color: #625e56;
+      }
+      .stage {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        position: relative;
+        overflow: hidden;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 4 / 3;
+      }
+      .captions {
+        margin: 12px 0;
+        font:
+          clamp(18px, 2.4vw, 25px) Georgia,
+          serif;
+      }
+      .captions span {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .captions span::before {
+        content: "";
+        width: 14px;
+        height: 14px;
+        background: #81957b;
+        border-radius: 50%;
+      }
+      .captions span + span::before {
+        background: #bd7554;
+      }
+      .compare .stage {
+        display: block;
+        max-width: 880px;
+        margin: auto;
+      }
+      .compare .stage img + img {
+        position: absolute;
+        inset: 0;
+        clip-path: inset(0 0 0 var(--split));
+      }
+      .compare .line {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--split);
+        width: 2px;
+        background: #fff;
+        box-shadow: 0 0 4px #2225;
+      }
+      input {
+        display: none;
+        accent-color: #a9512b;
+        width: 100%;
+        height: 44px;
+        margin: 0;
+      }
+      .compare input {
+        display: block;
+      }
+      .compare {
+        max-width: 880px;
+        margin: auto;
+      }
+      button {
+        color: inherit;
+        border: 1px solid #22201d;
+        border-radius: 3px;
+        padding: 10px 18px;
+        background: transparent;
+        font: inherit;
+        cursor: pointer;
+      }
+      button[aria-pressed="true"] {
+        color: white;
+        background: #22201d;
+      }
+      footer {
+        border-top: 1px solid #c9c3b9;
+        margin-top: 22px;
+        padding-top: 15px;
+        font-size: 13px;
+        color: #625e56;
+      }
+      @media (max-width: 600px) {
+        header strong {
+          font-size: 26px;
+        }
+        nav {
+          gap: 7px;
+        }
+        button {
+          padding: 9px 10px;
+          font-size: 14px;
+        }
+        .stage {
+          grid-template-columns: 1fr;
+        }
+        .captions {
+          font-size: 17px;
+        }
+        body {
+          padding: 16px 0;
+        }
+        main:not(.compare) .captions {
+          display: none;
+        }
+        main:not(.compare) .stage:before {
+          content: "A · Ivory";
+          font:
+            20px Georgia,
+            serif;
+        }
+        main:not(.compare) .stage img + img {
+          order: 2;
+        }
+        main:not(.compare) .stage:after {
+          content: "B · Fired Earth";
+          font:
+            20px Georgia,
+            serif;
+          order: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Chisel</strong>
+      <nav aria-label="Comparison layout">
+        <button type="button" id="pair">Both Options</button>
+        <button type="button" id="slide">Slider</button>
+      </nav>
+    </header>
+    <h1>Guest Bath</h1>
+    <p>
+      Compare two finishes from the doorway. These AI studies use Chisel’s 3D preview and a basin
+      reference. Look for slight changes in the foliage and light.
+    </p>
+    <main style="--split: 50%;">
+      <div class="captions">
+        <span>A · Ivory</span>
+        <span>B · Fired Earth</span>
+      </div>
+      <div class="stage">
+        <img
+          src="assets/bath-ivory.png"
+          alt="Option A, ivory wall beside the white basin and oak vanity"
+        >
+        <img
+          src="assets/bath-fired-earth.png"
+          alt="Option B, warm terracotta wall beside the same basin and vanity"
+        >
+        <div class="line" aria-hidden="true"></div>
+      </div>
+      <input type="range" min="0" max="100" aria-label="Share of Option A visible">
+    </main>
+    <footer>
+      <span>
+        The basin appears wider than modeled. Verify dimensions before purchase.<br>A visual
+        approximation, not a guarantee of size, fit, color or code compliance.
+      </span>
+      <nav>
+        <a download="plan.svg" href="plan.svg">Floor Plan</a>
+        <a download="bath-ivory-preview.png" href="assets/bath-ivory-preview.png">3D · A</a>
+        <a download="bath-fired-earth-preview.png" href="assets/bath-fired-earth-preview.png">
+          3D · B
+        </a>
+        <a download="bath-measurements.json" href="assets/bath-measurements.json">Measurements</a>
+      </nav>
+    </footer>
+    <script>
+      const main = document.querySelector("main"),
+        control = document.querySelector("input"),
+        pair = document.querySelector("#pair"),
+        slide = document.querySelector("#slide");
+      function compare(enabled) {
+        main.classList.toggle("compare", enabled);
+        slide.setAttribute("aria-pressed", String(enabled));
+        pair.setAttribute("aria-pressed", String(!enabled));
+      }
+      control.oninput = () => main.style.setProperty("--split", `${control.value}%`);
+      pair.onclick = () => compare(false);
+      slide.onclick = () => compare(true);
+      compare(matchMedia("(max-width:600px)").matches);
+    </script>
+  </body>
+</html>

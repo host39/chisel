@@ -7,6 +7,7 @@ on:
       - ".nvmrc"
       - "apps/android/**"
       - "apps/web/**"
+      - "examples/bengaluru/living-b.png"
       - "docs/brand/icons/android-chrome-192.png"
       - "packages/contracts/**"
       - "package.json"
