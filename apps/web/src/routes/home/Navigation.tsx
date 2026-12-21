@@ -1,6 +1,7 @@
 import type { ProjectResponse } from "@chisel/contracts";
 import { Recipients } from "@web/components/Recipients";
 import { Icon, Panel } from "@web/components/Studio";
+import { EditDraft } from "@web/routes/home/EditDraft";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Props = {
@@ -148,6 +149,7 @@ export function Navigation({ homes, open, active, archived, name, logout, busy }
         <Panel title={sheet} close={close}>
           {sheet === "Search" && (
             <Search
+              close={close}
               homes={homes}
               select={(id) => {
                 open(id);
@@ -201,7 +203,15 @@ export function Navigation({ homes, open, active, archived, name, logout, busy }
   );
 }
 
-function Search({ homes, select }: { homes: ProjectResponse[]; select: (id: string) => void }) {
+function Search({
+  homes,
+  select,
+  close,
+}: {
+  homes: ProjectResponse[];
+  select: (id: string) => void;
+  close: () => void;
+}) {
   const [query, setQuery] = useState("");
   const results = homes.filter((home) =>
     [home.name, home.context].some((value) =>
@@ -218,6 +228,7 @@ function Search({ homes, select }: { homes: ProjectResponse[]; select: (id: stri
         aria-label="Search homes"
         onChange={(event) => setQuery(event.target.value)}
       />
+      <EditDraft query={query} close={close} />
       {results.map((home) => (
         <button
           key={home.id}

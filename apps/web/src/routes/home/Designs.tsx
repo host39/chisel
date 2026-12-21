@@ -8,6 +8,7 @@ import { type Board, MoodBoard } from "@web/routes/home/MoodBoard";
 import { isEditing } from "@web/routes/home/Navigation";
 import { letter, Options } from "@web/routes/home/Options";
 import { Plan } from "@web/routes/home/Plan";
+import { type PlanNotes, uncertain, usePlanNotes } from "@web/routes/home/PlanNotes";
 import { needsPlanReview, PlanReview } from "@web/routes/home/PlanReview";
 import { Proposals } from "@web/routes/home/Proposals";
 import { readSvg } from "@web/routes/home/vector";
@@ -62,8 +63,10 @@ export function Designs({ home, edit, plan, board, children }: Props) {
   }
   const review = current && needsPlanReview(current);
   const shown = preview ?? current;
+  const notes = usePlanNotes(current?.layout);
   const check = current && (
     <PlanReview
+      notes={notes}
       key={current.id}
       project={project}
       plan={plan}
@@ -106,9 +109,10 @@ export function Designs({ home, edit, plan, board, children }: Props) {
           />
           <div className="studio">
             <Review
+              notes={review && !preview ? notes : undefined}
               key={shown.id}
               option={shown}
-              selected={shown.layout.rooms[selected] ? selected : -1}
+              selected={selected}
               select={select}
               preview={!!preview}
             />
@@ -229,8 +233,9 @@ function PlanInput({
 }
 
 function Review({
+  notes,
   option,
-  selected,
+  selected: requested,
   select,
   preview,
 }: {
@@ -238,11 +243,19 @@ function Review({
   selected: number;
   select: (i: number) => void;
   preview: boolean;
+  notes?: PlanNotes;
 }) {
-  const [view, setView] = useState<"Plan" | "3D">("3D");
+  const [view, setView] = useState<"Plan" | "3D">(notes ? "Plan" : "3D");
   const [reset, fit] = useState(0);
   const { rooms } = option.layout;
-  const picked = rooms[selected];
+  const picked = rooms[requested];
+  const selected = picked ? requested : -1;
+  function chooseRoom(index: number) {
+    select(index);
+    if (!notes) return;
+    const note = notes.items.findIndex((item) => item.room === index);
+    if (note >= 0) notes.focus(note);
+  }
   useEffect(() => {
     const hotkey = (event: KeyboardEvent) => {
       if (
@@ -265,7 +278,7 @@ function Review({
       <div className="stage">
         {preview && <p className="preview-tag">Preview · Not placed yet</p>}
         {view === "Plan" ? (
-          <Plan rooms={rooms} selected={selected} />
+          <Plan rooms={rooms} selected={selected} notes={notes} />
         ) : (
           <Suspense fallback={<p role="status">Preparing your home…</p>}>
             <Scene
@@ -309,10 +322,10 @@ function Review({
               key={`${room.x}-${room.y}`}
               className="pill"
               aria-pressed={selected === i}
-              onClick={() => select(i)}
+              onClick={() => chooseRoom(i)}
             >
               {room.name}
-              {room.confidence < 65 ? " ?" : ""}
+              {uncertain(room) ? " ?" : ""}
             </button>
           ))}
         </div>
