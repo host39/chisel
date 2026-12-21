@@ -1,7 +1,9 @@
 import type { ChangeDto, RoomDto } from "@chisel/contracts";
+import { Icon } from "@web/components/Studio";
+import type { RoomCamera } from "@web/routes/home/Compare";
 import { decoration } from "@web/routes/home/decor";
 import { furnishings, type Treatment } from "@web/routes/home/materials";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
@@ -195,13 +197,83 @@ function anchor(room: RoomDto, change: ChangeDto) {
     (room.y + y) / 1000
   );
 }
+// Match apps/api/src/helpers/preview.rs::camera. The camera sits behind
+// the room center at half the 2.7 m room height plus 100 mm.
+function cameraAnchor(room: RoomDto, facing: string) {
+  const dx = Number(facing === "west") - Number(facing === "east");
+  const dz = Number(facing === "north") - Number(facing === "south");
+  return new THREE.Vector3(
+    (room.x + room.width * (0.5 + 0.43 * dx)) / 1000,
+    1.45,
+    (room.y + room.depth * (0.5 + 0.43 * dz)) / 1000
+  );
+}
+
+type Marker = { anchor: THREE.Vector3; element?: HTMLElement | null };
+function projectPins(markers: Marker[], camera: THREE.Camera, target: HTMLCanvasElement) {
+  const width = target.clientWidth,
+    height = target.clientHeight;
+  const occupied: { x: number; y: number }[] = [];
+  const point = new THREE.Vector3();
+  for (const { anchor, element } of markers) {
+    if (!element) continue;
+    point.copy(anchor).project(camera);
+    const x = ((point.x + 1) * width) / 2;
+    const y = ((1 - point.y) * height) / 2;
+    // Keep the camera exactly at the projection. Fan out colliding item pins
+    // by one pin width, leaving crowded items accessible on the mood board.
+    const spot = pinSpot(x, y, width, height, occupied);
+    element.hidden = !spot;
+    if (!spot) continue;
+    occupied.push(spot);
+    element.style.left = `${spot.x}px`;
+    element.style.top = `${spot.y}px`;
+  }
+}
+
+function pinSpot(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  occupied: { x: number; y: number }[]
+) {
+  if (x < 15 || x > width - 15 || y < 15 || y > height - 15) return;
+  for (const [dx, dy] of [
+    [0, 0],
+    [34, 0],
+    [-34, 0],
+    [0, -34],
+    [0, 34],
+    [25, -25],
+    [-25, -25],
+    [25, 25],
+    [-25, 25],
+  ]) {
+    const left = x + dx,
+      top = y + dy;
+    if (left < 15 || left > width - 15 || top < 15 || top > height - 15) continue;
+    if (occupied.every((p) => Math.hypot(left - p.x, top - p.y) >= 33)) return { x: left, y: top };
+  }
+}
+
 type Props = {
+  previewCamera?: RoomCamera;
   changes: ChangeDto[];
   rooms: RoomDto[];
   selected: number;
   select: (index: number) => void;
 };
-export default function Scene({ rooms, changes, selected, select }: Props) {
+export default function Scene({ rooms, changes, selected, select, previewCamera }: Props) {
+  const pin = useRef<HTMLButtonElement>(null);
+  const facing = previewCamera?.side;
+  // Changing Facing while the stage is hidden should preserve the user's orbit.
+  // ResizeObserver projects the new eye when the stage reappears.
+  const scenePins = useEffectEvent((markers: Marker[]) => {
+    const room = rooms[selected];
+    if (!room || !facing) return markers;
+    return [{ anchor: cameraAnchor(room, facing), element: pin.current }, ...markers];
+  });
   const labels = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
@@ -266,20 +338,13 @@ export default function Scene({ rooms, changes, selected, select }: Props) {
     controls.minZoom = 0.45;
     controls.maxZoom = 7;
     controls.update();
-    const markers = changes.map((change, index) => ({
+    const markers: Marker[] = changes.map((change, index) => ({
       anchor: anchor(rooms[change.room], change),
       element: labels.current?.children[index] as HTMLElement | undefined,
     }));
-    const point = new THREE.Vector3();
     const draw = () => {
       renderer.render(scene, camera);
-      for (const marker of markers) {
-        if (!marker.element) continue;
-        point.copy(marker.anchor).project(camera);
-        marker.element.hidden = Math.abs(point.x) > 0.97 || Math.abs(point.y) > 0.94;
-        marker.element.style.left = `${(point.x + 1) * 50}%`;
-        marker.element.style.top = `${(1 - point.y) * 50}%`;
-      }
+      projectPins(scenePins(markers), camera, target);
     };
     controls.addEventListener("change", draw);
     const resize = () => {
@@ -343,6 +408,19 @@ export default function Scene({ rooms, changes, selected, select }: Props) {
         aria-label="3D home. Drag to orbit and pinch to zoom."
         className="block h-full w-full"
       />
+      {previewCamera && rooms[selected] && (
+        <button
+          hidden
+          ref={pin}
+          className="map-pin camera-pin"
+          type="button"
+          title={`Preview ${rooms[selected].name} facing ${facing}`}
+          aria-label={`Preview ${rooms[selected].name} facing ${facing}`}
+          onClick={previewCamera.show}
+        >
+          <Icon name="camera" size={16} />
+        </button>
+      )}
       <div ref={labels}>
         {changes.map((change, i) => (
           <button
