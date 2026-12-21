@@ -187,6 +187,13 @@ mod tests {
         assert_eq!(saved.len(), 2);
         assert_eq!(second.parent, Some(first.id));
         assert_eq!(saved[1].design.layout.rooms[0].name, "Bedroom");
+        let id = home.id().to_string();
+        assert!(local.set_archived(&id, true).await?.archived());
+        let archived = local.0.designs(home.id()).await?;
+        assert_eq!(archived.len(), saved.len());
+        assert_eq!(archived[0].id, saved[0].id);
+        assert!(!local.set_archived(&id, false).await?.archived());
+        assert_eq!(local.0.designs(home.id()).await?[0].id, saved[0].id);
         local.delete(&home.id().to_string()).await?;
         assert!(local.0.designs(home.id()).await?.is_empty());
         Ok(())

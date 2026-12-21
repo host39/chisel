@@ -23,12 +23,14 @@ struct Row {
     id: Uuid,
     name: String,
     context: String,
+    archived: bool,
 }
 impl Row {
     fn project(self) -> DomainResult<Project> {
         Ok(Project::restore(
             self.id,
             ProjectDetails::new(&self.name, &self.context)?,
+            self.archived,
         ))
     }
 }
@@ -82,12 +84,12 @@ impl ProjectRepository for SqlxProjects {
     }
 
     async fn list(&self) -> DomainResult<Vec<Project>> {
-        sqlx::query_as::<_,Row>("SELECT id,name,context FROM projects WHERE owner_id IS NOT DISTINCT FROM $1 ORDER BY updated_at DESC,id")
+        sqlx::query_as::<_,Row>("SELECT id,name,context,archived FROM projects WHERE owner_id IS NOT DISTINCT FROM $1 ORDER BY updated_at DESC,id")
 .bind(self.owner).fetch_all(&self.pool).await.map_err(|e|DomainError::internal("database.projects.list.failed",e))?.into_iter().map(Row::project).collect()
     }
     async fn get(&self, id: Uuid) -> DomainResult<Option<Project>> {
         sqlx::query_as::<_, Row>(
-            "SELECT id,name,context FROM projects WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2",
+            "SELECT id,name,context,archived FROM projects WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2",
         )
         .bind(self.owner)
         .bind(id)
@@ -98,12 +100,21 @@ impl ProjectRepository for SqlxProjects {
         .transpose()
     }
     async fn create(&self, details: ProjectDetails) -> DomainResult<Project> {
-        sqlx::query_as::<_,Row>("INSERT INTO projects(owner_id,name,context) VALUES ($1,$2,$3) RETURNING id,name,context")
+        sqlx::query_as::<_,Row>("INSERT INTO projects(owner_id,name,context) VALUES ($1,$2,$3) RETURNING id,name,context,archived")
 .bind(self.owner).bind(details.name()).bind(details.context()).fetch_one(&self.pool).await.map_err(|e|DomainError::internal("database.projects.create.failed",e))?.project()
     }
     async fn update(&self, id: Uuid, details: ProjectDetails) -> DomainResult<Option<Project>> {
-        sqlx::query_as::<_,Row>("UPDATE projects SET name=$3,context=$4,updated_at=now() WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2 RETURNING id,name,context")
+        sqlx::query_as::<_,Row>("UPDATE projects SET name=$3,context=$4,updated_at=now() WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2 RETURNING id,name,context,archived")
 .bind(self.owner).bind(id).bind(details.name()).bind(details.context()).fetch_optional(&self.pool).await.map_err(|e|DomainError::internal("database.projects.update.failed",e))?.map(Row::project).transpose()
+    }
+    async fn set_archived(&self, id: Uuid, archived: bool) -> DomainResult<Option<Project>> {
+        sqlx::query_as::<_, Row>(
+            "UPDATE projects SET archived=$3, updated_at=CASE WHEN archived=$3 THEN updated_at ELSE now() END
+             WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2 RETURNING id,name,context,archived"
+        ).bind(self.owner).bind(id).bind(archived)
+        .fetch_optional(&self.pool).await
+        .map_err(|e|DomainError::internal("database.projects.archive.failed",e))?
+        .map(Row::project).transpose()
     }
     async fn delete(&self, id: Uuid) -> DomainResult<bool> {
         Ok(
@@ -155,7 +166,36 @@ mod tests {
             Err(DomainError::EntityNotFound { .. })
         ));
         assert_eq!(local.get(&id).await?.details().context(), "East facing");
-        local.update(&id, "Home", "West facing").await?;
+        assert!(!project.archived());
+        for flag in [true, false] {
+            assert!(matches!(
+                other.set_archived(&id, flag).await,
+                Err(DomainError::EntityNotFound { .. })
+            ));
+        }
+        let photo = local
+            .attach(&id, chisel_core::Purpose::Reference, vec![1, 2, 3])
+            .await?;
+        for _ in 0..2 {
+            let archived = local.set_archived(&id, true).await?;
+            assert!(archived.archived());
+            assert_eq!(archived.details().name(), "Flat");
+            assert_eq!(archived.details().context(), "East facing");
+        }
+        assert!(
+            local
+                .list()
+                .await?
+                .iter()
+                .any(|home| home.id() == project.id() && home.archived())
+        );
+        assert!(local.update(&id, "Home", "West facing").await?.archived());
+        assert!(local.get(&id).await?.archived());
+        assert!(!local.set_archived(&id, false).await?.archived());
+        assert_eq!(
+            local.content(&id, &photo.id.to_string()).await?,
+            vec![1, 2, 3]
+        );
         assert_eq!(local.get(&id).await?.details().name(), "Home");
         local.delete(&id).await?;
         assert!(matches!(

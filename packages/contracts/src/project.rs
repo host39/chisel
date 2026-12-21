@@ -12,6 +12,7 @@ pub struct ProjectInput {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ProjectResponse {
+    pub archived: bool,
     pub id: String,
     pub name: String,
     pub context: String,

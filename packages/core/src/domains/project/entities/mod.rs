@@ -38,10 +38,18 @@ impl ProjectDetails {
 pub struct Project {
     id: Uuid,
     details: ProjectDetails,
+    archived: bool,
 }
 impl Project {
-    pub fn restore(id: Uuid, details: ProjectDetails) -> Self {
-        Self { id, details }
+    pub fn restore(id: Uuid, details: ProjectDetails, archived: bool) -> Self {
+        Self {
+            id,
+            details,
+            archived,
+        }
+    }
+    pub fn archived(&self) -> bool {
+        self.archived
     }
     pub fn id(&self) -> Uuid {
         self.id

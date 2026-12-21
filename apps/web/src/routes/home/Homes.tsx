@@ -5,6 +5,7 @@ import {
   createProject,
   deleteProject,
   listProjects,
+  setArchived,
   updateProject,
 } from "@web/api/routes/projects";
 import { PageTitle } from "@web/components/Layout/PageTitle";
@@ -21,6 +22,8 @@ type Editor = { kind: "new" } | { kind: "edit" | "delete"; home: ProjectResponse
 
 export function Homes({ name, logout, busy }: Account) {
   const [homes, setHomes] = useState<ProjectResponse[]>([]);
+  const [archived, showArchive] = useState(false);
+  const [notice, announce] = useState("");
   const [selected, setSelected] = useState<string>();
   const [editor, setEditor] = useState<Editor>();
   const [photos, setPhotos] = useState(false);
@@ -65,11 +68,22 @@ export function Homes({ name, logout, busy }: Account) {
       ...(removed ? [] : [home]),
       ...previous.filter((item) => item.id !== home.id),
     ]);
-    setSelected(removed ? undefined : home.id);
     setEditor(undefined);
+    if (editor?.kind === "edit" && editor.home.archived !== home.archived) {
+      open();
+      announce(
+        home.archived
+          ? "Home moved to Archived. Your photos and options are saved."
+          : "Home restored to Your Homes."
+      );
+      return;
+    }
+    open(removed ? undefined : home.id, home.archived);
     warn(warning);
   }
-  function open(id?: string) {
+  function open(id?: string, archived = false) {
+    announce("");
+    showArchive(archived);
     setSelected(id);
     setPhotos(false);
     setDesigns(false);
@@ -77,26 +91,25 @@ export function Homes({ name, logout, busy }: Account) {
     window.scrollTo(0, 0);
   }
   const active = homes.find((home) => home.id === selected);
-  const results = homes.filter((home) => {
+  const gallery = homes.filter((home) => home.archived === archived);
+  const title = archived ? "Archived Homes" : "Your Homes";
+  const results = gallery.filter((home) => {
     const cover = covers?.get(home.id);
     return (!photos || cover?.savedView || cover?.coverPhoto) && (!designs || cover?.optionCount);
   });
   return (
     <Connections>
-      <PageTitle page={active?.name ?? "Your Homes"} />
+      <PageTitle page={active?.name ?? title} />
       <Navigation
         name={name}
         busy={busy}
         logout={logout}
-        homes={homes}
+        archived={archived}
+        homes={homes.filter((home) => !home.archived)}
         active={active}
         open={open}
       />
-      {warning && (
-        <p role="alert" className="setting">
-          {warning}
-        </p>
-      )}
+      <GalleryNotice notice={notice} warning={warning} archived={active?.archived} />
       {active ? (
         <Workspace
           key={active.id}
@@ -114,9 +127,9 @@ export function Homes({ name, logout, busy }: Account) {
                   day: "numeric",
                 }).format(new Date())}
               </p>
-              <h1 className="display">Your Homes</h1>
+              <h1 className="display">{title}</h1>
             </div>
-            {covers && homes.length > 0 && (
+            {covers && gallery.length > 0 && (
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -148,6 +161,11 @@ export function Homes({ name, logout, busy }: Account) {
           {load === "loading" && <p role="status">Loading homes…</p>}
           {load === "ready" && (
             <>
+              {archived && !gallery.length && (
+                <p role="status" className="setting">
+                  No archived homes yet. Open Home Details to archive a home.
+                </p>
+              )}
               {(photos || designs) && !results.length && (
                 <p role="status" className="mb-5">
                   No homes match these filters.
@@ -164,20 +182,24 @@ export function Homes({ name, logout, busy }: Account) {
                     key={home.id}
                     home={home}
                     cover={covers?.get(home.id)}
-                    open={() => open(home.id)}
+                    open={() => open(home.id, home.archived)}
                   />
                 ))}
-                <button
-                  type="button"
-                  className={homes.length ? "home-card new-home floating" : "home-card new-home"}
-                  onClick={() => setEditor({ kind: "new" })}
-                >
-                  <span className="round">
-                    <Icon name="plus" size={22} />
-                  </span>
-                  <span className="home-title">Start a New Home</span>
-                  <span className="text-sm">From a floor plan</span>
-                </button>
+                {!archived && (
+                  <button
+                    type="button"
+                    className={
+                      gallery.length ? "home-card new-home floating" : "home-card new-home"
+                    }
+                    onClick={() => setEditor({ kind: "new" })}
+                  >
+                    <span className="round">
+                      <Icon name="plus" size={22} />
+                    </span>
+                    <span className="home-title">Start a New Home</span>
+                    <span className="text-sm">From a floor plan</span>
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -192,6 +214,36 @@ export function Homes({ name, logout, busy }: Account) {
         />
       )}
     </Connections>
+  );
+}
+
+function GalleryNotice({
+  notice,
+  warning,
+  archived,
+}: {
+  notice: string;
+  warning: string;
+  archived?: boolean;
+}) {
+  return (
+    <>
+      {notice && (
+        <p role="status" className="setting text-sm">
+          {notice}
+        </p>
+      )}
+      {archived && (
+        <p className="setting text-sm">
+          Archived home · Restore in Home Details to show this home in search and Your Homes.
+        </p>
+      )}
+      {warning && (
+        <p role="alert" className="setting">
+          {warning}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -213,6 +265,27 @@ function HomeEditor({ editor, close, saved, remove }: EditorProps) {
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
+  async function move(home: ProjectResponse, form: HTMLFormElement | null) {
+    if (!form) return;
+    const fields = new FormData(form);
+    if (
+      fields.get("name") !== home.name ||
+      fields.get("context") !== home.context.replace(/\r\n?/g, "\n")
+    ) {
+      setError("Save your changes first or reopen Home Details to discard them.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const result = await setArchived(home.id, !home.archived);
+      saved(result.data, false);
+    } catch {
+      setError("Couldn’t move this home. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -281,6 +354,7 @@ function HomeEditor({ editor, close, saved, remove }: EditorProps) {
               <input
                 className="field project-name"
                 name="name"
+                readOnly={saving}
                 required
                 maxLength={100}
                 defaultValue={home?.name}
@@ -309,12 +383,31 @@ function HomeEditor({ editor, close, saved, remove }: EditorProps) {
                 rows={home ? 3 : 1}
                 className="field"
                 name="context"
+                readOnly={saving}
                 maxLength={4000}
                 defaultValue={home?.context}
                 placeholder="What should we keep in mind about this home?"
               />
             </label>
           </>
+        )}
+        {editor.kind === "edit" && (
+          <div className="setting flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-xs text-sm">
+              {editor.home.archived
+                ? "Show this home in Your Homes and search again."
+                : "Hide this home from Your Homes and search. Keep all photos and options."}
+            </p>
+            <button
+              type="button"
+              className="small-btn"
+              disabled={saving}
+              onClick={(event) => move(editor.home, event.currentTarget.form)}
+            >
+              <Icon name={editor.home.archived ? "home" : "archive"} />
+              {editor.home.archived ? "Restore Home" : "Archive Home"}
+            </button>
+          </div>
         )}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center justify-end gap-3">

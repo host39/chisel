@@ -25,3 +25,9 @@ export function updateProject(id: string, body: ProjectInput) {
 export function deleteProject(id: string) {
   return apiFetch(path(id), { parse: () => undefined }, undefined, { method: "DELETE" });
 }
+
+export function setArchived(id: string, archived: boolean) {
+  return apiFetch(`${path(id)}/${archived ? "archive" : "restore"}`, details, undefined, {
+    method: "PUT",
+  });
+}
