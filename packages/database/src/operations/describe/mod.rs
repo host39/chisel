@@ -31,6 +31,10 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
                 reason: "Private project notes",
             },
             OmittedColumn {
+                name: "archived",
+                reason: "Private home visibility",
+            },
+            OmittedColumn {
                 name: "owner_id",
                 reason: "Private account association",
             },

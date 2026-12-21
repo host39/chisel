@@ -26,6 +26,12 @@ impl<R: ProjectRepository> ProjectService<R> {
             .await?
             .ok_or_else(|| DomainError::not_found("Project", id))
     }
+    pub async fn set_archived(&self, id: &str, archived: bool) -> DomainResult<Project> {
+        self.0
+            .set_archived(key(id)?, archived)
+            .await?
+            .ok_or_else(|| DomainError::not_found("Project", id))
+    }
     pub async fn delete(&self, id: &str) -> DomainResult<()> {
         if self.0.delete(key(id)?).await? {
             Ok(())

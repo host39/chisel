@@ -17,6 +17,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list, create))
         .routes(routes!(covers))
         .routes(routes!(get, update, delete))
+        .routes(routes!(archive))
+        .routes(routes!(restore))
 }
 pub(super) fn service(
     state: AppState,
@@ -26,6 +28,7 @@ pub(super) fn service(
 }
 fn response(project: Project) -> ProjectResponse {
     ProjectResponse {
+        archived: project.archived(),
         id: project.id().to_string(),
         name: project.details().name().to_owned(),
         context: project.details().context().to_owned(),
@@ -85,6 +88,38 @@ async fn update(
         data: response(project),
     }))
 }
+#[utoipa::path(
+    put, path = "/projects/{id}/restore", tag = "projects",
+    params(("id" = String, Path)),
+    responses((status = 200, body = DetailsResponse<ProjectResponse>), (status = 404, body = ErrorResponse), (status = 401, body = ErrorResponse))
+)]
+async fn restore(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserId>,
+    Path(id): Path<String>,
+) -> Result<Details, HttpError> {
+    let project = service(state, user)?.set_archived(&id, false).await?;
+    Ok(Json(DetailsResponse {
+        data: response(project),
+    }))
+}
+
+#[utoipa::path(
+    put, path = "/projects/{id}/archive", tag = "projects",
+    params(("id" = String, Path)),
+    responses((status = 200, body = DetailsResponse<ProjectResponse>), (status = 404, body = ErrorResponse), (status = 401, body = ErrorResponse))
+)]
+async fn archive(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserId>,
+    Path(id): Path<String>,
+) -> Result<Details, HttpError> {
+    let project = service(state, user)?.set_archived(&id, true).await?;
+    Ok(Json(DetailsResponse {
+        data: response(project),
+    }))
+}
+
 #[utoipa::path(delete,path="/projects/{id}",tag="projects",params(("id"=String,Path)),responses((status=204),(status=404,body=ErrorResponse),(status=401,body=ErrorResponse)))]
 async fn delete(
     State(state): State<AppState>,
@@ -104,6 +139,17 @@ mod tests {
     };
     #[tokio::test]
     async fn requires_sign_in() {
+        for action in ["archive", "restore"] {
+            let request = Request::put(format!(
+                "/projects/00000000-0000-4000-8000-000000000001/{action}"
+            ))
+            .body(Body::empty())
+            .unwrap();
+            assert_eq!(
+                send(protected_app(config()).await, request).await.status,
+                StatusCode::UNAUTHORIZED
+            );
+        }
         assert_eq!(
             get(protected_app(config()).await, "/projects").await.status,
             StatusCode::UNAUTHORIZED
@@ -113,6 +159,7 @@ mod tests {
     async fn rejects_owner_override_and_blank_names() {
         for input in [
             r#"{"name":"Flat","context":"","owner":"other"}"#,
+            r#"{"name":"Flat","context":"","archived":true}"#,
             r#"{"name":" ","context":""}"#,
         ] {
             let request = Request::post("/projects")

@@ -15,6 +15,7 @@ const paths = {
   camera: "M3 6h5l2-3h4l2 3h5v14H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   fit: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
   upload: "M12 16V4M7 9l5-5 5 5M3 14v6h18v-6",
+  archive: "M3 4h18v4H3zM5 8v12h14V8m-9 4h4",
   home: "M3 11l9-8 9 8M5 10v11h14V10m-9 11v-7h4v7",
   chat: "M3 4h18v13H9l-6 4zM7 9h10m-10 4h6",
 };

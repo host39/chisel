@@ -10,6 +10,7 @@ pub trait ProjectRepository: Send + Sync {
     async fn get(&self, id: Uuid) -> DomainResult<Option<Project>>;
     async fn create(&self, details: ProjectDetails) -> DomainResult<Project>;
     async fn update(&self, id: Uuid, details: ProjectDetails) -> DomainResult<Option<Project>>;
+    async fn set_archived(&self, id: Uuid, archived: bool) -> DomainResult<Option<Project>>;
     async fn delete(&self, id: Uuid) -> DomainResult<bool>;
 }
 

@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type Props = {
   homes: ProjectResponse[];
   active?: ProjectResponse;
-  open: (id?: string) => void;
+  archived: boolean;
+  open: (id?: string, archived?: boolean) => void;
   name: string;
   logout: () => Promise<void>;
   busy: boolean;
@@ -27,10 +28,14 @@ const shortcuts = [
   ["Next option", "]"],
   ["Fit whole home", "F"],
 ];
-export function Navigation({ homes, open, active, name, logout, busy }: Props) {
+export function Navigation({ homes, open, active, archived, name, logout, busy }: Props) {
   const [sheet, setSheet] = useState<Sheet>();
   const [accent, setAccent] = useState(colors[0][1]);
   const menu = useRef<HTMLDetailsElement>(null);
+  function gallery(showArchive: boolean) {
+    if (menu.current) menu.current.open = false;
+    open(undefined, showArchive);
+  }
   function close() {
     setSheet(undefined);
   }
@@ -74,8 +79,13 @@ export function Navigation({ homes, open, active, name, logout, busy }: Props) {
   return (
     <>
       <header className="row topbar">
-        {active ? (
-          <button type="button" className="brand" aria-label="Your Homes" onClick={() => open()}>
+        {active || archived ? (
+          <button
+            type="button"
+            className="brand"
+            aria-label={active?.archived ? "Archived" : "Your Homes"}
+            onClick={() => gallery(!!active?.archived)}
+          >
             <Icon name="back" />
             <img src="/chisel-lockup.svg" alt="Chisel" width="91" height="30" />
           </button>
@@ -122,14 +132,11 @@ export function Navigation({ homes, open, active, name, logout, busy }: Props) {
               <button type="button" onClick={() => show("Keyboard Shortcuts")}>
                 <Icon name="help" /> Help
               </button>
-              {active && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (menu.current) menu.current.open = false;
-                    open();
-                  }}
-                >
+              <button type="button" onClick={() => gallery(true)}>
+                <Icon name="archive" /> Archived
+              </button>
+              {(active || archived) && (
+                <button type="button" onClick={() => gallery(false)}>
                   <Icon name="home" /> Your Homes
                 </button>
               )}

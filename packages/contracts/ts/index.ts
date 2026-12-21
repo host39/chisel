@@ -77,6 +77,7 @@ export const projectInputSchema = z.strictObject({
   context: z.string(),
 }) satisfies z.ZodType<ProjectInput>;
 export const projectSchema = projectInputSchema.extend({
+  archived: z.boolean().default(false),
   id: z.uuid(),
 }) satisfies z.ZodType<ProjectResponse>;
 
