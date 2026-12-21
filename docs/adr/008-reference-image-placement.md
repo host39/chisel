@@ -39,7 +39,15 @@ The reference was the manufacturer's [three-quarter view of a white drop-in basi
 
 The test used those dimensions as explicit inputs. The measured proxy bounds matched each axis to the nearest millimetre. The window midpoint from the plan set the horizontal placement on the bathroom counter. This checks unit conversion and placement with known dimensions. An illustrative 550 mm width prior would undersize this basin by 26 mm (4.5%).
 
-The photographic pass kept a white drop-in basin beneath the window and three faucet positions. Its rim and bowl are approximate. A bounding box estimated by a configured vision service, an independently annotated reference box and a blind size estimate are still required to assess detection and scale from a photo alone.
+The photographic pass kept a white drop-in basin beneath the window and three faucet positions. Its rim and bowl are approximate.
+
+### Blind visual estimate (December 21, 2026)
+
+A fresh AI reviewer received only the 1200 × 1200 reference image and a request for the visible rim bounds and physical dimensions. It assumed 203 mm between the outer faucet holes. The estimate was 560 ± 40 mm wide and 420 ± 45 mm deep. Compared with the published dimensions, the point estimates were low by 16 mm (2.8%) and 34 mm (7.5%). The ranges are the reviewer's judgments. A different faucet spacing would change the scale.
+
+An AI reviewer who already knew the published dimensions marked the rim separately. The fresh reviewer had no access to that annotation. Both reported the same rectangle from (349, 484) inclusive to (852, 756) exclusive, measured from the top left and excluding the cast shadow. That gives an intersection over union of 1.00 for this one image. Both reviewers used the same model family. Their agreement provides no independent ground truth or measure of general detection accuracy.
+
+This exercise used visual inspection outside Chisel. A blinded run through a configured vision service and independent human annotation are still needed to evaluate the production path. Ask for a measured dimension before relying on scale.
 
 ### Projected Width Check
 

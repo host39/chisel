@@ -1,0 +1,473 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --paper: #eceae6;
+  --ink: #22201d;
+  --rule: #cec8bd;
+  --accent: #a9512b;
+  --faint: #625d56;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    400 14px / 1.45 "Work Sans",
+    sans-serif;
+}
+button {
+  border: 1px solid currentColor;
+  background: transparent;
+  border-radius: 3px;
+  padding: 0.65rem 0.95rem;
+  font:
+    500 0.85rem "Work Sans",
+    sans-serif;
+  color: inherit;
+  cursor: pointer;
+  min-height: 40px;
+  touch-action: manipulation;
+}
+button:where(:hover) {
+  box-shadow: inset 0 0 0 8rem #91867226;
+}
+button:where(:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+button:where(:focus-visible),
+canvas:where(:focus-visible) {
+  outline: 3px solid #bc5728;
+  outline-offset: 2px;
+}
+button:where([aria-pressed="true"]) {
+  color: white;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+button:where(:active) {
+  transform: translateY(1px);
+}
+#links[hidden] {
+  display: none;
+}
+header,
+.brand,
+.row,
+.finish div,
+nav button {
+  display: flex;
+  align-items: center;
+}
+header {
+  height: 76px;
+  padding: 0 clamp(1.35rem, 3vw, 4rem);
+  gap: 1rem;
+}
+.brand,
+h1,
+h2 {
+  font:
+    400 2rem / 1 "Instrument Serif",
+    serif;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.brand {
+  gap: 0.4rem;
+  font-size: 1.75rem;
+}
+.eyebrow {
+  font-size: 0.68rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-weight: 500;
+}
+.lab {
+  color: var(--faint);
+  border-left: 1px solid var(--rule);
+  padding-left: 1rem;
+}
+#help {
+  margin-left: auto;
+  border: none;
+}
+.row,
+nav button {
+  justify-content: space-between;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(20rem, 27vw, 29rem);
+  min-height: calc(100svh - 76px);
+}
+#stage {
+  background: #d7c6ae;
+  position: relative;
+  min-height: 32rem;
+  overflow: hidden;
+}
+canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+canvas:where(:active) {
+  cursor: grabbing;
+}
+canvas:where(:focus-visible) {
+  outline-offset: -4px;
+}
+#mode,
+#photo,
+#location,
+#notice,
+#joystick,
+#unavailable,
+#portals :where(button) {
+  position: absolute;
+}
+#mode,
+#photo {
+  top: 1.4rem;
+  background: var(--paper);
+  border-radius: 99px;
+  box-shadow: 0 2px 6px #22201d25;
+}
+#mode {
+  left: 1.4rem;
+  display: flex;
+  padding: 3px;
+}
+#mode :where(button) {
+  border-radius: 99px;
+  border: none;
+  min-height: 37px;
+}
+#photo {
+  right: 1.4rem;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+}
+#location {
+  bottom: 0;
+  left: 0;
+  background: #22201dfe;
+  color: var(--paper);
+  padding: 1.2rem 2rem 1.4rem;
+  min-width: 13rem;
+  pointer-events: none;
+}
+h1 {
+  font-size: clamp(2.4rem, 4vw, 4.2rem);
+  margin-top: 0.25rem;
+}
+#notice,
+#unavailable {
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--paper);
+  padding: 0.6rem 1rem;
+  margin: 0;
+  box-shadow: 0 4px 18px #22201d30;
+  max-width: 90%;
+  text-align: center;
+}
+#portals :where(button) {
+  border: 2px solid white;
+  color: white;
+  background: var(--accent);
+  box-shadow: 0 4px 12px #22201d35;
+  border-radius: 99px;
+  transform: translate(-50%, -50%);
+  padding: 0.5rem 0.85rem;
+  white-space: nowrap;
+  min-height: 38px;
+}
+#portals :where(button):where(:hover) {
+  background: #8a3f20;
+}
+#joystick {
+  display: none;
+  bottom: 1rem;
+  left: 1rem;
+  border-radius: 50%;
+  width: 108px;
+  aspect-ratio: 1;
+  border: 1.5px solid white;
+  background: #22201d55;
+  touch-action: none;
+  place-items: center;
+  user-select: none;
+  backdrop-filter: blur(3px);
+}
+#joystick div {
+  width: 44px;
+  height: 44px;
+  background: white;
+  border-radius: 50%;
+  pointer-events: none;
+}
+aside {
+  padding: clamp(1.5rem, 3vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+}
+aside .eyebrow,
+.fine,
+#hint {
+  color: var(--faint);
+}
+h2 {
+  font-size: clamp(1.8rem, 2.4vw, 2.5rem);
+}
+#map {
+  width: 100%;
+  display: block;
+  max-height: 30svh;
+  margin: 0 auto 1.2rem;
+}
+nav {
+  border-bottom: 1px solid var(--rule);
+}
+nav button {
+  padding: 0.7rem 0;
+  text-align: left;
+  width: 100%;
+  font-size: 0.95rem;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+}
+nav button::after {
+  content: "↗";
+  font-size: 1.1rem;
+}
+nav button:where([aria-current="true"]) {
+  color: var(--accent);
+}
+nav button:where([aria-current="true"])::after {
+  content: "●";
+  font-size: 0.75rem;
+}
+nav button span {
+  flex: 1;
+}
+kbd {
+  font:
+    400 0.72rem "Work Sans",
+    sans-serif;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0.12rem 0.35rem;
+  margin-right: 0.65rem;
+}
+.finish {
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.finish :where(button) {
+  font-size: 0.8rem;
+  min-height: 35px;
+  padding: 0.45rem 0.72rem;
+}
+.finish :where(button:first-child) {
+  border-radius: 99px 0 0 99px;
+  border-right: none;
+}
+.finish :where(button:last-child) {
+  border-radius: 0 99px 99px 0;
+  border-left: none;
+}
+.finish :where(button[aria-pressed="true"]) {
+  background: #526348;
+  border-color: #526348;
+}
+.finish #clay[aria-pressed="true"] {
+  background: #a44c34;
+  border-color: #a44c34;
+}
+p {
+  margin: 0;
+}
+.fine {
+  font-size: 0.75rem;
+}
+dialog {
+  width: min(92vw, 32rem);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 1.7rem;
+  border: none;
+  max-height: 90dvh;
+}
+dialog::backdrop {
+  background: #1c16147a;
+}
+dialog p {
+  margin-top: 1rem;
+}
+#close {
+  border-radius: 50%;
+  width: 40px;
+  padding: 0;
+  font:
+    1.5rem / 1 "Work Sans",
+    sans-serif;
+}
+dl {
+  display: grid;
+  grid-template-columns: auto auto;
+}
+dt,
+dd {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 0;
+}
+dd {
+  text-align: right;
+  font-weight: 500;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  #joystick {
+    display: grid;
+  }
+  #location {
+    left: auto;
+    right: 0;
+    min-width: 0;
+    padding: 0.85rem 1rem;
+  }
+  h1 {
+    font-size: 2rem;
+  }
+  #location .eyebrow {
+    font-size: 0.59rem;
+  }
+  #notice {
+    top: 4.7rem;
+    bottom: auto;
+    font-size: 0.8rem;
+    width: max-content;
+  }
+}
+@media (max-width: 760px) {
+  header {
+    height: 58px;
+    gap: 0.45rem;
+    padding: 0 1rem;
+  }
+  .lab,
+  nav kbd {
+    display: none;
+  }
+  header button {
+    padding: 0.55rem 0.65rem;
+    font-size: 0.77rem;
+  }
+  .brand {
+    font-size: 1.55rem;
+  }
+  main {
+    display: block;
+  }
+  #stage {
+    height: 55svh;
+    min-height: 22rem;
+  }
+  #mode,
+  #photo {
+    top: 1rem;
+  }
+  #mode {
+    left: 1rem;
+  }
+  #photo {
+    right: 1rem;
+  }
+  #mode :where(button) {
+    font-size: 0.78rem;
+    padding: 0.45rem 0.75rem;
+  }
+  aside {
+    padding: 1rem 1.25rem 1.6rem;
+    gap: 0.8rem;
+  }
+  .overview {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 1rem;
+    align-items: center;
+  }
+  #map {
+    margin: 0;
+  }
+  nav button {
+    font-size: 0.84rem;
+    padding: 0.38rem 0;
+  }
+  .finish {
+    border-top: 1px solid var(--rule);
+    padding-top: 0.75rem;
+  }
+}
+#links {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  font-size: 0.81rem;
+}
+#links button {
+  border-radius: 99px;
+  min-height: 34px;
+  padding: 0.32rem 0.62rem;
+  font-size: 0.8rem;
+}
+#links button::before {
+  content: "→ ";
+}
+#stage[data-walking="false"] canvas {
+  cursor: default;
+}
+#stage[data-walking="false"] #joystick,
+#stage[data-running="true"] #joystick {
+  display: none;
+}
+#stage[data-running="true"] #portals {
+  pointer-events: none;
+}
+#hint {
+  max-width: 37ch;
+}
+@media (min-width: 761px) and (max-height: 850px) {
+  header {
+    height: 60px;
+  }
+  main {
+    min-height: calc(100svh - 60px);
+  }
+  aside {
+    padding: 1.35rem 1.8rem;
+    gap: 0.75rem;
+  }
+  #map {
+    max-height: 26svh;
+    margin-bottom: 0.75rem;
+  }
+  nav button {
+    padding: 0.42rem 0;
+  }
+}

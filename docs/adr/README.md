@@ -26,4 +26,4 @@ To add a new ADR:
 
 ## Research Status
 
-ADRs 006 to 010 come from the research issues #3 and #10. They are recommended defaults: the repository owner reviews them and may change any of them before development starts. The [controlled experiment](./007-rendering-and-room-consistency.md#validation-spike) records initial measurements and the evidence still needed for a real home.
+ADRs 006 to 010 record the design work in #3, #10 and #12. The [walkthrough experiment](../research/walkthrough/README.md) runs separately from the web and Android clients. The [controlled experiment](./007-rendering-and-room-consistency.md#validation-spike) records initial measurements and the evidence still needed for a real home.

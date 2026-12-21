@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; form-action 'none'">
+  <title>Chisel | Walkthrough Study</title>
+  <style>/* styles */</style>
+</head>
+<body>
+  <header>
+    <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 23L13 11l2 2L3 23M13 8l6-6q2-2 5 1t1 4l-7 6Z" fill="currentColor"/></svg>Chisel</div>
+    <span class="eyebrow lab">Walkthrough study</span>
+    <button type="button" id="help">Controls</button>
+    <button type="button" id="measure">Run Frame Test</button>
+  </header>
+  <main>
+    <section id="stage" aria-label="Interactive room">
+      <canvas tabindex="0" aria-label="First-person room view. Drag to look around. In walk mode, use W A S D to move and arrow keys to turn."></canvas>
+      <div id="portals"></div>
+      <div id="joystick" aria-hidden="true"><div></div></div>
+      <div id="location"><span class="eyebrow">Current room</span><h1 aria-live="polite">Living</h1></div>
+      <div id="mode">
+        <button type="button" id="walk" aria-pressed="true">Walk</button>
+        <button type="button" id="jump" aria-pressed="false">Room Jumps</button>
+      </div>
+      <button type="button" id="photo" aria-label="Save a snapshot of this view" title="Save a snapshot of this view"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h5l2-3h6l2 3h5v14H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <p id="notice" role="status" hidden></p>
+      <p id="unavailable" hidden>3D is unavailable. Enable WebGL 2 or open this file in a current desktop browser.</p>
+    </section>
+    <aside aria-label="Room navigation">
+      <div class="row"><h2>Floor Plan</h2><span class="eyebrow">39.2 m²</span></div>
+      <div class="overview">
+        <svg id="map" viewBox="-12 -12 744 604" role="img" aria-label="Overhead plan. The dot shows your position, the fan where you’re facing."></svg>
+        <nav id="rooms" aria-label="Jump to a room"></nav>
+      </div>
+      <div class="row finish">
+        <span>Guest bath wall</span>
+        <div><button type="button" id="sage" aria-pressed="true">Sage</button><button type="button" id="clay" aria-pressed="false">Clay</button></div>
+      </div>
+      <div id="links"></div>
+      <p id="hint"></p>
+      <p class="fine">Synthetic plan · Approximate furnishings and finishes.</p>
+    </aside>
+  </main>
+  <dialog aria-labelledby="heading">
+    <div class="row"><h2 id="heading">Controls</h2><button type="button" id="close" aria-label="Close">×</button></div>
+    <section id="guide">
+      <p>Drag the view to look around. Choose <b>Walk</b> to move freely. Tap a door label to cross into the next room, or walk through the opening.</p>
+      <p><b>Room Jumps</b> restores a fixed viewpoint. Select a room from the list in either mode, or press its number. The camera button saves the current view as a PNG.</p>
+      <dl>
+        <dt>Move</dt><dd>W A S D or touch joystick</dd>
+        <dt>Look</dt><dd>Drag or arrow keys</dd>
+        <dt>Reset this room</dt><dd>R</dd>
+        <dt>Jump to a room</dt><dd>1 – 4</dd>
+        <dt>Cancel frame test</dt><dd>Esc</dd>
+      </dl>
+      <p>The frame test follows one route through four rooms, then returns you to the starting view. It measures this browser’s animation cadence.</p>
+    </section>
+    <section id="result" hidden></section>
+  </dialog>
+  <script>/* bundle */</script>
+  <!-- licenses -->
+</body>
+</html>
