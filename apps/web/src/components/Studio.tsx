@@ -1,0 +1,69 @@
+import { type ReactNode, useEffect, useRef } from "react";
+
+const paths = {
+  search: "M16 16l5 5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0",
+  menu: "M4 12h1m6.5 0h1m6.5 0h1",
+  plus: "M12 4v16M4 12h16",
+  close: "m6 6 12 12M6 18 18 6",
+  back: "m14 5-7 7 7 7",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4.5 2.6C12 12.5 12 13 12 14m0 3v.1",
+  settings:
+    "M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M10 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0m8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0m-6 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0",
+  logout: "M10 4H4v16h6M9 12h12m-5-5 5 5-5 5",
+  send: "M4 12h16m-7-7 7 7-7 7",
+  image: "M4 3h16v18H4zM4 16l4-4 4 4 4-6 4 6M10 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
+  camera: "M3 6h5l2-3h4l2 3h5v14H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+  fit: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  upload: "M12 16V4M7 9l5-5 5 5M3 14v6h18v-6",
+  home: "M3 11l9-8 9 8M5 10v11h14V10m-9 11v-7h4v7",
+  chat: "M3 4h18v13H9l-6 4zM7 9h10m-10 4h6",
+};
+
+export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={name === "menu" ? 3 : 1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+export function Panel({
+  title,
+  children,
+  close,
+  wide = false,
+}: {
+  title: string;
+  children: ReactNode;
+  close: () => void;
+  wide?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    dialog?.querySelector("input")?.focus();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog className={wide ? "panel wide" : "panel"} ref={ref} aria-label={title} onCancel={close}>
+      <header className="row mb-6">
+        <h2 className="home-title">{title}</h2>
+        <button type="button" className="round" onClick={close} aria-label="Close">
+          <Icon name="close" />
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}

@@ -47,7 +47,7 @@ final class Origin {
                 }
             }
         }
-        return new String[]{"image/jpeg", "image/png"};
+        return new String[]{"image/jpeg", "image/png", "image/webp"};
     }
 
     static String policy(String server) {

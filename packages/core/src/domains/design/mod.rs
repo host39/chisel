@@ -30,12 +30,42 @@ pub struct Layout {
     pub questions: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PlanReview {
+    /// Identifier of the exact source image. Keep unrelated replacement plans private.
+    pub photo: Option<String>,
+    /// An explicit decision starts an independent layout with its own cameras.
+    pub original: Option<String>,
+    pub answers: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Design {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<PlanReview>,
     #[serde(default)]
     pub changes: Vec<Change>,
     pub layout: Layout,
     pub source: String,
 }
+impl Design {
+    pub fn require_reviewed(&self) -> DomainResult<()> {
+        let confirmed = self.review.as_ref().is_some_and(|r| r.original.is_some());
+        if !confirmed
+            && (self.layout.estimated
+                || !self.layout.questions.is_empty()
+                || self.layout.rooms.iter().any(|room| {
+                    room.confidence < 65 || room.name.trim().eq_ignore_ascii_case("unknown")
+                }))
+        {
+            return Err(DomainError::business_rule(
+                "Check this floor plan and accept or correct its assumptions first.",
+                "PLAN_REVIEW_REQUIRED",
+            ));
+        }
+        Ok(())
+    }
+}
+
 pub struct Snapshot {
     pub id: Uuid,
     pub parent: Option<Uuid>,
@@ -185,4 +215,5 @@ mod tests {
     }
 }
 mod edits;
+mod reading;
 pub use crate::domains::design::edits::Change;

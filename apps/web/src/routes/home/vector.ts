@@ -1,48 +1,31 @@
 import type { LayoutDto, OpeningDto, RoomDto } from "@chisel/contracts";
 
-// Only inspect geometry. Never mount, execute or fetch anything from the source SVG.
-type Stroke = {
-  horizontal: boolean;
-  axis: number;
-  start: number;
-  end: number;
-  kind: "wall" | "door" | "window";
-};
+import { geometry, type Stroke } from "@web/routes/home/svgGeometry";
+
 type Label = { x: number; y: number; name: string };
-function attr(element: Element, name: string) {
-  const value = Number(element.getAttribute(name) ?? 0);
-  if (!Number.isFinite(value) || Math.abs(value) > 1e7)
-    throw new Error("Unsupported plan coordinate.");
-  return value;
+
+// A marked opening may bridge a deliberate break between wall segments.
+function merge(parts: Stroke[]) {
+  const sorted = parts
+    .slice()
+    .sort(
+      (a, b) => Number(a.horizontal) - Number(b.horizontal) || a.axis - b.axis || a.start - b.start
+    );
+  const result: Stroke[] = [];
+  for (const part of sorted) {
+    const last = result.at(-1);
+    if (
+      last &&
+      last.horizontal === part.horizontal &&
+      last.axis === part.axis &&
+      last.end >= part.start
+    ) {
+      last.end = Math.max(last.end, part.end);
+    } else result.push({ ...part });
+  }
+  return result;
 }
-function stroke(element: Element): Stroke {
-  const x = attr(element, "x1"),
-    y = attr(element, "y1"),
-    x2 = attr(element, "x2"),
-    y2 = attr(element, "y2");
-  const color = (
-    element.getAttribute("stroke") ??
-    element.parentElement?.getAttribute("stroke") ??
-    ""
-  ).toLowerCase();
-  const kind = element.getAttribute("data-kind");
-  const horizontal = y === y2;
-  if (!horizontal && x !== x2) throw new Error("This reader needs horizontal and vertical walls.");
-  const a = horizontal ? x : y,
-    b = horizontal ? x2 : y2;
-  return {
-    horizontal,
-    axis: horizontal ? y : x,
-    start: Math.min(a, b),
-    end: Math.max(a, b),
-    kind:
-      kind === "window" || color === "#86bac8"
-        ? "window"
-        : kind === "door" || ["#fff", "#ffffff", "white", "#faf8f3"].includes(color)
-          ? "door"
-          : "wall",
-  };
-}
+
 function axes(walls: Stroke[], horizontal: boolean) {
   const values = [
     ...new Set(walls.filter((w) => w.horizontal === horizontal).map((w) => w.axis)),
@@ -96,46 +79,74 @@ function wallSide(room: Box, mark: Stroke) {
     if (mark.axis === room.right) return "east";
   }
 }
-function nameRoom(box: Box, labels: Label[]) {
-  const names = labels.filter(
-    (l) => l.x > box.x && l.x < box.right && l.y > box.y && l.y < box.bottom && l.name
-  );
-  return names.length === 1 ? names[0].name : "";
+function dimension(text: string) {
+  const metric = text.match(/^(\d+(?:\.\d+)?)\s*(mm|m)?\s*[x×]\s*(\d+(?:\.\d+)?)\s*(mm|m)$/i);
+  if (metric) {
+    const mm = (n: string, unit: string) => Number(n) * (unit.toLowerCase() === "m" ? 1000 : 1);
+    return [mm(metric[1], metric[2] || metric[4]), mm(metric[3], metric[4])];
+  }
+  const feet = text.match(/^(\d+)['′]\s*(\d{1,2})?["″]?\s*[x×]\s*(\d+)['′]\s*(\d{1,2})?["″]?$/i);
+  if (feet)
+    return [
+      (Number(feet[1]) * 12 + Number(feet[2] || 0)) * 25.4,
+      (Number(feet[3]) * 12 + Number(feet[4] || 0)) * 25.4,
+    ];
 }
+
+function identify(box: Box, labels: Label[]) {
+  const names: string[] = [];
+  const scales: number[] = [];
+  for (const label of labels) {
+    if (
+      label.x <= box.x ||
+      label.x >= box.right ||
+      label.y <= box.y ||
+      label.y >= box.bottom ||
+      !label.name
+    )
+      continue;
+    const size = dimension(label.name);
+    if (!size) names.push(label.name);
+    else scales.push(size[0] / (box.right - box.x), size[1] / (box.bottom - box.y));
+  }
+  return { name: names.length === 1 ? names[0] : "", scales };
+}
+
+function estimate(scales: number[], marks: Stroke[], rooms: Box[]) {
+  const valid = scales.filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+  if (valid.length && valid[valid.length - 1] / valid[0] < 1.1)
+    return valid[Math.floor(valid.length / 2)];
+  const door = marks.find((mark) => mark.kind === "door");
+  if (door) return 800 / (door.end - door.start);
+  // With no units and no door, prefer millimetres when already plausible.
+  const widths = rooms.map((r) => r.right - r.x).sort((a, b) => a - b);
+  const median = widths[Math.floor(widths.length / 2)];
+  return median >= 400 && median <= 50000 ? 1 : 3000 / median;
+}
+
 export async function readSvg(file: File): Promise<LayoutDto> {
   if (file.size > 2 * 1024 * 1024) throw new Error("Use an SVG under 2 MiB.");
-  const source = await file.text();
-  if (/<!doctype|<!entity/i.test(source))
-    throw new Error("Use an SVG without document type declarations.");
-  const doc = new DOMParser().parseFromString(source, "image/svg+xml");
-  if (
-    doc.documentElement.localName !== "svg" ||
-    doc.querySelector("parsererror, [transform], path, use, script, foreignObject, image")
-  )
-    throw new Error("Use a simple SVG with wall lines and room labels.");
-  const lines = Array.from(doc.querySelectorAll("line"));
-  if (lines.length > 500) throw new Error("Use a drawing with at most 500 lines.");
-  const parts = lines.map(stroke);
-  const walls = parts.filter((s) => s.kind === "wall");
+  const { parts, labels, mm } = geometry(await file.text());
   const marks = parts.filter((s) => s.kind !== "wall");
-  const labels = Array.from(doc.querySelectorAll("text"), (e) => ({
-    x: attr(e, "x"),
-    y: attr(e, "y"),
-    name: e.textContent.trim(),
-  }));
+  const walls = merge(parts);
   const rooms = boxes(walls);
   if (!rooms.length || rooms.length > 60)
     throw new Error("Couldn’t find closed rectangular rooms.");
   const left = Math.min(...rooms.map((room) => room.x));
   const top = Math.min(...rooms.map((room) => room.y));
-  const door = marks.find((mark) => mark.kind === "door" && mark.end > mark.start);
-  const mm = Number(doc.documentElement.getAttribute("data-mm-per-unit"));
-  const scale = mm > 0 ? mm : door ? 800 / (door.end - door.start) : 1;
+  const readings = rooms.map((room) => identify(room, labels));
+  const scale =
+    mm ||
+    estimate(
+      readings.flatMap((r) => r.scales),
+      marks,
+      rooms
+    );
   const questions: string[] = [];
   if (!mm) questions.push("Does the estimated scale match your home?");
   const layout = rooms.map((box, index): RoomDto => {
-    const name = nameRoom(box, labels);
-    if (!name) questions.push(`What is room ${index + 1} used for?`);
+    const name = readings[index].name;
+    if (!name && questions.length < 18) questions.push(`What is room ${index + 1} used for?`);
     const x = Math.round((box.x - left) * scale),
       y = Math.round((box.y - top) * scale);
     return {
@@ -148,5 +159,9 @@ export async function readSvg(file: File): Promise<LayoutDto> {
       openings: openings(box, marks, scale),
     };
   });
+  if (marks.some((mark) => !rooms.some((room) => wallSide(room, mark))))
+    questions.push("Are any openings missing from the plan?");
+  if (layout.some((room) => !room.openings.length) && rooms.length > 1)
+    questions.push("Should the rooms without openings connect to another room?");
   return { rooms: layout, estimated: !mm, questions };
 }

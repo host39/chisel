@@ -97,6 +97,7 @@ async fn create(
     // the plain render, including on cache hits and before any model calls.
     let snapshot = lookup(&state, &user, &id, &option).await?;
     let index = validate(snapshot.design.layout.rooms.len(), room, &side)?;
+    snapshot.design.require_reviewed()?;
     let projects = service(state.clone(), user.clone())?;
     if let Some(view) = projects.0.room_view(snapshot.id, index, &side).await? {
         return Ok(picture(view));
@@ -243,6 +244,7 @@ mod tests {
             .attach(&id, Purpose::Reference, jpeg.into_inner())
             .await?;
         let design = Design {
+            review: None,
             source: "vector".into(),
             changes: vec![],
             layout: Layout {

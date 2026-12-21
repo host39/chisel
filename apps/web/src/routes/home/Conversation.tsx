@@ -1,5 +1,6 @@
 import type { AiCapabilities, OptionResponse, PhotoResponse } from "@chisel/contracts";
 import { editOption } from "@web/api/routes/design";
+import { Icon } from "@web/components/Studio";
 import { type SubmitEvent, useState } from "react";
 
 type Props = {
@@ -8,86 +9,150 @@ type Props = {
   roles: AiCapabilities;
   room: number;
   references: PhotoResponse[];
-  save: (value: OptionResponse) => void;
+  save: () => void;
 };
+type Exchange = { id: string; room: string; request: string; response: string };
+
 export function Conversation({ project, option, roles, room, references, save }: Props) {
-  const [reference, setReference] = useState("");
+  const [reference, attach] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [messages, record] = useState<Exchange[]>([]);
+  const [open, expand] = useState(false);
   const target = option.layout.rooms[room];
+  const photo = references.find((file) => file.id === reference);
   async function send(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const instruction = String(new FormData(form).get("request")).trim();
-    if (!target || !instruction) return;
+    if (!target || !instruction || busy) return;
     setError("");
     setBusy(true);
     try {
       const next = await editOption(project, option.id, {
         room,
         instruction,
-        reference: reference || null,
+        reference: photo?.id ?? null,
       });
-      save(next);
+      record((previous) => [
+        { id: next.id, room: target.name, request: instruction, response: next.summary },
+        ...previous,
+      ]);
+      save();
       form.reset();
-      setReference("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn’t save your edit.");
+      attach("");
+      expand(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Couldn’t propose your edit.");
     } finally {
       setBusy(false);
     }
   }
-  if (!target) return <p>Select a room to request a change.</p>;
   return (
-    <form onSubmit={send} className="grid gap-3 border-rule border-t py-4">
-      <h3 className="home-title">Change {target.name}</h3>
-      <p className="text-sm">
-        {roles.chat?.provider} · {roles.chat?.model} receives your request, project notes, room
-        layout and existing changes.
-      </p>
-      {roles.vision && references.length > 0 && (
-        <label>
-          Reference photo{" "}
-          <select
-            className="pill"
-            value={reference}
-            disabled={busy}
-            onChange={(event) => setReference(event.target.value)}
-          >
-            <option value="">None</option>
-            {references.map((photo, index) => (
-              <option key={photo.id} value={photo.id}>
-                Reference {index + 1}
-              </option>
-            ))}
-          </select>
-        </label>
+    <form className="conversation" onSubmit={send}>
+      {open && (
+        <section aria-label="Conversation" className="history">
+          <header className="row">
+            <h2 className="home-title">Conversation</h2>
+            <button
+              className="round"
+              type="button"
+              aria-label="Close conversation"
+              onClick={() => expand(false)}
+            >
+              <Icon name="close" />
+            </button>
+          </header>
+          <p className="caption">Requests in this workspace session, newest first</p>
+          {!messages.length && (
+            <p className="setting">
+              Select a room and describe one change. Review the proposal before you save a new
+              option.
+            </p>
+          )}
+          {messages.map((entry) => (
+            <article className="setting" key={entry.id}>
+              <p className="eyebrow">{entry.room}</p>
+              <p className="chat-line">{entry.request}</p>
+              <p>{entry.response}</p>
+            </article>
+          ))}
+        </section>
       )}
-      {reference && (
-        <p className="text-sm">
-          {roles.vision?.provider} · {roles.vision?.model} receives this photo and request for
-          identification. Its description goes to the chat model.
+      {target && (
+        <div className="disclosure">
+          <div className="row flex-wrap">
+            <strong className="truncate">Change {target.name}</strong>
+            {roles.vision && references.length > 0 && (
+              <label>
+                Reference photo{" "}
+                <select
+                  value={photo?.id ?? ""}
+                  disabled={busy}
+                  onChange={(event) => attach(event.target.value)}
+                  className="small-btn"
+                >
+                  <option value="">None</option>
+                  {references.map((file, i) => (
+                    <option key={file.id} value={file.id}>
+                      Reference {i + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <p>
+            {roles.chat?.provider} · {roles.chat?.model} receives your request, notes, room layout
+            and changes.
+          </p>
+          {photo && (
+            <p>
+              {roles.vision?.provider} · {roles.vision?.model} receives this photo and request for
+              identification. Its description goes to the chat model.
+            </p>
+          )}
+        </div>
+      )}
+      {error && (
+        <p className="notice" role="alert">
+          {error}
         </p>
       )}
-      <div className="flex items-center gap-2 rounded-3xl bg-white py-2 pr-2 pl-5">
+      <div className="prompt">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-expanded={open}
+          aria-label="Show conversation"
+          onClick={() => expand(!open)}
+        >
+          <Icon name="chat" />
+        </button>
         <input
           name="request"
           className="min-w-0 grow py-2"
           aria-label="Describe a change"
-          placeholder="Paint the north wall sage green"
+          placeholder={target ? "Describe a change" : "Select a room to make a change"}
           maxLength={2000}
           required
-          disabled={busy}
+          disabled={!target || busy}
         />
-        <button type="submit" className="pill bg-ink text-white" disabled={busy}>
-          {busy ? "Saving…" : "Send"}
+        <button
+          type="submit"
+          className="round bg-ink text-white"
+          aria-label="Send"
+          disabled={!target || busy}
+        >
+          {busy ? (
+            <span role="status" className="text-sm">
+              …
+            </span>
+          ) : (
+            <Icon name="send" />
+          )}
         </button>
       </div>
-      {error && (
-        <p role="alert" className="text-accent-pressed">
-          {error}
-        </p>
-      )}
     </form>
   );
 }

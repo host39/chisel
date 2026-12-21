@@ -33,6 +33,9 @@ pub struct LayoutDto {
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct OptionResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub review: Option<PlanReviewDto>,
     pub changes: Vec<ChangeDto>,
     pub id: String,
     pub parent: Option<String>,
@@ -62,4 +65,29 @@ pub struct EditRequest {
     pub room: usize,
     pub instruction: String,
     pub reference: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct PlanReviewDto {
+    pub photo: Option<String>,
+    pub original: Option<String>,
+    pub answers: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct PlanCorrection {
+    pub role: String,
+    pub answers: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct PlanDecision {
+    pub layout: Option<LayoutDto>,
+    pub answers: Vec<String>,
 }

@@ -136,7 +136,30 @@ export const changeSchema = z.object({
   reference: z.uuid().nullable(),
   crop: z.tuple([z.int(), z.int(), z.int(), z.int()]).nullable(),
 }) satisfies z.ZodType<ChangeDto>;
+
+import type { PlanCorrection } from "@contracts/generated/PlanCorrection";
+import type { PlanDecision } from "@contracts/generated/PlanDecision";
+import type { PlanReviewDto } from "@contracts/generated/PlanReviewDto";
+
+export type { PlanCorrection, PlanDecision, PlanReviewDto };
+
+const answersSchema = z.array(z.string());
+export const planReviewSchema = z.strictObject({
+  photo: z.uuid().nullable(),
+  original: z.uuid().nullable(),
+  answers: answersSchema,
+}) satisfies z.ZodType<PlanReviewDto>;
+export const planCorrectionSchema = z.strictObject({
+  role: z.enum(["chat", "vision"]),
+  answers: answersSchema,
+}) satisfies z.ZodType<PlanCorrection>;
+export const planDecisionSchema = z.strictObject({
+  layout: layoutSchema.nullable(),
+  answers: answersSchema,
+}) satisfies z.ZodType<PlanDecision>;
+
 export const optionSchema = z.object({
+  review: planReviewSchema.optional(),
   changes: z.array(changeSchema),
   id: z.uuid(),
   parent: z.uuid().nullable(),

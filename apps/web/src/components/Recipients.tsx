@@ -1,6 +1,6 @@
 import type { AiCapabilities } from "@chisel/contracts";
 import { fetchCapabilities } from "@web/api/routes/ai";
-import { useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 const roles = [
   ["chat", "Conversation"],
@@ -8,7 +8,13 @@ const roles = [
   ["image", "Room Renders and Reference Crops"],
 ] as const;
 
-export function Recipients() {
+const recipientsContext = createContext<AiCapabilities | undefined>(undefined);
+
+export function useRecipients() {
+  return useContext(recipientsContext);
+}
+
+export function Connections({ children }: { children: ReactNode }) {
   const [recipients, setRecipients] = useState<AiCapabilities>();
 
   useEffect(() => {
@@ -28,6 +34,11 @@ export function Recipients() {
     };
   }, []);
 
+  return <recipientsContext.Provider value={recipients}>{children}</recipientsContext.Provider>;
+}
+
+export function Recipients() {
+  const recipients = useRecipients();
   if (!recipients || !roles.some(([role]) => recipients[role])) return null;
 
   return (
