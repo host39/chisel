@@ -39,8 +39,17 @@ pub struct RoomOutline {
 pub struct ProjectCoverResponse {
     pub id: String,
     pub cover_photo: Option<String>,
+    pub saved_view: Option<SavedCameraDto>,
     pub room_count: usize,
     pub option_count: i32,
     pub has_plan: bool,
     pub rooms: Vec<RoomOutline>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct SavedCameraDto {
+    pub option: String,
+    pub room: i32,
+    pub side: String,
 }

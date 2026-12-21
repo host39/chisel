@@ -139,6 +139,13 @@ async fn covers(
             .map(|row| ProjectCoverResponse {
                 id: row.id.to_string(),
                 cover_photo: row.cover_photo.map(|id| id.to_string()),
+                saved_view: row
+                    .saved_view
+                    .map(|camera| chisel_contracts::SavedCameraDto {
+                        option: camera.option,
+                        room: camera.room,
+                        side: camera.side,
+                    }),
                 room_count: row.rooms.len(),
                 option_count: row.option_count,
                 has_plan: row.has_plan,

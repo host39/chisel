@@ -338,6 +338,36 @@ mod tests {
         let saved = projects.0.room_view(edit.id, 0, "north").await?.unwrap();
         assert_eq!(saved.requested_model, "requested");
         assert_eq!(saved.served_model.as_deref(), Some("served"));
+        let covers = get(app.clone(), "/projects/covers").await;
+        let gallery = covers.body;
+        let card = gallery["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap();
+        assert_eq!(
+            card["savedView"],
+            json!({"option":edit.id.to_string(),"room":0,"side":"north"})
+        );
+        let pair = json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"compare_room","arguments":{
+          "project":id,"option":edit.id.to_string(),"room":0,"side":"north","source":"saved"
+        }}});
+        let request = Request::post("/mcp")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(pair.to_string()))?;
+        let response = send(app.clone(), request).await;
+        let result = response.body;
+        let frames = result["result"]["content"].as_array().unwrap();
+        assert_eq!(frames.len(), 2);
+        for (frame, key) in frames.iter().zip([base.id, edit.id]) {
+            let photo = projects.0.room_view(key, 0, "north").await?.unwrap();
+            assert_eq!(
+                STANDARD.decode(frame["data"].as_str().unwrap())?,
+                photo.content
+            );
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
         assert!(other.room_view(edit.id, 0, "north").await?.is_none());
         assert!(
             other

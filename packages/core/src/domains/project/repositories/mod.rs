@@ -31,7 +31,15 @@ pub trait PhotoRepository: Send + Sync {
 pub struct ProjectCover {
     pub id: Uuid,
     pub cover_photo: Option<Uuid>,
+    pub saved_view: Option<SavedCamera>,
     pub has_plan: bool,
     pub option_count: i32,
     pub rooms: Vec<crate::Room>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct SavedCamera {
+    pub option: String,
+    pub room: i32,
+    pub side: String,
 }

@@ -1,5 +1,6 @@
 import type { AiCapabilities, OptionResponse } from "@chisel/contracts";
 import { renderRoom, roomPhoto } from "@web/api/routes/design";
+import { letter } from "@web/routes/home/Options";
 import { useEffect, useState } from "react";
 
 type Props = {
@@ -16,7 +17,11 @@ export function Compare(props: Props) {
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState("north");
   const [mode, setMode] = useState<Mode>("Current");
-  const { current, previous, room } = props;
+  const { current, options, room } = props;
+  const [baseline, setBaseline] = useState(props.previous?.id ?? "");
+  // An accepted correction starts another layout with different room indices and cameras.
+  const choices = open ? comparableOptions(current, options) : [];
+  const previous = choices.find((o) => o.id === baseline);
   if (!current.layout.rooms[room]) return null;
   return (
     <section className="grid gap-4">
@@ -36,6 +41,27 @@ export function Compare(props: Props) {
               {["north", "east", "south", "west"].map((d) => (
                 <option key={d} value={d}>
                   {d}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {open && choices.length > 0 && (
+          <label>
+            Compare with{" "}
+            <select
+              className="pill"
+              aria-label="Compare with"
+              value={baseline}
+              onChange={(event) => {
+                setBaseline(event.target.value);
+                setMode(event.target.value ? "Slider" : "Current");
+              }}
+            >
+              <option value="">None</option>
+              {choices.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {optionName(o, options)}
                 </option>
               ))}
             </select>
@@ -61,7 +87,8 @@ export function Compare(props: Props) {
           )}
           <Frames
             {...props}
-            key={current.id + room + side}
+            previous={previous}
+            key={current.id + room + side + baseline}
             side={side}
             mode={previous ? mode : "Current"}
           />
@@ -96,6 +123,27 @@ function useFrame(project: string, option: string | undefined, room: number, sid
 type View = Props & { side: string; mode: Mode };
 type Pair = { before?: string; after: string };
 
+function optionName(option: OptionResponse, options: OptionResponse[]) {
+  return `Option ${letter(options.length - 1 - options.findIndex((o) => o.id === option.id))}`;
+}
+
+function comparableOptions(current: OptionResponse, options: OptionResponse[]) {
+  const root = sequence(current, options)[0];
+  if (!root) return [];
+  const children = new Map<string, string[]>();
+  for (const option of options) {
+    if (!option.parent) continue;
+    const siblings = children.get(option.parent) ?? [];
+    siblings.push(option.id);
+    children.set(option.parent, siblings);
+  }
+  const eligible = new Set([root]);
+  for (const id of eligible) {
+    for (const child of children.get(id) ?? []) eligible.add(child);
+  }
+  return options.filter((option) => option.id !== current.id && eligible.has(option.id));
+}
+
 function sequence(current: OptionResponse, options: OptionResponse[]) {
   const parents = new Map(options.map((entry) => [entry.id, entry.parent]));
   const steps: string[] = [];
@@ -123,20 +171,16 @@ async function loadPhotos(
     const first = last && previous ? await view(previous, false) : undefined;
     return { first, last };
   }
-  // Start at the most recent saved predecessor. Older views are immutable.
-  let index = request.length - 1;
+  // The merged chains are ordered from root to leaf, even across branches.
+  // Read only the two display frames into memory. Cached ancestors never call the provider.
   let first: Blob | undefined;
   let last: Blob | undefined;
-  while (index > 0) {
-    last = await view(request[index - 1], false);
-    if (last) break;
-    index--;
-  }
-  for (; index < request.length; index++) {
+  for (const [index, id] of request.entries()) {
     if (signal.aborted) break;
     progress(`Preparing photo ${index + 1} of ${request.length}…`);
-    first = last;
-    last = await view(request[index], true);
+    const photo = await view(id, true);
+    if (id === previous) first = photo;
+    if (id === current) last = photo;
   }
   return { first, last };
 }
@@ -196,7 +240,9 @@ function Frames(props: View) {
   const { project, current, previous, image, options, room, side } = props;
   const after = useFrame(project, current.id, room, side);
   const before = useFrame(project, previous?.id, room, side);
-  const steps = sequence(current, options);
+  const steps = [
+    ...new Set([...sequence(current, options), ...(previous ? sequence(previous, options) : [])]),
+  ];
   const { photos, showPhoto, setShowPhoto, progress, error, generate } = usePhotos(props);
   const active = showPhoto ? photos : undefined;
   return (
@@ -222,8 +268,8 @@ function Frames(props: View) {
         <>
           <p className="text-sm">
             {image.provider} · {image.model} receives this room’s renders, previous AI photos,
-            change masks and relevant reference crops. Maximum model calls for this view and earlier
-            options · {steps.length}. Saved photos are reused.
+            change masks and relevant reference crops. Maximum model calls for the selected options
+            and their earlier views · {steps.length}. Saved photos are reused.
           </p>
           <button
             type="button"
@@ -246,6 +292,7 @@ function Picture({
   before,
   previous,
   current,
+  options,
   mode,
 }: View & { after?: string; before?: string }) {
   const [position, setPosition] = useState(50);
@@ -258,11 +305,15 @@ function Picture({
       <div className="grid gap-3 sm:grid-cols-2">
         <figure>
           <img src={before} alt="Previous room" />
-          <figcaption>{previous?.summary}</figcaption>
+          <figcaption>
+            {previous && optionName(previous, options)} · {previous?.summary}
+          </figcaption>
         </figure>
         <figure>
           <img src={after} alt="Current room" />
-          <figcaption>{current.summary}</figcaption>
+          <figcaption>
+            {optionName(current, options)} · {current.summary}
+          </figcaption>
         </figure>
       </div>
     );
@@ -291,8 +342,8 @@ function Picture({
         onChange={(event) => setPosition(Number(event.target.value))}
       />
       <div className="flex justify-between text-sm">
-        <span>Previous</span>
-        <span>Current</span>
+        <span>{previous && optionName(previous, options)}</span>
+        <span>{optionName(current, options)}</span>
       </div>
     </div>
   );

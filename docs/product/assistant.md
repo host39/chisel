@@ -14,6 +14,7 @@ Start with `initialize`, then send `notifications/initialized` and request `tool
 
 - `list_homes` and `inspect_home` return private home names, project notes and saved designs for this account.
 - `render_room` returns the fixed-camera PNG for the chosen option, zero-based room number and camera direction.
+- `compare_room` returns the parent and selected option as two PNGs, in that order. Both viewing tools default to `source: "plain"`. Set `source: "saved"` to read existing photographs without starting a generation. If a photograph is missing, request the plain view.
 - `edit_room` accepts a validated change from the assistant and queues a proposal. Review its arguments in Chisel before accepting it as a new option. It cannot replace an existing option or delete a home.
 
 These tools make no outbound model calls. The connected client can receive sensitive details and images through the tool results. Review its data handling before connecting.
