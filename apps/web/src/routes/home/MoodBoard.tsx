@@ -1,9 +1,26 @@
-import type { OptionResponse, PhotoResponse } from "@chisel/contracts";
+import type { ChangeDto, OptionResponse, PhotoResponse } from "@chisel/contracts";
 import type { Purpose } from "@web/api/routes/photos";
 import { Photo } from "@web/components/Photo";
 import { Icon, Panel } from "@web/components/Studio";
 import { Picker } from "@web/routes/home/Upload";
 import { useState } from "react";
+
+function swatch({ color, accent, pattern }: ChangeDto) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return "#eee";
+  if (!accent || !/^#[0-9a-f]{6}$/i.test(accent)) return color;
+  switch (pattern) {
+    case "checker":
+      return `conic-gradient(${color} 25%,${accent} 0 50%,${color} 0 75%,${accent} 0) 0 0/40px 40px`;
+    case "stripes":
+      return `repeating-linear-gradient(90deg,${color} 0 10px,${accent} 10px 20px)`;
+    case "tile":
+      return `linear-gradient(${accent} 1px, transparent 1px) 0 0/24px 24px, linear-gradient(90deg,${accent} 1px, ${color} 1px) 0 0/24px 24px`;
+    case "trellis":
+      return `repeating-linear-gradient(45deg, ${accent} 0 2px, transparent 2px 22px), repeating-linear-gradient(-45deg, ${accent} 0 2px, ${color} 2px 22px)`;
+    default:
+      return color;
+  }
+}
 
 export type Board = {
   upload: (file: File, purpose: Purpose) => Promise<void>;
@@ -75,10 +92,10 @@ export function MoodBoard({
               className="swatch"
               onClick={() => select(change.room)}
             >
-              <span className="swatch-art" style={{ backgroundColor: change.color }}>
+              <span className="swatch-art" style={{ background: swatch(change) }}>
                 <span className="badge">{index + 1}</span>
               </span>
-              <strong className="capitalize">{label}</strong>
+              <strong className="capitalize">{change.pattern ?? label}</strong>
               <span className="caption">
                 {room?.name} · {change.side}
               </span>

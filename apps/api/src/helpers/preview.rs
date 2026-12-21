@@ -1,5 +1,7 @@
 //! CPU room preview. The camera, lighting and material grain are deterministic per view.
-use chisel_core::{Change, Design, DomainError, DomainResult, Room};
+mod decor;
+use crate::helpers::preview::decor::{Shape, decoration, patterned};
+use chisel_core::{Change, Design, DomainError, DomainResult, Pattern, Room};
 use glam::{Vec3, vec3};
 use image::{Rgb, RgbImage};
 use std::io::Cursor;
@@ -12,12 +14,15 @@ struct Solid {
     low: Vec3,
     high: Vec3,
     color: Vec3,
+    shape: Shape,
+    horizontal: bool,
 }
 struct Scene<'a> {
     room: &'a Room,
     extent: Vec3,
     solids: Vec<Solid>,
     colors: [Vec3; 5],
+    patterns: [Option<(Pattern, Vec3)>; 5],
 }
 
 fn rgb(hex: &str) -> Vec3 {
@@ -43,12 +48,14 @@ impl<'a> Scene<'a> {
             extent,
             solids: vec![],
             colors: [rgb("#eee9df"); 5],
+            patterns: [None; 5],
         };
         scene.colors[4] = rgb("#cba881");
         for item in changes {
             if item.kind == "finish" {
                 let side = SIDES.iter().position(|v| *v == item.side).unwrap_or(4);
                 scene.colors[side] = rgb(&item.color);
+                scene.patterns[side] = item.pattern.zip(item.accent.as_deref().map(rgb));
             } else {
                 scene.fixture(item)
             }
@@ -59,7 +66,7 @@ impl<'a> Scene<'a> {
         let (w, h, d) = (c.width as f32, c.height as f32, c.depth as f32);
         let offset = c.offset as f32 + w / 2.0;
         let color = rgb(&c.color);
-        let mut part = |center: Vec3, size: Vec3, color| {
+        let mut solid = |center: Vec3, size: Vec3, color, shape| {
             let along = offset + center.x;
             let away = 64.0 + center.z;
             let (p, s) = match c.side.as_str() {
@@ -75,8 +82,14 @@ impl<'a> Scene<'a> {
                 low: p - s * 0.5,
                 high: p + s * 0.5,
                 color,
+                shape,
+                horizontal: matches!(c.side.as_str(), "north" | "south"),
             });
         };
+        if decoration(c, &mut solid) {
+            return;
+        }
+        let mut part = |center, size, color| solid(center, size, color, Shape::Box);
         match c.kind.as_str() {
             "sink" => {
                 let wood = rgb("#93633f");
@@ -116,7 +129,38 @@ impl<'a> Scene<'a> {
                     metal,
                 );
             }
-            "sofa" | "bed" => {
+            "sofa" => {
+                let frame = color * 0.84;
+                part(vec3(0., h * 0.275, d * 0.5), vec3(w, h * 0.31, d), frame);
+                part(
+                    vec3(0., h * 0.06, d * 0.5),
+                    vec3(w * 0.91, h * 0.12, d * 0.86),
+                    rgb("#574030"),
+                );
+                for sign in [-1., 1.] {
+                    part(
+                        vec3(sign * w * 0.45, h * 0.56, d * 0.5),
+                        vec3(w * 0.1, h * 0.36, d),
+                        frame,
+                    );
+                    part(
+                        vec3(sign * w * 0.20, h * 0.712, d * 0.12),
+                        vec3(w * 0.394, h * 0.576, d * 0.24),
+                        color,
+                    );
+                    part(
+                        vec3(sign * w * 0.20, h * 0.49, d * 0.617),
+                        vec3(w * 0.394, h * 0.14, d * 0.75),
+                        color * 1.08,
+                    );
+                    part(
+                        vec3(sign * w * 0.307, h * 0.74, d * 0.31),
+                        vec3(w * 0.163, h * 0.36, d * 0.14),
+                        rgb("#f3deb6"),
+                    );
+                }
+            }
+            "bed" => {
                 part(vec3(0., h * 0.28, d * 0.5), vec3(w, h * 0.56, d), color);
                 part(vec3(0., h * 0.5, d * 0.07), vec3(w, h, d * 0.14), color);
                 for sign in [-1., 1.] {
@@ -139,12 +183,17 @@ impl<'a> Scene<'a> {
                     }
                 }
             }
-            _ => part(
-                vec3(0., if c.kind == "art" { 1400. } else { h / 2. }, d * 0.5),
-                vec3(w, h, d),
-                color,
-            ),
+            _ => part(vec3(0., h / 2., d * 0.5), vec3(w, h, d), color),
         }
+    }
+
+    fn finish(&self, side: usize, u: f32, v: f32) -> Vec3 {
+        if let Some((pattern, accent)) = self.patterns[side]
+            && patterned(pattern, u, v)
+        {
+            return accent;
+        }
+        self.colors[side]
     }
 
     fn surface(&self, p: Vec3, axis: usize) -> Vec3 {
@@ -153,6 +202,9 @@ impl<'a> Scene<'a> {
         if axis == 1 {
             if p.y > HEIGHT / 2. {
                 return rgb("#f8f6f0") * ao(edge.x.min(edge.z));
+            }
+            if self.patterns[4].is_some() {
+                return self.finish(4, p.x, p.z) * ao(edge.x.min(edge.z));
             }
             let plank = (p.x / 165.).floor();
             let grain =
@@ -198,7 +250,7 @@ impl<'a> Scene<'a> {
         let tint = if p.y < 72. {
             rgb("#faf7f0")
         } else {
-            self.colors[side]
+            self.finish(side, u, p.y)
         };
         tint * shade * ao(corners) * ao(edge.y) * (0.86 + 0.16 * p.y / HEIGHT)
     }
@@ -213,18 +265,15 @@ impl<'a> Scene<'a> {
             let b = (block.high - eye) * inv;
             let enter = a.min(b);
             let distance = enter.max_element();
-            if distance > 0. && distance < nearest && distance < b.max(a).min_element() {
-                nearest = distance;
-                hit = Some(
-                    block.color
-                        * if distance == enter.y {
-                            1.06
-                        } else if distance == enter.x {
-                            0.78
-                        } else {
-                            0.94
-                        },
-                );
+            let exit = b.max(a);
+            if distance > 0.
+                && distance < nearest
+                && distance < exit.min_element()
+                && let Some((t, tint)) = block.hit(eye, ray, enter, exit)
+                && t < nearest
+            {
+                nearest = t;
+                hit = Some(tint);
             }
         }
         if let Some(color) = hit {
@@ -309,6 +358,8 @@ mod tests {
             changes: vec![],
         };
         let edit = Change {
+            pattern: None,
+            accent: None,
             kind: "finish".into(),
             side: "east".into(),
             room: 0,

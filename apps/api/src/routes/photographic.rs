@@ -266,6 +266,8 @@ mod tests {
             .save_design(home.id(), None, "Plan", &design)
             .await?;
         let next = design.edited(Change {
+            pattern: None,
+            accent: None,
             kind: "sink".into(),
             side: "north".into(),
             room: 0,

@@ -216,4 +216,4 @@ mod tests {
 }
 mod edits;
 mod reading;
-pub use crate::domains::design::edits::Change;
+pub use crate::domains::design::edits::{Change, Pattern};

@@ -76,7 +76,8 @@ export function Proposals({
             <div>
               <p>
                 From {parent?.summary ?? "another option"} · {room.name} · {change.side} ·{" "}
-                {change.kind} · {change.color}
+                {change.pattern ?? change.kind} · {change.color}
+                {change.accent && ` and ${change.accent}`}
               </p>
               {change.kind !== "finish" && (
                 <p>

@@ -1,6 +1,31 @@
 use crate::{Design, DomainError, DomainResult, Room};
 use serde::{Deserialize, Serialize};
 
+/// Repeatable two-tone finishes. The period is the same in both renderers.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pattern {
+    Stripes,
+    Tile,
+    Checker,
+    Trellis,
+}
+
+impl Pattern {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Stripes => "stripes",
+            Self::Tile => "tile",
+            Self::Checker => "checker",
+            Self::Trellis => "trellis",
+        }
+    }
+}
+
+fn paint(color: &str) -> bool {
+    color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// The receiver assigns the room and reference. Model responses cannot change either.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -10,6 +35,10 @@ pub struct Change {
     pub kind: String,
     pub side: String,
     pub color: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<Pattern>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
     #[serde(default)]
     pub width: i32,
     #[serde(default)]
@@ -28,12 +57,33 @@ fn invalid(message: &str) -> DomainError {
     DomainError::business_rule(message, "INVALID_EDIT")
 }
 impl Change {
+    pub fn summary(&self, room: &str) -> String {
+        match (self.pattern, &self.accent) {
+            (Some(pattern), Some(accent)) => format!(
+                "{room} · {} {} · {} and {accent}",
+                self.side,
+                pattern.label(),
+                self.color
+            ),
+            _ => format!("{room} · {} {} {}", self.side, self.kind, self.color),
+        }
+    }
+
     fn check(&self, room: &Room) -> DomainResult<()> {
-        if self.color.len() != 7
-            || !self.color.starts_with('#')
-            || !self.color[1..].bytes().all(|b| b.is_ascii_hexdigit())
-        {
+        if !paint(&self.color) {
             return Err(invalid("Use a six-digit paint color."));
+        }
+        match (self.pattern, &self.accent) {
+            (None, None) => {}
+            (Some(_), Some(accent))
+                if self.kind == "finish"
+                    && paint(accent)
+                    && !accent.eq_ignore_ascii_case(&self.color) => {}
+            _ => {
+                return Err(invalid(
+                    "Patterned walls and floors need two different six-digit colors.",
+                ));
+            }
         }
         let (span, across) = match self.side.as_str() {
             "north" | "south" => (room.width, room.depth),
@@ -46,7 +96,7 @@ impl Change {
         }
         if !matches!(
             self.kind.as_str(),
-            "sink" | "art" | "cabinet" | "sofa" | "bed" | "plant" | "table"
+            "sink" | "art" | "cabinet" | "sofa" | "bed" | "plant" | "table" | "lamp" | "vase"
         ) {
             return Err(invalid("This object is not supported."));
         }
@@ -80,6 +130,14 @@ impl Change {
         }
         Ok(())
     }
+    fn elevation(&self) -> (i32, i32) {
+        match self.kind.as_str() {
+            "art" => (1400 - (self.height + 1) / 2, 1400 + (self.height + 1) / 2),
+            "sink" => (0, self.height + 185),
+            _ => (0, self.height),
+        }
+    }
+
     fn footprint(&self, room: &Room) -> [i32; 4] {
         let (a, b) = (self.offset, self.offset + self.width);
         match self.side.as_str() {
@@ -114,6 +172,11 @@ impl Design {
                 .iter()
                 .filter(|c| c.room == change.room && c.kind != "finish")
             {
+                let (low, high) = change.elevation();
+                let (base, top) = other.elevation();
+                if low >= top || high <= base {
+                    continue;
+                }
                 let [a, b, c, d] = other.footprint(room);
                 if x < c && right > a && y < d && bottom > b {
                     return Err(invalid("Another object occupies that spot."));
@@ -158,6 +221,8 @@ mod tests {
             },
         };
         let mut change = Change {
+            pattern: None,
+            accent: None,
             room: 0,
             kind: "sink".into(),
             side: "north".into(),
@@ -187,6 +252,36 @@ mod tests {
         let repainted = painted.edited(change.clone()).unwrap();
         assert_eq!(repainted.changes.len(), 2);
         assert_eq!(painted.changes[1].color, "#eeeeee");
+        let mut art = Change {
+            side: "north".into(),
+            kind: "art".into(),
+            height: 600,
+            depth: 40,
+            ..change.clone()
+        };
+        assert!(with_sink.edited(art.clone()).is_ok());
+        art.height = 1200;
+        assert!(with_sink.edited(art).is_err());
+        change.side = "floor".into();
+        change.pattern = Some(Pattern::Checker);
+        assert!(original.edited(change.clone()).is_err());
+        change.accent = Some("#9B5632".into());
+        assert!(original.edited(change.clone()).is_err());
+        change.accent = Some("url(bad)".into());
+        assert!(original.edited(change.clone()).is_err());
+        change.accent = Some("#ddf0ff".into());
+        let patterned = original.edited(change.clone()).unwrap();
+        assert_eq!(patterned.changes[0].pattern, Some(Pattern::Checker));
+        change.pattern = Some(Pattern::Tile);
+        let tiled = patterned.edited(change.clone()).unwrap();
+        assert_eq!(tiled.changes.len(), 1);
+        assert_eq!(tiled.changes[0].pattern, Some(Pattern::Tile));
+        assert_eq!(patterned.changes[0].pattern, Some(Pattern::Checker));
+        change.kind = "art".into();
+        change.side = "north".into();
+        assert!(original.edited(change.clone()).is_err());
+        change.pattern = None;
+        change.accent = None;
         change.room = 9;
         assert!(original.edited(change).is_err());
     }

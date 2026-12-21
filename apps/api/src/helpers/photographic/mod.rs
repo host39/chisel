@@ -90,6 +90,9 @@ impl View {
                     "Change the {} on the {} side to {}. ",
                     item.kind, item.side, item.color
                 ));
+                if let (Some(pattern), Some(accent)) = (item.pattern, &item.accent) {
+                    prompt.push_str(&format!("Keep the {} pattern in the guide, including its scale and alignment. The second color is {accent}. ",pattern.label()));
+                }
             }
             if self.reference.is_some() {
                 // A reference replacement can leave the proxy's color and

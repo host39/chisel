@@ -125,6 +125,11 @@ export const editRequestSchema = z.strictObject({
   reference: z.uuid().nullable(),
 }) satisfies z.ZodType<EditRequest>;
 export const changeSchema = z.object({
+  pattern: z.enum(["stripes", "tile", "checker", "trellis"]).optional(),
+  accent: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
   room: z.int(),
   kind: z.string(),
   side: z.string(),
