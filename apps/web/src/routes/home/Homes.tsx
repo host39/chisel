@@ -2,6 +2,7 @@ import type { Cover } from "@web/api/routes/covers";
 import { createSample } from "@web/api/routes/projects";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Icon } from "@web/components/Studio";
+import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { HomeCard } from "@web/routes/home/HomeCard";
 import { useLibrary } from "@web/routes/home/Library";
 import { Disclaimer, Navigation, Notice } from "@web/routes/home/Navigation";
@@ -75,7 +76,7 @@ export function Homes({ archived }: { archived: boolean }) {
           </button>
         </p>
       )}
-      {load === "loading" && <p role="status">Loading homes…</p>}
+      {load === "loading" && <DefaultLoading label="Loading Your Homes" />}
       {load === "ready" && (
         <>
           {archived && !gallery.length && (
