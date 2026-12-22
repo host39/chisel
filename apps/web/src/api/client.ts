@@ -50,7 +50,6 @@ export async function request(path: string, signal?: AbortSignal, options: Optio
     body: options.body instanceof Blob ? options.body : JSON.stringify(options.body),
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      [REQUEST_ID_HEADER]: crypto.randomUUID(),
       ...(options.body === undefined || options.body instanceof Blob
         ? {}
         : { "Content-Type": "application/json" }),

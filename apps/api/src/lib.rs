@@ -13,7 +13,8 @@ use axum::Router;
 use axum::middleware::from_fn;
 use chisel_database::DbPool;
 use chisel_middleware::{
-    CorsOptions, cors, deadline, request_id, request_logger, security_headers,
+    CorsOptions, catch_panics, cors, deadline, method_not_allowed, request_id, request_logger,
+    security_headers,
 };
 use rsauth::RsAuth;
 
@@ -41,6 +42,8 @@ fn create_app(dependencies: AppDependencies) -> Router {
     };
 
     let (guarded, openapi) = routes::router(auth.as_ref()).split_for_parts();
+    // Covers the health and sign-in routes. Protected routes set theirs behind the guard.
+    let guarded = guarded.method_not_allowed_fallback(method_not_allowed);
 
     // Local documentation has its own public routes.
     #[cfg(feature = "docs")]
@@ -54,6 +57,7 @@ fn create_app(dependencies: AppDependencies) -> Router {
 
     guarded
         .layer(from_fn(deadline))
+        .layer(catch_panics())
         .layer(from_fn(request_logger))
         .layer(from_fn(request_id))
         .layer(from_fn(security_headers))

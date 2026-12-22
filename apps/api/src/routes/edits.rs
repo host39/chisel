@@ -1,12 +1,8 @@
 use crate::{config::AppState, helpers::provider, routes::designs::response};
-use axum::{
-    Extension, Json,
-    extract::{Path, State},
-    http::StatusCode,
-};
+use axum::{Extension, Json, extract::State, http::StatusCode};
 use chisel_contracts::{DetailsResponse, EditRequest, ErrorResponse, ListResponse, OptionResponse};
 use chisel_core::{Change, DesignRepository, DomainError, DomainResult, Purpose, Snapshot};
-use chisel_middleware::{HttpError, JsonBody, UserId};
+use chisel_middleware::{HttpError, JsonBody, PathParams, UserId};
 use serde::Deserialize;
 use serde_json::json;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -41,7 +37,7 @@ fn unclear() -> DomainError {
 async fn edit(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, option)): Path<(String, String)>,
+    PathParams((id, option)): PathParams<(String, String)>,
     JsonBody(input): JsonBody<EditRequest>,
 ) -> Result<(StatusCode, Json<DetailsResponse<OptionResponse>>), HttpError> {
     let saved = interpret(state, user, &id, &option, input).await?;
@@ -144,7 +140,7 @@ pub(super) async fn interpret(
 async fn pending(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
 ) -> Result<Json<ListResponse<OptionResponse>>, HttpError> {
     let projects = crate::routes::projects::service(state, user)?;
     let home = projects.get(&id).await?;
@@ -158,7 +154,7 @@ async fn pending(
 async fn decide(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, proposal, decision)): Path<(String, String, String)>,
+    PathParams((id, proposal, decision)): PathParams<(String, String, String)>,
 ) -> Result<Json<DetailsResponse<OptionResponse>>, HttpError> {
     let accept = match decision.as_str() {
         "accept" => true,

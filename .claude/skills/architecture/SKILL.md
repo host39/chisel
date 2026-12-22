@@ -23,7 +23,7 @@ Dependencies point inward: adapters depend on the domain, never the reverse. See
 | `packages/core` (`chisel-core`) | Entities, services, repository traits (ports), `DomainError`, shared types | `axum`, `sqlx`, `utoipa`, `tower*`, `hyper`, database, contracts, middleware, logger, apps |
 | `packages/database` (`chisel-database`) | Postgres pool, env parsing, migrations, seed, sqlx repositories | apps, middleware, `axum`, `utoipa` |
 | `packages/contracts` (`chisel-contracts` + `@chisel/contracts`) | Request/response DTOs, OpenAPI schemas, TS bindings, Zod schemas | database, apps, `axum`, `sqlx` |
-| `packages/middleware` (`chisel-middleware`) | CORS, auth guard, error handler, request id, request logger, `JsonBody` | database, `sqlx` |
+| `packages/middleware` (`chisel-middleware`) | CORS, auth guard, error handler, request id, request logger, `JsonBody`, `PathParams`, `QueryParams` | database, `sqlx` |
 | `packages/logger` (`chisel-logger`) | tracing subscriber setup | database, `sqlx` |
 | `apps/api` (`chisel-api`) | Composition root, OpenAPI routes, entrypoints | (may use every crate above) |
 | `apps/web` (`@chisel/web`) | API clients, pages, components | Server internals. Use HTTP and `@chisel/contracts` for product DTOs. See [ADR-005](../../../docs/adr/005-authentication-with-rsauth.md) for provider DTOs. |

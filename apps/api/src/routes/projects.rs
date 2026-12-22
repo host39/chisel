@@ -1,15 +1,11 @@
 use crate::config::AppState;
-use axum::{
-    Extension, Json,
-    extract::{Path, State},
-    http::StatusCode,
-};
+use axum::{Extension, Json, extract::State, http::StatusCode};
 use chisel_contracts::{
     DetailsResponse, ErrorResponse, ListResponse, ProjectInput, ProjectResponse,
 };
 use chisel_core::{Project, ProjectService};
 use chisel_database::repositories::SqlxProjects;
-use chisel_middleware::{HttpError, JsonBody, UserId};
+use chisel_middleware::{HttpError, JsonBody, PathParams, UserId};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -67,7 +63,7 @@ async fn create(
 async fn get(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
 ) -> Result<Details, HttpError> {
     let project = service(state, user)?.get(&id).await?;
     Ok(Json(DetailsResponse {
@@ -78,7 +74,7 @@ async fn get(
 async fn update(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
     JsonBody(input): JsonBody<ProjectInput>,
 ) -> Result<Details, HttpError> {
     let project = service(state, user)?
@@ -96,7 +92,7 @@ async fn update(
 async fn restore(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
 ) -> Result<Details, HttpError> {
     let project = service(state, user)?.set_archived(&id, false).await?;
     Ok(Json(DetailsResponse {
@@ -112,7 +108,7 @@ async fn restore(
 async fn archive(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
 ) -> Result<Details, HttpError> {
     let project = service(state, user)?.set_archived(&id, true).await?;
     Ok(Json(DetailsResponse {
@@ -124,7 +120,7 @@ async fn archive(
 async fn delete(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
 ) -> Result<StatusCode, HttpError> {
     service(state, user)?.delete(&id).await?;
     Ok(StatusCode::NO_CONTENT)

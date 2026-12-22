@@ -1,14 +1,11 @@
 //! Corrections are proposals in the browser until explicitly accepted.
 //! A new layout starts a fresh camera lineage. The source reading stays intact.
-use axum::{
-    Extension, Json,
-    extract::{Path, State},
-};
+use axum::{Extension, Json, extract::State};
 use chisel_contracts::{
     DetailsResponse, ErrorResponse, LayoutDto, OptionResponse, PlanCorrection, PlanDecision,
 };
 use chisel_core::{DesignRepository, DomainError, DomainResult, PlanReview, Purpose, Snapshot};
-use chisel_middleware::{HttpError, JsonBody, UserId};
+use chisel_middleware::{HttpError, JsonBody, PathParams, UserId};
 use serde_json::json;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -65,7 +62,7 @@ fn evidence(snapshot: &Snapshot, answers: Vec<String>) -> DomainResult<PlanRevie
 async fn correct(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, option)): Path<(String, String)>,
+    PathParams((id, option)): PathParams<(String, String)>,
     JsonBody(input): JsonBody<PlanCorrection>,
 ) -> Result<Json<DetailsResponse<LayoutDto>>, HttpError> {
     let snapshot = lookup(&state, &user, &id, &option).await?;
@@ -122,7 +119,7 @@ async fn correct(
 async fn confirm(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, option)): Path<(String, String)>,
+    PathParams((id, option)): PathParams<(String, String)>,
     JsonBody(input): JsonBody<PlanDecision>,
 ) -> Result<Saved, HttpError> {
     let snapshot = lookup(&state, &user, &id, &option).await?;

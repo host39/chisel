@@ -1,9 +1,5 @@
 use crate::{config::AppState, helpers::provider, routes::projects::service};
-use axum::{
-    Extension, Json,
-    extract::{Path, State},
-    http::StatusCode,
-};
+use axum::{Extension, Json, extract::State, http::StatusCode};
 use chisel_contracts::{
     CameraDto, DetailsResponse, ErrorResponse, LayoutDto, ListResponse, OpeningDto, OptionResponse,
     RoomDto,
@@ -11,7 +7,7 @@ use chisel_contracts::{
 use chisel_core::{
     Design, DesignRepository, DomainError, Layout, Opening, Purpose, Room, Snapshot,
 };
-use chisel_middleware::{HttpError, JsonBody, UserId};
+use chisel_middleware::{HttpError, JsonBody, PathParams, UserId};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -145,7 +141,7 @@ pub(super) fn saved(snapshot: Snapshot) -> Saved {
 async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
 ) -> Result<Json<ListResponse<OptionResponse>>, HttpError> {
     let projects = service(state, user)?;
     let home = projects.get(&id).await?;
@@ -159,7 +155,7 @@ async fn list(
 async fn import(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
     JsonBody(input): JsonBody<LayoutDto>,
 ) -> Result<Saved, HttpError> {
     let projects = service(state, user)?;
@@ -180,7 +176,7 @@ async fn import(
 async fn keep(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, option)): Path<(String, String)>,
+    PathParams((id, option)): PathParams<(String, String)>,
 ) -> Result<StatusCode, HttpError> {
     let projects = service(state, user)?;
     let home = projects.get(&id).await?;
@@ -195,7 +191,7 @@ Inspect the outside footprint, internal partitions, shared doors, hallways and b
 async fn read_plan(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, photo)): Path<(String, String)>,
+    PathParams((id, photo)): PathParams<(String, String)>,
 ) -> Result<Saved, HttpError> {
     let config = state.config.clone();
     let projects = service(state, user)?;
