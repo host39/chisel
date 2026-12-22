@@ -11,33 +11,23 @@ import API from "@web/api/endpoints";
 const option = (project: string, id: string) =>
   `${API.projects}/${encodeURIComponent(project)}/options/${encodeURIComponent(id)}`;
 
-export async function correctPlan(
-  project: string,
-  id: string,
-  body: PlanCorrection,
-  signal: AbortSignal
-) {
+export async function correctPlan(project: string, id: string, body: PlanCorrection) {
   return (
     await apiFetch(
       `${option(project, id)}/correct-plan`,
       detailsResponseSchema(layoutSchema),
-      signal,
+      undefined,
       { method: "POST", body }
     )
   ).data;
 }
 
-export async function confirmPlan(
-  project: string,
-  id: string,
-  body: PlanDecision,
-  signal: AbortSignal
-) {
+export async function confirmPlan(project: string, id: string, body: PlanDecision) {
   return (
     await apiFetch(
       `${option(project, id)}/confirm-plan`,
       detailsResponseSchema(optionSchema),
-      signal,
+      undefined,
       { method: "POST", body }
     )
   ).data;

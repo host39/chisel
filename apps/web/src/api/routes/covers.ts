@@ -1,9 +1,9 @@
-import { type ProjectCoverResponse, projectCoverSchema } from "@chisel/contracts";
+import { projectCoverSchema } from "@chisel/contracts";
 import { apiFetch } from "@web/api/client";
 import API from "@web/api/endpoints";
 import { z } from "zod";
 
-export type Cover = ProjectCoverResponse;
+export type Cover = z.infer<typeof projectCoverSchema>;
 
 export async function listCovers(signal: AbortSignal) {
   return (

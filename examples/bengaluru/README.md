@@ -7,8 +7,8 @@ Open a furnished apartment study with four bedrooms, two balconies and a garden.
 ## Open a Copy
 
 1. On web or Android, open **Your Homes** and choose **Try Bengaluru 4 BHK**. Each tap creates a separate editable home in your account. You can rename it in **Home Details**.
-2. In **Living**, open **Room Preview** facing north. Use **Slider** or **Side by Side** to compare the ivory wall in Option A with the sage wall in Option B. **Show Plain Render** switches to the simpler geometric model.
-3. Close the preview, select **Main balcony** and open **Room Preview** facing north. Both options keep the same balcony. Use **Whole Home** and **Plan** to find the second balcony beside Bedroom 1.
+2. In **Living**, choose **Take A Photo Here** and face north. Choose **Compare With B** and use **Slider** or **Side By Side** to compare the ivory wall in Option A with the sage wall in Option B. **Show Plain Pictures** switches to the simpler geometric model.
+3. Go back to the home, select **Main balcony** and take a photo facing north. Both options keep the same balcony. Choose **Whole Home** to find the second balcony beside Bedroom 1.
 4. To test an edit, select **Living**. If the server has chat configured, try “Give the east wall a muted terracotta finish.” Check the proposal before saving a third option. With vision enabled, select the chair reference and try “Add this chair by the south wall in Living.” Check the disclosed recipients before sending. New model requests may incur charges.
 5. Open the same home on another client using the same server and account. Delete the copy from **Home Details** when finished. Starting another copy leaves existing homes unchanged.
 

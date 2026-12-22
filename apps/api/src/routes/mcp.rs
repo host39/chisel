@@ -161,7 +161,7 @@ async fn call(state: AppState, user: UserId, params: &Value) -> DomainResult<Val
     let changed = snapshot.design.edited(edit)?;
     let saved = projects
         .0
-        .propose(home.id(), snapshot.id, &summary, &changed)
+        .propose(home.id(), snapshot.id, &summary, &changed, None)
         .await?;
     Ok(text(
         json!({"pendingApproval":true,"proposal":designs::response(saved)}),

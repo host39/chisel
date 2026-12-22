@@ -1,28 +1,25 @@
 import type { Purpose } from "@web/api/routes/photos";
-import { useRecipients } from "@web/components/Recipients";
 import { Icon } from "@web/components/Studio";
 import { useRef, useState } from "react";
 
 type PickerProps = {
   purpose: Purpose;
   busy: boolean;
-  upload: (file: File, purpose: Purpose) => Promise<void> | void;
-  staged?: boolean;
+  upload: (file: File) => unknown;
 };
-export function Picker({ purpose, busy, upload, staged }: PickerProps) {
+export function Picker({ purpose, busy, upload }: PickerProps) {
   const [over, setOver] = useState(false);
   const browse = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
-  const roles = useRecipients();
   const plan = purpose === "plan";
   function choose(input: HTMLInputElement) {
     const file = input.files?.[0];
     input.value = "";
-    if (file && !busy) void upload(file, purpose);
+    if (file && !busy) void upload(file);
   }
   return (
     <fieldset
-      className={`grid place-content-center gap-4 border border-dashed px-4 py-8 text-center ${plan ? "min-h-56" : ""} ${over ? "border-accent bg-white" : "border-ink/60 bg-white/70"}`}
+      className={`picker ${plan ? "py-8" : "py-5"} ${over ? "border-accent" : ""}`}
       onDragOver={(event) => {
         event.preventDefault();
         setOver(true);
@@ -32,7 +29,7 @@ export function Picker({ purpose, busy, upload, staged }: PickerProps) {
         event.preventDefault();
         setOver(false);
         const file = event.dataTransfer.files[0];
-        if (file && !busy) void upload(file, purpose);
+        if (file && !busy) void upload(file);
       }}
     >
       {plan && (
@@ -43,20 +40,16 @@ export function Picker({ purpose, busy, upload, staged }: PickerProps) {
           <h2 className="home-title">Drop Your Floor Plan</h2>
         </>
       )}
-      <p className="text-sm">
+      <p className="caption">
         {plan
-          ? "Use a photo of a printed plan or a screenshot."
-          : "Add a fixture, finish or piece of furniture."}
+          ? "A PDF page, an SVG drawing, a photo of a printed plan or a listing screenshot"
+          : "Add a photo of a fixture, a finish or a piece of furniture"}
       </p>
       <input
         hidden
         ref={browse}
         type="file"
-        accept={
-          plan
-            ? "image/jpeg,image/png,image/webp,application/pdf"
-            : "image/jpeg,image/png,image/webp"
-        }
+        accept={`image/jpeg,image/png,image/webp${plan ? ",application/pdf,.svg,image/svg+xml" : ""}`}
         aria-label={plan ? "Choose floor plan" : "Choose reference"}
         onChange={(event) => choose(event.target)}
       />
@@ -69,41 +62,24 @@ export function Picker({ purpose, busy, upload, staged }: PickerProps) {
         aria-label={plan ? "Photograph plan" : "Photograph reference"}
         onChange={(event) => choose(event.target)}
       />
-      <div className="flex flex-wrap justify-center gap-3">
+      <div className="flex flex-wrap justify-center gap-2">
         <button
-          className="pill"
+          className="small-btn"
           type="button"
           disabled={busy}
           onClick={() => browse.current?.click()}
         >
-          Choose File
+          <Icon name="file" size={15} /> Choose File
         </button>
         <button
-          className="pill"
+          className="small-btn"
           type="button"
           disabled={busy}
           onClick={() => camera.current?.click()}
         >
-          Take Photo
+          <Icon name="camera" size={15} /> Take Photo
         </button>
       </div>
-      <p className="text-xs">
-        JPEG, PNG, WebP{plan ? " or one-page PDF" : ""} ·{" "}
-        {staged ? "Uploaded when you create this home" : "Saved on your Chisel server"}
-      </p>
-      {roles?.vision && (plan || roles.chat) && (
-        <p className="caption">
-          {plan ? "If you choose Read My Plan" : "If you attach this photo to an edit"},{" "}
-          {roles.vision.provider} · {roles.vision.model} receives{" "}
-          {plan ? "the plan for room detection." : "the photo for identification."}
-        </p>
-      )}
-      {!plan && roles?.image && (
-        <p className="caption">
-          If you generate a photo, {roles.image.provider} · {roles.image.model} may receive relevant
-          crops.
-        </p>
-      )}
     </fieldset>
   );
 }

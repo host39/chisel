@@ -1,11 +1,11 @@
 use crate::{config::AppState, helpers::preview};
 use axum::{
-    Extension,
+    Extension, Json,
     extract::{Path, State},
     http::{StatusCode, header},
     response::IntoResponse,
 };
-use chisel_contracts::ErrorResponse;
+use chisel_contracts::{ErrorResponse, ListResponse, MarkResponse};
 use chisel_core::{DesignRepository, DomainError, DomainResult, ProjectService, Snapshot};
 use chisel_database::repositories::SqlxProjects;
 use chisel_middleware::{HttpError, UserId};
@@ -17,7 +17,9 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 static WAITING: Semaphore = Semaphore::const_new(4);
 static RENDERS: Semaphore = Semaphore::const_new(2);
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(render))
+    OpenApiRouter::new()
+        .routes(routes!(render))
+        .routes(routes!(marks))
 }
 
 pub(super) async fn lookup(
@@ -74,4 +76,31 @@ async fn render(
         ],
         bytes,
     ))
+}
+
+#[utoipa::path(
+    get, path = "/projects/{id}/options/{option}/marks/{room}/{side}", tag = "design",
+    params(("id" = String, Path), ("option" = String, Path), ("room" = usize, Path), ("side" = String, Path)),
+    responses((status = 200, body = ListResponse<MarkResponse>), (status = 404, body = ErrorResponse))
+)]
+async fn marks(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserId>,
+    Path((id, option, room, side)): Path<(String, String, usize, String)>,
+) -> Result<Json<ListResponse<MarkResponse>>, HttpError> {
+    let snapshot = lookup(&state, &user, &id, &option).await?;
+    let found = tokio::task::spawn_blocking(move || preview::marks(&snapshot.design, room, &side))
+        .await
+        .map_err(|e| DomainError::internal("preview.marks.failed", e))??;
+    Ok(Json(ListResponse {
+        total: found.len() as u64,
+        items: found
+            .into_iter()
+            .map(|mark| MarkResponse {
+                change: mark.change,
+                pin: mark.pin,
+                outline: mark.outline,
+            })
+            .collect(),
+    }))
 }

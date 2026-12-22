@@ -48,15 +48,23 @@ pub struct Design {
     pub source: String,
 }
 impl Design {
+    /// Assumptions still waiting for an answer: uncertain rooms, the reader's
+    /// questions and an estimated scale.
+    pub fn open_notes(&self) -> usize {
+        if self.review.as_ref().is_some_and(|r| r.original.is_some()) {
+            return 0;
+        }
+        let uncertain = self
+            .layout
+            .rooms
+            .iter()
+            .filter(|room| room.confidence < 65 || room.name.trim().eq_ignore_ascii_case("unknown"))
+            .count();
+        uncertain + self.layout.questions.len() + usize::from(self.layout.estimated)
+    }
+
     pub fn require_reviewed(&self) -> DomainResult<()> {
-        let confirmed = self.review.as_ref().is_some_and(|r| r.original.is_some());
-        if !confirmed
-            && (self.layout.estimated
-                || !self.layout.questions.is_empty()
-                || self.layout.rooms.iter().any(|room| {
-                    room.confidence < 65 || room.name.trim().eq_ignore_ascii_case("unknown")
-                }))
-        {
+        if self.open_notes() > 0 {
             return Err(DomainError::business_rule(
                 "Check this floor plan and accept or correct its assumptions first.",
                 "PLAN_REVIEW_REQUIRED",
@@ -66,11 +74,28 @@ impl Design {
     }
 }
 
+/// A fixed viewpoint inside a room, named by the wall it faces.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Camera {
+    pub room: i32,
+    pub side: String,
+}
+
 pub struct Snapshot {
     pub id: Uuid,
     pub parent: Option<Uuid>,
     pub summary: String,
     pub design: Design,
+    /// `plan`, `conversation`, `assistant` or `sample`.
+    pub author: String,
+    /// The person's own words when they asked for this change in the conversation.
+    pub request: Option<String>,
+    /// UTC, RFC 3339.
+    pub created: String,
+    /// The person chose to keep this option over the newest one.
+    pub kept: bool,
+    /// Cameras with a saved photograph, newest first.
+    pub views: Vec<Camera>,
 }
 
 fn invalid(message: &str) -> DomainError {
@@ -160,7 +185,9 @@ pub trait DesignRepository: Send + Sync {
         parent: Uuid,
         summary: &str,
         design: &Design,
+        request: Option<&str>,
     ) -> DomainResult<Snapshot>;
+    async fn keep(&self, project: Uuid, option: &str) -> DomainResult<()>;
     async fn save_design(
         &self,
         project: Uuid,

@@ -1,6 +1,6 @@
 # Finishes and Decorations
 
-Select a room and request one change at a time. Try “Give the north wall a sage and cream trellis”, “Use charcoal and ivory checkerboard on the floor” or “Place a terracotta floor vase by the east wall”. Preview the proposal and check the room, side and colors. Accepting creates a new option. Rejecting leaves the saved layout unchanged.
+Select a room, or name it in your request, and ask for one change at a time. Try “Give the north wall a sage and cream trellis”, “Use charcoal and ivory checkerboard on the floor” or “Place a terracotta floor vase by the east wall”. The home shows the change before anything is saved. Check the room, side and colors. **Save As Option** creates a new option. **Discard** leaves your options unchanged.
 
 ## Patterns
 
@@ -17,6 +17,6 @@ For a solid finish, ask for plain paint. To change one color, specify which to k
 
 ## Objects
 
-Artwork uses a framed landscape centered 1.4 m above the floor. A print can hang above furniture when their vertical extents clear each other. Floor lamps, potted plants and vases use the requested dimensions and color. The shapes and print are illustrative. For a particular object or artwork, attach a reference in the conversation. The optional AI photo can use its selected crop. Check the image for mismatches before making a decision.
+Artwork uses a framed landscape centered 1.4 m above the floor. A print can hang above furniture when their vertical extents clear each other. Floor lamps, potted plants and vases use the requested dimensions and color. The shapes and print are illustrative. For a particular object or artwork, add a photo beside the request. Chisel shows the part of the photo it found and the spot it chose. **Place It** saves the option and **Different Spot** lets you ask again. The optional AI photo can use its selected crop. Check the image for mismatches before making a decision.
 
 [Assistant access](./assistant.md) uses the same approval process and placement checks.

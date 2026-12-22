@@ -68,6 +68,10 @@ public final class MainActivity extends Activity {
             finish();
             return;
         }
+        if (client.canGoBack()) {
+            client.goBack();
+            return;
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Leave this server?")
                 .setMessage("Unsaved changes will be lost. To revoke your session, stay and sign out first.")

@@ -2,4 +2,12 @@
 import type { RoomOutline } from "./RoomOutline";
 import type { SavedCameraDto } from "./SavedCameraDto";
 
-export type ProjectCoverResponse = { id: string, coverPhoto: string | null, savedView: SavedCameraDto | null, roomCount: number, optionCount: number, hasPlan: boolean, rooms: Array<RoomOutline>, };
+export type ProjectCoverResponse = { id: string, coverPhoto: string | null, savedView: SavedCameraDto | null, roomCount: number, optionCount: number, hasPlan: boolean, 
+/**
+ * Plan assumptions of the current option that nobody has checked yet.
+ */
+openNotes: number, 
+/**
+ * UTC, RFC 3339.
+ */
+updatedAt: string, rooms: Array<RoomOutline>, };

@@ -1,9 +1,11 @@
-import type { ChangeDto, RoomDto } from "@chisel/contracts";
+import type { Camera, ChangeDto, RoomDto } from "@chisel/contracts";
 import { Icon } from "@web/components/Studio";
-import type { RoomCamera } from "@web/routes/home/Compare";
 import { decoration } from "@web/routes/home/decor";
 import { furnishings, type Treatment } from "@web/routes/home/materials";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { changeName } from "@web/routes/home/options";
+import { Plan } from "@web/routes/home/Plan";
+import { uncertain } from "@web/routes/home/planNotes";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
@@ -154,13 +156,32 @@ function fixture(room: RoomDto, item: ChangeDto, box: Box) {
     piece(0, depth / 2, height / 2, width, depth, height, color);
   }
 }
+const hatch = {
+  room: 0,
+  kind: "finish",
+  side: "floor",
+  color: "#f2e2b0",
+  accent: "#b98232",
+  pattern: "hatch",
+  width: 0,
+  depth: 0,
+  height: 0,
+  offset: 0,
+  reference: null,
+  crop: null,
+} satisfies Treatment;
+
+function wallHeight(selected: number) {
+  return selected >= 0 ? 1750 : 920;
+}
+
 function build(rooms: RoomDto[], changes: ChangeDto[], selected: number, box: Box) {
   rooms.forEach((room, index) => {
     const { x, y, width, depth } = room;
     const items = changes.filter((c) => c.room === index);
     const finish = (side: string) => items.find((c) => c.kind === "finish" && c.side === side);
     const floor = finish("floor");
-    const color = room.confidence < 65 ? "#e6b866" : selected === index ? "#e3bd92" : "#e6dac7";
+    const color = selected === index ? "#e3bd92" : "#e6dac7";
     box(
       x + width / 2,
       -65,
@@ -168,12 +189,11 @@ function build(rooms: RoomDto[], changes: ChangeDto[], selected: number, box: Bo
       width,
       130,
       depth,
-      floor?.color ?? color,
+      floor?.color ?? (uncertain(room) ? hatch.color : color),
       index,
-      floor?.pattern ? floor : undefined
+      floor?.pattern ? floor : !floor && uncertain(room) ? hatch : undefined
     );
-    for (const side of sides)
-      wall(room, index, side, box, selected >= 0 ? 1750 : 920, finish(side));
+    for (const side of sides) wall(room, index, side, box, wallHeight(selected), finish(side));
     for (const item of items.filter((i) => i.kind !== "finish")) fixture(room, item, box);
   });
 }
@@ -197,6 +217,46 @@ function anchor(room: RoomDto, change: ChangeDto) {
     (room.y + y) / 1000
   );
 }
+/** The space a change takes up, for the outline around a preview. */
+function extent(room: RoomDto, change: ChangeDto, height: number) {
+  const { side, kind } = change;
+  const horizontal = side === "north" || side === "south";
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number) =>
+    new THREE.Box3(
+      new THREE.Vector3(room.x + x, y, room.y + z).divideScalar(1000),
+      new THREE.Vector3(room.x + x + w, y + h, room.y + z + d).divideScalar(1000)
+    );
+  if (side === "floor") return box(0, 0, 0, room.width, 0, room.depth);
+  const finish = kind === "finish";
+  const length = finish ? (horizontal ? room.width : room.depth) : change.width;
+  const along = finish ? 0 : change.offset;
+  const depth = finish ? 64 : 64 + change.depth;
+  const bottom = kind === "art" ? 1400 - change.height / 2 : 0;
+  const top = finish ? height : change.height;
+  const near = side === "north" || side === "west";
+  return horizontal
+    ? box(along, bottom, near ? 0 : room.depth - depth, length, top, depth)
+    : box(near ? 0 : room.width - depth, bottom, along, depth, top, length);
+}
+
+function outline(box: THREE.Box3, camera: THREE.Camera, target: HTMLCanvasElement) {
+  const flat = new THREE.Box2();
+  for (let corner = 0; corner < 8; corner++) {
+    const point = new THREE.Vector3(
+      corner & 1 ? box.max.x : box.min.x,
+      corner & 2 ? box.max.y : box.min.y,
+      corner & 4 ? box.max.z : box.min.z
+    ).project(camera);
+    flat.expandByPoint(
+      new THREE.Vector2(
+        ((point.x + 1) * target.clientWidth) / 2,
+        ((1 - point.y) * target.clientHeight) / 2
+      )
+    );
+  }
+  return flat;
+}
+
 // Match apps/api/src/helpers/preview.rs::camera. The camera sits behind
 // the room center at half the 2.7 m room height plus 100 mm.
 function cameraAnchor(room: RoomDto, facing: string) {
@@ -257,22 +317,62 @@ function pinSpot(
   }
 }
 
+export type SceneView = { turn: (angle: number) => void; fit: () => void };
 type Props = {
-  previewCamera?: RoomCamera;
   changes: ChangeDto[];
   rooms: RoomDto[];
   selected: number;
   select: (index: number) => void;
+  view?: RefObject<SceneView | null>;
+  /** Where the next photo is taken. */
+  camera?: Camera & { open: () => void };
+  /** Index of the change that is not placed yet. */
+  highlight?: number;
+  /** Rooms with a question from the plan. */
+  notes?: { room: number; label: string; open: () => void }[];
 };
-export default function Scene({ rooms, changes, selected, select, previewCamera }: Props) {
+export default function Scene({
+  rooms,
+  changes,
+  selected,
+  select,
+  view,
+  camera: spot,
+  highlight,
+  notes = [],
+}: Props) {
   const pin = useRef<HTMLButtonElement>(null);
-  const facing = previewCamera?.side;
-  // Changing Facing while the stage is hidden should preserve the user's orbit.
-  // ResizeObserver projects the new eye when the stage reappears.
-  const scenePins = useEffectEvent((markers: Marker[]) => {
-    const room = rooms[selected];
-    if (!room || !facing) return markers;
-    return [{ anchor: cameraAnchor(room, facing), element: pin.current }, ...markers];
+  const frame = useRef<HTMLDivElement>(null);
+  const questions = useRef<HTMLDivElement>(null);
+  const redraw = useRef<() => void>(null);
+  // The camera goes first, so that item pins move out of its way.
+  const markers = useEffectEvent((): Marker[] => {
+    const list: Marker[] = changes.map((change, index) => ({
+      anchor: anchor(rooms[change.room], change),
+      element: labels.current?.children[index] as HTMLElement | undefined,
+    }));
+    for (const [index, note] of notes.entries()) {
+      const { x, y, width, depth } = rooms[note.room];
+      list.unshift({
+        anchor: new THREE.Vector3((x + width / 2) / 1000, 0.3, (y + depth / 2) / 1000),
+        element: questions.current?.children[index] as HTMLElement | undefined,
+      });
+    }
+    if (spot)
+      list.unshift({ anchor: cameraAnchor(rooms[spot.room], spot.side), element: pin.current });
+    return list;
+  });
+  const placeFrame = useEffectEvent((camera: THREE.Camera, target: HTMLCanvasElement) => {
+    const change = highlight === undefined ? undefined : changes[highlight];
+    if (!frame.current || !change) return;
+    const box = extent(rooms[change.room], change, wallHeight(selected));
+    const { min, max } = outline(box, camera, target);
+    Object.assign(frame.current.style, {
+      left: `${min.x}px`,
+      top: `${min.y}px`,
+      width: `${max.x - min.x}px`,
+      height: `${max.y - min.y}px`,
+    });
   });
   const labels = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -338,14 +438,30 @@ export default function Scene({ rooms, changes, selected, select, previewCamera 
     controls.minZoom = 0.45;
     controls.maxZoom = 7;
     controls.update();
-    const markers: Marker[] = changes.map((change, index) => ({
-      anchor: anchor(rooms[change.room], change),
-      element: labels.current?.children[index] as HTMLElement | undefined,
-    }));
     const draw = () => {
       renderer.render(scene, camera);
-      projectPins(scenePins(markers), camera, target);
+      projectPins(markers(), camera, target);
+      placeFrame(camera, target);
     };
+    redraw.current = draw;
+    const start = camera.position.clone();
+    if (view)
+      view.current = {
+        turn: (angle) => {
+          const offset = camera.position.clone().sub(controls.target);
+          offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+          camera.position.copy(controls.target).add(offset);
+          controls.update();
+        },
+        fit: () => {
+          controls.target.copy(center);
+          camera.position.copy(start);
+          camera.zoom = 1;
+          camera.updateProjectionMatrix();
+          controls.update();
+          draw();
+        },
+      };
     controls.addEventListener("change", draw);
     const resize = () => {
       const width = target.clientWidth,
@@ -368,12 +484,12 @@ export default function Scene({ rooms, changes, selected, select, previewCamera 
     const observer = new ResizeObserver(resize);
     observer.observe(target);
     resize();
-    let start = [0, 0];
+    let pressed = [0, 0];
     const down = (event: PointerEvent) => {
-      start = [event.clientX, event.clientY];
+      pressed = [event.clientX, event.clientY];
     };
     const pick = (event: PointerEvent) => {
-      if (Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 5) return;
+      if (Math.hypot(event.clientX - pressed[0], event.clientY - pressed[1]) > 5) return;
       const rect = target.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(
@@ -389,6 +505,8 @@ export default function Scene({ rooms, changes, selected, select, previewCamera 
     target.addEventListener("pointerdown", down);
     target.addEventListener("pointerup", pick);
     return () => {
+      redraw.current = null;
+      if (view) view.current = null;
       target.removeEventListener("pointerdown", down);
       target.removeEventListener("pointerup", pick);
       observer.disconnect();
@@ -398,42 +516,64 @@ export default function Scene({ rooms, changes, selected, select, previewCamera 
       light.shadow.dispose();
       renderer.dispose();
     };
-  }, [rooms, changes, selected, select]);
-  return failed ? (
-    <p role="status">3D is unavailable on this device. Use Plan to inspect each room.</p>
-  ) : (
+  }, [rooms, changes, selected, select, view]);
+  // Pins can appear or move without a new model.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these values place the pins.
+  useEffect(() => void redraw.current?.(), [spot?.room, spot?.side, highlight, notes.length]);
+  if (failed) return <Plan rooms={rooms} selected={selected} />;
+  return (
     <>
       <canvas
         ref={canvas}
-        aria-label="3D home. Drag to orbit and pinch to zoom."
+        aria-label="3D home. Drag to turn it and pinch or scroll to zoom."
         className="block h-full w-full"
       />
-      {previewCamera && rooms[selected] && (
+      {spot && (
         <button
           hidden
           ref={pin}
           className="map-pin camera-pin"
           type="button"
-          title={`Preview ${rooms[selected].name} facing ${facing}`}
-          aria-label={`Preview ${rooms[selected].name} facing ${facing}`}
-          onClick={previewCamera.show}
+          title={`Photo of ${rooms[spot.room].name}, facing ${spot.side}`}
+          aria-label={`Photo of ${rooms[spot.room].name}, facing ${spot.side}`}
+          onClick={spot.open}
         >
           <Icon name="camera" size={16} />
         </button>
       )}
+      <div ref={questions}>
+        {notes.map((note) => (
+          <button
+            type="button"
+            className="map-pin question-pin"
+            key={note.room}
+            title={`Check ${rooms[note.room].name}`}
+            aria-label={`Check ${rooms[note.room].name}`}
+            onClick={note.open}
+          >
+            {note.label}
+          </button>
+        ))}
+      </div>
       <div ref={labels}>
         {changes.map((change, i) => (
           <button
             type="button"
             className="map-pin"
             key={`${change.room}-${change.side}-${change.offset}-${change.kind}`}
-            aria-label={`Item ${i + 1}, ${change.kind} in ${rooms[change.room].name}`}
+            title={changeName(change)}
+            aria-label={`${changeName(change)} in ${rooms[change.room].name}`}
             onClick={() => select(change.room)}
           >
             {i + 1}
           </button>
         ))}
       </div>
+      {highlight !== undefined && (
+        <div ref={frame} className="unplaced">
+          <span className="tag accent">Preview · Not Placed Yet</span>
+        </div>
+      )}
     </>
   );
 }

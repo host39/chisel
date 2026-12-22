@@ -1,6 +1,6 @@
 # Checking a Floor Plan
 
-Open a home and choose **Import SVG** for a supported drawing. The browser reads the geometry locally. Only the resulting layout is saved. For scans, listing screenshots and printed plans, upload a floor plan image. When a vision model is available, check the provider name and choose **Read My Plan** to send that image. Reference photos stay separate.
+Choose **Start A New Home** and add your floor plan. The browser reads a supported SVG drawing locally and saves only the resulting layout. For scans, listing screenshots and printed plans, choose an image. When a vision model is available, check the provider name and choose **Read My Plan** to send that image. Reference photos stay separate. **Replace Plan** on the check page takes another drawing or image.
 
 ## Single-Page PDFs
 
@@ -16,12 +16,17 @@ Set `data-mm-per-unit` on the root SVG to specify real millimetres per drawing u
 
 ## Reviewing the Result
 
-Switch between **Plan** and **3D**. Select a room by name to check dimensions and openings. Drag the 3D view to rotate and pinch or scroll to zoom. The plan view works without WebGL.
+A new reading opens **Let’s Check Your Plan**. Compare the 3D home with your drawing. Drag to rotate and pinch or scroll to zoom. A device without WebGL shows a flat plan instead. Rooms the reader is unsure about are hatched and numbered. Each number matches a note with one question.
 
 Readings support up to 60 rectangular rooms. An image model can miss rooms, labels or openings even if the walls fit together. The server can join wall edges within 25 mm and mirror an opening onto the opposite face of a shared wall. These adjustments add a review question. Overlapping rooms, contradictory shared openings and dimensions outside supported bounds fail validation.
 
-Check unresolved questions, uncertain rooms and estimated scale before editing or generating AI photos. The plain preview remains available. Choose **Accept Approximate Layout** to keep the current assumptions without a model call. To correct a reading, answer in your own words and choose **Preview Correction**. The named model receives the layout, questions and accumulated answers. Vision also receives the original plan image when still available. A replacement image is never substituted. Chat can review the layout without an image.
+- **What is this room?** Tap a suggestion or type a name. This makes no model call.
+- **How wide is this room?** Appears while the scale is a guess. Keep the width or choose **Type The Length**, for example `4.65 m` or `465 cm`. The whole home scales with it, without a model call.
+- **Any other question.** **Keep As Read** accepts the reading. **Type An Answer** sends your answer to the named model with the layout, the questions and your earlier answers. Vision also receives the original plan image when it is still available. A replacement image is never substituted. Chat can review the layout without an image.
+- **Anything Else To Fix?** Describe another mistake in your own words and choose **Show The Correction**.
 
-Review the new diagram, dimensions and openings. Add another clarification, discard the preview or choose **Accept Corrected Layout**. Only acceptance saves a separate layout with the answers and a link to the original option. Unsaved answers are lost if you leave the view. Earlier options retain their uncertainty and designs. For an existing design, select its original plan to start a correction. Changes to a room layout start a fresh comparison history.
+**Build My Home** saves the checked layout as a new option that remembers the original reading. **Keep My Guesses** saves it with the remaining assumptions and makes no model call. **Skip For Now** opens the home as it was read, and the numbered rooms stay marked. Unsaved answers are lost if you leave the page.
+
+To correct a home later, choose **See All** beside the options, then **Correct The Plan**. A corrected layout starts a fresh comparison history. Earlier options keep their designs.
 
 Every preview approximates layout and scale. Never rely on it for construction or ordering.

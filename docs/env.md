@@ -95,9 +95,9 @@ Use the protected `GET /ai/capabilities` route to see which roles the server has
 
 The provider display name and model ID are public to clients with access. Use accurate names so people know who receives their data before uploading a plan or photo. A null role hides the corresponding actions. This endpoint reports configuration only.
 
-### Photographic Room Previews
+### Room Photos
 
-Select a room, open **Room Preview** and choose a direction. The plain render uses a fixed camera and runs on the server without an AI service. **Make AI Photo** appears when the image role is configured. The button names the recipient and shows the maximum request count before sending anything. Each missing earlier option may need a separate paid request to establish a consistent comparison. Closing the preview stops subsequent requests. A provider may still finish or charge for an in-flight call.
+Select a room, choose **Take A Photo Here** and pick a direction. The plain picture uses a fixed camera and runs on the server without an AI service. **Make AI Photo** appears when the image role is configured. The text beside it names the recipient and shows the maximum request count before anything is sent. Each missing earlier option may need a separate paid request to establish a consistent comparison. Leaving the page stops subsequent requests. A provider may still finish or charge for an in-flight call.
 
 The first request sends a plain render. Later requests send the previous AI photo, the new render, a change mask, the edited object's type, side and color, and its selected reference crop when applicable. Crops may contain sensitive details. The server checks ownership, reference purpose and crop bounds. A missing reference prevents generation. Unchanged views reuse the prior photograph. Project notes and floor plans are excluded from image requests.
 

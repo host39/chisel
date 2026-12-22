@@ -1,103 +1,83 @@
-import type { ProjectResponse } from "@chisel/contracts";
-import { Recipients } from "@web/components/Recipients";
+import { useHotkeys } from "@web/components/hotkeys";
 import { Icon, Panel } from "@web/components/Studio";
-import { EditDraft } from "@web/routes/home/EditDraft";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useLibrary } from "@web/routes/home/Library";
+import { Search } from "@web/routes/home/Search";
+import path from "@web/routes/path";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
-type Props = {
-  homes: ProjectResponse[];
-  active?: ProjectResponse;
-  archived: boolean;
-  open: (id?: string, archived?: boolean) => void;
-  name: string;
-  logout: () => Promise<void>;
-  busy: boolean;
-};
-type Sheet = "Search" | "Settings" | "Keyboard Shortcuts";
-const colors = [
-  ["Terracotta", "#a9512b"],
-  ["Forest", "#3c6149"],
-  ["Petrol", "#215062"],
-  ["Plum", "#6d4163"],
-  ["Slate", "#374552"],
-];
 const shortcuts = [
-  ["Search homes", "Ctrl K"],
-  ["Keyboard shortcuts", "Shift ?"],
-  ["Close dialog", "Esc"],
-  ["Previous option", "["],
-  ["Next option", "]"],
-  ["Fit whole home", "F"],
-];
-export function Navigation({ homes, open, active, archived, name, logout, busy }: Props) {
-  const [sheet, setSheet] = useState<Sheet>();
-  const [accent, setAccent] = useState(colors[0][1]);
+  [
+    "General",
+    ["Search And Ask AI", "Ctrl", "K"],
+    ["Keyboard Shortcuts", "Shift", "?"],
+    ["Close", "Esc"],
+  ],
+  ["Conversation", ["Type A Change", "/"], ["Add A Photo", "Ctrl", "U"]],
+  [
+    "The Home",
+    ["Turn", "Drag"],
+    ["Zoom", "Scroll"],
+    ["Fit Whole Home", "F"],
+    ["Take A Photo Here", "P"],
+  ],
+  ["Options", ["Previous Option", "["], ["Next Option", "]"], ["Compare Options", "C"]],
+] as const;
+
+type NavigationProps = {
+  /** Where the arrow goes on phones: a page name and its address. The gallery by default. */
+  back?: string;
+  to?: string;
+};
+
+export function Navigation({ back, to = path.homes }: NavigationProps) {
+  const { name, logout, busy } = useLibrary().account;
+  const [sheet, show] = useState<"search" | "shortcuts">();
   const menu = useRef<HTMLDetailsElement>(null);
-  function gallery(showArchive: boolean) {
-    if (menu.current) menu.current.open = false;
-    open(undefined, showArchive);
-  }
-  function close() {
-    setSheet(undefined);
-  }
-  const show = useCallback((next: Sheet) => {
-    if (menu.current) menu.current.open = false;
-    setSheet(next);
-  }, []);
+  const navigate = useNavigate();
+  useHotkeys({ "Ctrl+k": () => open("search"), "?": () => open("shortcuts") });
   useEffect(() => {
     const outside = (event: Event) => {
       if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false;
     };
-    const shortcuts = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && menu.current?.open) {
-        menu.current.open = false;
-        menu.current.querySelector("summary")?.focus();
-      }
-      if (document.querySelector("dialog[open]")) return;
-      if (searchShortcut(event)) {
-        event.preventDefault();
-        show("Search");
-      } else if (event.key === "?" && !isEditing(event)) show("Keyboard Shortcuts");
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !menu.current?.open) return;
+      menu.current.open = false;
+      menu.current.querySelector("summary")?.focus();
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
-    document.addEventListener("keydown", shortcuts);
+    document.addEventListener("keydown", dismiss);
     return () => {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
-      document.removeEventListener("keydown", shortcuts);
+      document.removeEventListener("keydown", dismiss);
     };
-  }, [show]);
-  useEffect(() => {
-    const style = document.documentElement.style;
-    style.setProperty("--color-accent", accent);
-    style.setProperty("--color-accent-pressed", `color-mix(in srgb,${accent} 80%,black)`);
-    return () => {
-      style.removeProperty("--color-accent");
-      style.removeProperty("--color-accent-pressed");
-    };
-  }, [accent]);
+  }, []);
+  function open(next: typeof sheet) {
+    if (menu.current) menu.current.open = false;
+    show(next);
+  }
   return (
     <>
       <header className="row topbar">
-        {active || archived ? (
-          <button
-            type="button"
-            className="brand"
-            aria-label={active?.archived ? "Archived" : "Your Homes"}
-            onClick={() => gallery(!!active?.archived)}
-          >
+        {back && (
+          <Link className="icon-btn back sm:hidden" to={to} aria-label={back}>
             <Icon name="back" />
-            <img src="/chisel-lockup.svg" alt="Chisel" width="91" height="30" />
-          </button>
-        ) : (
-          <img src="/chisel-lockup.svg" alt="Chisel" width="91" height="30" />
+          </Link>
         )}
-        <nav className="flex items-center gap-2 sm:gap-4" aria-label="Account and tools">
+        <Link
+          className={back ? "hidden sm:block" : undefined}
+          to={path.homes}
+          aria-label="Your Homes"
+        >
+          <img src="/chisel-lockup.svg" alt="Chisel" width="91" height="30" />
+        </Link>
+        <nav className="ml-auto flex items-center gap-2 sm:gap-3" aria-label="Account and tools">
           <button
             type="button"
             className="search-trigger"
-            onClick={() => show("Search")}
+            onClick={() => open("search")}
             aria-label="Search"
           >
             <Icon name="search" />
@@ -110,148 +90,71 @@ export function Navigation({ homes, open, active, archived, name, logout, busy }
               <span className="max-w-40 truncate">{name}</span>
             </span>
           )}
-          {name && (
-            <button
-              type="button"
-              className="icon-btn"
-              title="Sign Out"
-              aria-label="Sign Out"
-              disabled={busy}
-              onClick={logout}
-            >
-              <Icon name="logout" />
-            </button>
-          )}
           <details ref={menu} className="relative">
-            <summary className="icon-btn" aria-label="Menu">
+            <summary className="icon-btn" aria-label="More Options" title="More Options">
               <Icon name="menu" />
             </summary>
             <div className="tool-menu">
-              <button type="button" onClick={() => show("Settings")}>
+              <button type="button" onClick={() => navigate(path.settings)}>
                 <Icon name="settings" /> Settings
               </button>
-              <button type="button" onClick={() => show("Keyboard Shortcuts")}>
+              <button type="button" onClick={() => open("shortcuts")}>
                 <Icon name="help" /> Help
               </button>
-              <button type="button" onClick={() => gallery(true)}>
+              <button type="button" onClick={() => navigate(path.homes)}>
+                <Icon name="home" /> Your Homes
+              </button>
+              <button type="button" onClick={() => navigate(path.archived)}>
                 <Icon name="archive" /> Archived
               </button>
-              {(active || archived) && (
-                <button type="button" onClick={() => gallery(false)}>
-                  <Icon name="home" /> Your Homes
+              {name && (
+                <button type="button" disabled={busy} onClick={logout}>
+                  <Icon name="logout" /> Sign Out
                 </button>
               )}
             </div>
           </details>
         </nav>
       </header>
-      {sheet && (
-        <Panel title={sheet} close={close}>
-          {sheet === "Search" && (
-            <Search
-              close={close}
-              homes={homes}
-              select={(id) => {
-                open(id);
-                close();
-              }}
-            />
-          )}
-          {sheet === "Keyboard Shortcuts" && (
-            <>
-              {shortcuts.map(([label, keys]) => (
-                <div key={label} className="row setting">
-                  <span>{label}</span>
-                  <kbd>{keys}</kbd>
-                </div>
-              ))}
-              <p className="mt-4 text-sm">
-                Drag the home to orbit. Scroll or pinch to zoom. Select a room to inspect it.
-              </p>
-            </>
-          )}
-          {sheet === "Settings" && (
-            <>
-              <h3 className="eyebrow mb-2">Your Home Data</h3>
-              <p className="setting">Deleting a home also deletes its uploads and saved options.</p>
-              <Recipients />
-              <h3 className="eyebrow mt-8 mb-2">Appearance</h3>
-              <div className="row setting">
-                <span>Accent color</span>
-                <div className="flex flex-wrap gap-1">
-                  {colors.map(([label, value]) => (
-                    <button
-                      type="button"
-                      key={label}
-                      title={label}
-                      aria-label={label}
-                      aria-pressed={accent === value}
-                      className="color-choice"
-                      onClick={() => setAccent(value)}
-                    >
-                      <span style={{ backgroundColor: value }} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className="text-sm text-muted">Applies while this workspace is open.</p>
-            </>
-          )}
+      {sheet === "search" && <Search close={() => show(undefined)} />}
+      {sheet === "shortcuts" && (
+        <Panel title="Keyboard Shortcuts" close={() => show(undefined)}>
+          <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+            {shortcuts.map(([group, ...rows]) => (
+              <section key={group}>
+                <h3 className="eyebrow text-muted mb-2">{group}</h3>
+                {rows.map(([label, ...keys]) => (
+                  <div key={label} className="row setting">
+                    <span>{label}</span>
+                    <span className="flex gap-1">
+                      {keys.map((key) => (
+                        <kbd key={key}>{key}</kbd>
+                      ))}
+                    </span>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
         </Panel>
       )}
     </>
   );
 }
 
-function Search({
-  homes,
-  select,
-  close,
-}: {
-  homes: ProjectResponse[];
-  select: (id: string) => void;
-  close: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const results = homes.filter((home) =>
-    [home.name, home.context].some((value) =>
-      value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    )
-  );
-  return (
-    <>
-      <input
-        type="text"
-        className="field mb-5"
-        placeholder="Search homes and project notes"
-        value={query}
-        aria-label="Search homes"
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      <EditDraft query={query} close={close} />
-      {results.map((home) => (
-        <button
-          key={home.id}
-          type="button"
-          className="row setting w-full text-left"
-          onClick={() => select(home.id)}
-        >
-          <span className="truncate">{home.name}</span>
-          <Icon name="send" />
-        </button>
-      ))}
-      {!results.length && <p>No homes found.</p>}
-    </>
-  );
+export function Notice() {
+  const { notice } = useLibrary();
+  return notice ? (
+    <p role="status" className="notice">
+      {notice}
+    </p>
+  ) : null;
 }
 
-export function isEditing(event: KeyboardEvent) {
+export function Disclaimer() {
   return (
-    event.target instanceof Element &&
-    Boolean(event.target.closest("input,textarea,select,[contenteditable=true]"))
+    <p className="disclaimer">
+      A visual approximation, not a guarantee of size, fit, color or code compliance.
+    </p>
   );
-}
-
-function searchShortcut(event: KeyboardEvent) {
-  return (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
 }

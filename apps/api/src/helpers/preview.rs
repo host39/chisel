@@ -16,6 +16,7 @@ struct Solid {
     color: Vec3,
     shape: Shape,
     horizontal: bool,
+    change: usize,
 }
 struct Scene<'a> {
     room: &'a Room,
@@ -23,6 +24,14 @@ struct Scene<'a> {
     solids: Vec<Solid>,
     colors: [Vec3; 5],
     patterns: [Option<(Pattern, Vec3)>; 5],
+    finishes: [Option<usize>; 5],
+}
+
+/// Where one change shows in a picture. Points are thousandths of its size.
+pub struct Mark {
+    pub change: usize,
+    pub pin: [u16; 2],
+    pub outline: Vec<[u16; 2]>,
 }
 
 fn rgb(hex: &str) -> Vec3 {
@@ -41,7 +50,7 @@ fn camera(extent: Vec3, facing: usize) -> (Vec3, Vec3, Vec3) {
 }
 
 impl<'a> Scene<'a> {
-    fn new(room: &'a Room, changes: impl Iterator<Item = &'a Change>) -> Self {
+    fn new(room: &'a Room, changes: impl Iterator<Item = (usize, &'a Change)>) -> Self {
         let extent = vec3(room.width as f32, HEIGHT, room.depth as f32);
         let mut scene = Self {
             room,
@@ -49,20 +58,22 @@ impl<'a> Scene<'a> {
             solids: vec![],
             colors: [rgb("#eee9df"); 5],
             patterns: [None; 5],
+            finishes: [None; 5],
         };
         scene.colors[4] = rgb("#cba881");
-        for item in changes {
+        for (index, item) in changes {
             if item.kind == "finish" {
                 let side = SIDES.iter().position(|v| *v == item.side).unwrap_or(4);
                 scene.colors[side] = rgb(&item.color);
+                scene.finishes[side] = Some(index);
                 scene.patterns[side] = item.pattern.zip(item.accent.as_deref().map(rgb));
             } else {
-                scene.fixture(item)
+                scene.fixture(index, item)
             }
         }
         scene
     }
-    fn fixture(&mut self, c: &Change) {
+    fn fixture(&mut self, change: usize, c: &Change) {
         let (w, h, d) = (c.width as f32, c.height as f32, c.depth as f32);
         let offset = c.offset as f32 + w / 2.0;
         let color = rgb(&c.color);
@@ -84,6 +95,7 @@ impl<'a> Scene<'a> {
                 color,
                 shape,
                 horizontal: matches!(c.side.as_str(), "north" | "south"),
+                change,
             });
         };
         if decoration(c, &mut solid) {
@@ -216,10 +228,11 @@ impl<'a> Scene<'a> {
             };
             return self.colors[4] * ao(edge.x.min(edge.z)) * (1. + grain) * seam;
         }
-        let (side, u, corners) = if axis == 0 {
-            (if p.x < self.extent.x / 2. { 3 } else { 1 }, p.z, edge.z)
+        let side = self.face(p, axis);
+        let (u, corners) = if axis == 0 {
+            (p.z, edge.z)
         } else {
-            (if p.z < self.extent.z / 2. { 0 } else { 2 }, p.x, edge.x)
+            (p.x, edge.x)
         };
         for o in &self.room.openings {
             if o.side != SIDES[side]
@@ -255,7 +268,8 @@ impl<'a> Scene<'a> {
         tint * shade * ao(corners) * ao(edge.y) * (0.86 + 0.16 * p.y / HEIGHT)
     }
 
-    fn trace(&self, eye: Vec3, ray: Vec3) -> Vec3 {
+    /// The color along a ray and the change it belongs to.
+    fn trace(&self, eye: Vec3, ray: Vec3) -> (Vec3, Option<usize>) {
         let inv = ray.recip();
         let far = (-eye * inv).max((self.extent - eye) * inv);
         let mut nearest = far.min_element();
@@ -273,11 +287,11 @@ impl<'a> Scene<'a> {
                 && t < nearest
             {
                 nearest = t;
-                hit = Some(tint);
+                hit = Some((tint, Some(block.change)));
             }
         }
-        if let Some(color) = hit {
-            return color;
+        if let Some(found) = hit {
+            return found;
         }
         let p = eye + nearest * ray;
         let axis = if nearest == far.y {
@@ -298,11 +312,23 @@ impl<'a> Scene<'a> {
                 }
             }
         }
-        color
+        (color, self.finishes[self.face(p, axis)])
+    }
+
+    /// The wall or floor under a point: north, east, south, west, then floor.
+    fn face(&self, p: Vec3, axis: usize) -> usize {
+        match axis {
+            0 if p.x < self.extent.x / 2. => 3,
+            0 => 1,
+            // The ceiling keeps its own finish and never carries a change.
+            1 => 4,
+            _ if p.z < self.extent.z / 2. => 0,
+            _ => 2,
+        }
     }
 }
 
-pub(crate) fn raster(design: &Design, index: usize, side: &str) -> DomainResult<RgbImage> {
+fn staged<'a>(design: &'a Design, index: usize, side: &str) -> DomainResult<(Scene<'a>, usize)> {
     let room = design
         .layout
         .rooms
@@ -312,15 +338,85 @@ pub(crate) fn raster(design: &Design, index: usize, side: &str) -> DomainResult<
         .iter()
         .position(|v| *v == side)
         .ok_or_else(|| DomainError::validation("Choose a wall to face."))?;
-    let scene = Scene::new(room, design.changes.iter().filter(|c| c.room == index));
+    let changes = design
+        .changes
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.room == index);
+    Ok((Scene::new(room, changes), facing))
+}
+
+fn pixel(right: Vec3, forward: Vec3, x: u32, y: u32) -> Vec3 {
+    let dx = (x as f32 + 0.5 - WIDTH as f32 * 0.5) / 510.;
+    let dy = (ROWS as f32 * 0.5 - y as f32 - 0.5) / 510. - 0.15;
+    forward + right * dx + Vec3::Y * dy
+}
+
+pub(crate) fn raster(design: &Design, index: usize, side: &str) -> DomainResult<RgbImage> {
+    let (scene, facing) = staged(design, index, side)?;
     let (eye, forward, right) = camera(scene.extent, facing);
-    let picture = RgbImage::from_fn(WIDTH, ROWS, |x, y| {
-        let dx = (x as f32 + 0.5 - WIDTH as f32 * 0.5) / 510.;
-        let dy = (ROWS as f32 * 0.5 - y as f32 - 0.5) / 510. - 0.15;
-        let color = scene.trace(eye, forward + right * dx + Vec3::Y * dy);
+    Ok(RgbImage::from_fn(WIDTH, ROWS, |x, y| {
+        let (color, _) = scene.trace(eye, pixel(right, forward, x, y));
         Rgb(color.to_array().map(|value| value.round() as u8))
-    });
-    Ok(picture)
+    }))
+}
+
+/// Find the changes a camera sees, behind whatever stands in front of them.
+pub fn marks(design: &Design, index: usize, side: &str) -> DomainResult<Vec<Mark>> {
+    const STEP: usize = 6;
+    let (scene, facing) = staged(design, index, side)?;
+    let (eye, forward, right) = camera(scene.extent, facing);
+    let mut seen: Vec<Vec<[i32; 2]>> = vec![Vec::new(); design.changes.len()];
+    for y in (0..ROWS).step_by(STEP) {
+        for x in (0..WIDTH).step_by(STEP) {
+            if let (_, Some(change)) = scene.trace(eye, pixel(right, forward, x, y)) {
+                seen[change].push([x as i32, y as i32]);
+            }
+        }
+    }
+    let scale = |[x, y]: [i32; 2]| {
+        [
+            (x * 1000 / WIDTH as i32) as u16,
+            (y * 1000 / ROWS as i32) as u16,
+        ]
+    };
+    Ok(seen
+        .into_iter()
+        .enumerate()
+        .filter(|(_, points)| points.len() > 12)
+        .filter_map(|(change, points)| {
+            let count = points.len() as i32;
+            let middle = [0, 1].map(|axis| points.iter().map(|p| p[axis]).sum::<i32>() / count);
+            let pin = *points
+                .iter()
+                .min_by_key(|p| (p[0] - middle[0]).pow(2) + (p[1] - middle[1]).pow(2))?;
+            Some(Mark {
+                change,
+                pin: scale(pin),
+                outline: hull(points).into_iter().map(scale).collect(),
+            })
+        })
+        .collect())
+}
+
+/// Andrew's monotone chain.
+fn hull(mut points: Vec<[i32; 2]>) -> Vec<[i32; 2]> {
+    points.sort_unstable();
+    let mut outline: Vec<[i32; 2]> = Vec::new();
+    for _ in 0..2 {
+        let start = outline.len();
+        for &point in &points {
+            while let [.., a, b] = outline[start..]
+                && (b[0] - a[0]) * (point[1] - a[1]) <= (b[1] - a[1]) * (point[0] - a[0])
+            {
+                outline.pop();
+            }
+            outline.push(point);
+        }
+        outline.pop();
+        points.reverse();
+    }
+    outline
 }
 
 pub fn render(design: &Design, index: usize, side: &str) -> DomainResult<Vec<u8>> {
@@ -373,8 +469,8 @@ mod tests {
         };
         let changed = design.edited(edit).unwrap();
         let room = &design.layout.rooms[0];
-        let original = Scene::new(room, design.changes.iter());
-        let next = Scene::new(room, changed.changes.iter());
+        let original = Scene::new(room, design.changes.iter().enumerate());
+        let next = Scene::new(room, changed.changes.iter().enumerate());
         let (eye, forward, right) = camera(original.extent, 0);
         for ray in [
             forward,
@@ -389,5 +485,13 @@ mod tests {
             next.trace(eye, forward + right)
         );
         assert!(render(&design, 0, "unknown").is_err());
+        let [mark] = &marks(&changed, 0, "north").unwrap()[..] else {
+            panic!("the east wall shows once");
+        };
+        assert_eq!(mark.change, 0);
+        assert!(mark.pin[0] > 700, "the east wall is on the right");
+        assert!(mark.outline.iter().all(|&[x, _]| x > 700));
+        assert!(marks(&changed, 0, "west").unwrap().is_empty());
+        assert!(marks(&design, 0, "north").unwrap().is_empty());
     }
 }

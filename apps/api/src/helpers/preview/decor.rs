@@ -243,7 +243,7 @@ mod tests {
             serde_json::from_value(json!({"kind":"finish","side":"north","color":"#f2e8da"}))
                 .unwrap();
         assert!(old.pattern.is_none() && old.accent.is_none());
-        let original = Scene::new(&room, [&old].into_iter());
+        let original = Scene::new(&room, [(0, &old)].into_iter());
         let base = rgb("#f2e8da");
         let accent = rgb("#735d49");
         for (pattern, x, y) in [
@@ -257,7 +257,7 @@ mod tests {
                 accent: Some("#735d49".into()),
                 ..old.clone()
             };
-            let scene = Scene::new(&room, [&change].into_iter());
+            let scene = Scene::new(&room, [(0, &change)].into_iter());
             assert_eq!(scene.finish(0, x, y), accent);
             assert_eq!(scene.finish(0, x + 600., y + 600.), accent);
             assert_eq!(scene.finish(0, 20., 70.), base);
@@ -292,7 +292,7 @@ mod tests {
             ("sofa", 10),
         ] {
             let item:Change=serde_json::from_value(json!({"kind":kind,"side":"north","color":"#a37448","offset":1200,"width":600,"height":1200,"depth":400})).unwrap();
-            let scene = Scene::new(&room, [&item].into_iter());
+            let scene = Scene::new(&room, [(0, &item)].into_iter());
             assert_eq!(scene.solids.len(), parts);
             for part in &scene.solids {
                 assert!(part.low.x >= 1199.99 && part.high.x <= 1800.01);

@@ -150,6 +150,17 @@ mod tests {
                 StatusCode::UNAUTHORIZED
             );
         }
+        let option = "/projects/00000000-0000-4000-8000-000000000001/options/00000000-0000-4000-8000-000000000002";
+        for request in [
+            Request::put(format!("{option}/keep")),
+            Request::get(format!("{option}/marks/0/north")),
+        ] {
+            let request = request.body(Body::empty()).unwrap();
+            assert_eq!(
+                send(protected_app(config()).await, request).await.status,
+                StatusCode::UNAUTHORIZED
+            );
+        }
         assert_eq!(
             get(protected_app(config()).await, "/projects").await.status,
             StatusCode::UNAUTHORIZED
@@ -196,6 +207,8 @@ async fn covers(
                 room_count: row.rooms.len(),
                 option_count: row.option_count,
                 has_plan: row.has_plan,
+                open_notes: row.open_notes,
+                updated_at: row.updated,
                 rooms: row
                     .rooms
                     .into_iter()

@@ -35,6 +35,10 @@ pub struct ProjectCover {
     pub saved_view: Option<SavedCamera>,
     pub has_plan: bool,
     pub option_count: i32,
+    /// Assumptions of the current option that nobody has checked yet.
+    pub open_notes: usize,
+    /// Last change to the home, its options or its kept option. UTC, RFC 3339.
+    pub updated: String,
     pub rooms: Vec<crate::Room>,
 }
 

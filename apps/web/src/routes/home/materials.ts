@@ -1,7 +1,8 @@
 import type { ChangeDto, RoomDto } from "@chisel/contracts";
 import * as THREE from "three";
 
-export type Treatment = ChangeDto | "cylinder" | "oval";
+type Surface = Omit<ChangeDto, "pattern"> & { pattern?: string | null };
+export type Treatment = Surface | "cylinder" | "oval";
 type Dimensions = { x: number; y: number; z: number; w: number; h: number; d: number };
 
 // Match the server's 600 mm repeat and room-relative origin. A window or
@@ -18,6 +19,8 @@ function accentAt(pattern: string, u: number, v: number) {
       return (
         Math.min(Math.abs(u + v - Math.round(u + v)), Math.abs(u - v - Math.round(u - v))) < 0.025
       );
+    case "hatch":
+      return ((u + v) * 4) % 1 >= 0.82;
     default:
       return false;
   }
@@ -42,7 +45,7 @@ function landscape(tint: THREE.Color) {
   };
 }
 
-function texture(item: ChangeDto) {
+function texture(item: Surface) {
   const size = 192;
   const pixels = new Uint8Array(size * size * 4);
   const artwork = item.kind === "art";
@@ -68,7 +71,7 @@ function texture(item: ChangeDto) {
   return map;
 }
 
-function project(item: ChangeDto, room: RoomDto, { x, y, z, w, h, d }: Dimensions) {
+function project(item: Surface, room: RoomDto, { x, y, z, w, h, d }: Dimensions) {
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const { position, uv } = geometry.attributes;
   const floor = item.side === "floor";
