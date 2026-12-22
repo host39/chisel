@@ -28,6 +28,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(confirm))
 }
 
+/// One for every note a plan can have, 60 rooms, 20 questions and the scale, and some to spare.
+const MAX_ANSWERS: usize = 100;
+
 fn evidence(snapshot: &Snapshot, answers: Vec<String>) -> DomainResult<PlanReview> {
     if snapshot.parent.is_some() || !snapshot.design.changes.is_empty() {
         return Err(DomainError::validation(
@@ -41,14 +44,14 @@ fn evidence(snapshot: &Snapshot, answers: Vec<String>) -> DomainResult<PlanRevie
         answers: previous.map(|r| r.answers.clone()).unwrap_or_default(),
     };
     review.answers.extend(answers);
-    if review.answers.len() > 20
+    if review.answers.len() > MAX_ANSWERS
         || review
             .answers
             .iter()
             .any(|a| a.trim().is_empty() || a.chars().count() > 1000 || a.contains('\0'))
     {
         return Err(DomainError::validation(
-            "Use up to 20 answers of 1 to 1,000 characters each.",
+            "Use up to 100 answers of 1 to 1,000 characters each.",
         ));
     }
     Ok(review)
@@ -286,6 +289,11 @@ mod tests {
         assert_eq!(saved[1].design.layout.rooms[0].name, "Unknown");
         assert!(saved[0].design.require_reviewed().is_ok());
         assert!(saved[1].design.require_reviewed().is_err());
+        for (notes, status) in [(81, StatusCode::CREATED), (101, StatusCode::BAD_REQUEST)] {
+            let answers = vec!["Keep it as read."; notes];
+            let decision = json!({"layout":preview.body["data"],"answers":answers});
+            assert_eq!(submit(&app, &confirm, decision).await.status, status);
+        }
         projects.delete(&id).await?;
         task.abort();
         Ok(())

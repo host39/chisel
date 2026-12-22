@@ -69,8 +69,10 @@ function usePlanAnswers(root: HomeOption) {
     setStep(label);
     try {
       await task();
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn’t check your plan.");
+      return false;
     } finally {
       setStep("");
     }
@@ -137,7 +139,7 @@ function usePlanAnswers(root: HomeOption) {
 type Answers = ReturnType<typeof usePlanAnswers>;
 
 function Check({ root }: { root: HomeOption }) {
-  const { home, plan } = useHome();
+  const { home } = useHome();
   const answers = usePlanAnswers(root);
   const { layout, settled, step, error, recipient } = answers;
   const [focus, setFocus] = useState(0);
@@ -155,19 +157,7 @@ function Check({ root }: { root: HomeOption }) {
         </p>
       </div>
       <div className="plan-table">
-        <section className="paper" aria-label="Your plan">
-          {plan ? (
-            <Photo
-              project={home.id}
-              id={plan.id}
-              label="Your uploaded floor plan"
-              className="contain-image"
-            />
-          ) : (
-            <Plan rooms={layout.rooms} />
-          )}
-          <p className="eyebrow text-muted">{plan ? "Your Plan" : "Your Drawing"}</p>
-        </section>
+        <Source root={root} layout={layout} />
         <section className="stickies" aria-label="Notes">
           {settled.map((item) => (
             <article className="sticky settled" key={item.id}>
@@ -202,7 +192,12 @@ function Check({ root }: { root: HomeOption }) {
             </p>
           )}
           {settled.length > 0 && (
-            <button type="button" className="link justify-self-start" onClick={answers.reset}>
+            <button
+              type="button"
+              className="link justify-self-start"
+              disabled={!!step}
+              onClick={answers.reset}
+            >
               Start Over
             </button>
           )}
@@ -229,6 +224,27 @@ function Check({ root }: { root: HomeOption }) {
       />
       <Disclaimer />
     </>
+  );
+}
+
+/** The plan this layout was read from. A drawing stands in when that image is gone or replaced. */
+function Source({ root, layout }: { root: HomeOption; layout: LayoutDto }) {
+  const { home, plan } = useHome();
+  const read = plan && root.review?.photo === plan.id;
+  return (
+    <section className="paper" aria-label="Your plan">
+      {read ? (
+        <Photo
+          project={home.id}
+          id={plan.id}
+          label="Your uploaded floor plan"
+          className="contain-image"
+        />
+      ) : (
+        <Plan rooms={layout.rooms} />
+      )}
+      <p className="eyebrow text-muted">{read ? "Your Plan" : "Your Drawing"}</p>
+    </section>
   );
 }
 
@@ -372,7 +388,7 @@ function Note({
   busy: boolean;
   focus: () => void;
   answer: Answers["answer"];
-  ask?: (text: string) => Promise<void>;
+  ask?: (text: string) => Promise<boolean>;
 }) {
   const [typing, type] = useState(false);
   const [problem, setProblem] = useState("");
@@ -463,7 +479,7 @@ function Note({
   );
 }
 
-function Correction({ busy, send }: { busy: boolean; send: (text: string) => Promise<void> }) {
+function Correction({ busy, send }: { busy: boolean; send: (text: string) => Promise<boolean> }) {
   return (
     <form
       className="sticky active"
@@ -472,8 +488,7 @@ function Correction({ busy, send }: { busy: boolean; send: (text: string) => Pro
         const form = event.currentTarget;
         const text = String(new FormData(form).get("correction")).trim();
         if (!text) return;
-        await send(text);
-        form.reset();
+        if (await send(text)) form.reset();
       }}
     >
       <h2>Anything Else To Fix?</h2>
@@ -494,14 +509,8 @@ function Correction({ busy, send }: { busy: boolean; send: (text: string) => Pro
 }
 
 /** The server holds one plan per home, so the old one is removed first. */
-function Replace({
-  busy,
-  work,
-}: {
-  busy: boolean;
-  work: (label: string, task: () => Promise<void>) => Promise<void>;
-}) {
-  const { home, plan, upload, remove, save } = useHome();
+function Replace({ busy, work }: { busy: boolean; work: Answers["work"] }) {
+  const { home, plan, upload, save } = useHome();
   const vision = useRecipients()?.vision;
   const file = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -509,8 +518,7 @@ function Replace({
     if (isSvg(next)) {
       save(await importLayout(home.id, await readSvg(next)));
     } else {
-      if (plan && !(await remove(plan))) return;
-      const photo = await upload(next, "plan");
+      const photo = await upload(next, "plan", plan);
       if (!photo) return;
       if (!vision) throw new Error("Plan saved. This server has no AI connection to read it.");
       save(await readPlan(home.id, photo.id));

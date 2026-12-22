@@ -154,7 +154,6 @@ function Room({ option }: { option: HomeOption }) {
     p: takePhoto,
     c: compare,
     "/": () => field.current?.focus(),
-    "Ctrl+u": () => pick(true),
   });
   const composer = (
     <Composer

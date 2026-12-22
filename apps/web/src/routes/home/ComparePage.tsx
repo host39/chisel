@@ -58,7 +58,9 @@ function Pair({ before, after, room, side }: PairProps) {
   const elsewhere = spots.find((change) => change.room !== room || viewOf(change).side !== side);
 
   function swap(next: HomeOption, second: boolean) {
-    const pair = second ? [before, next] : [next, after];
+    // Choosing the option from the other side trades places with it.
+    const traded = next === before || next === after;
+    const pair = traded ? [after, before] : second ? [before, next] : [next, after];
     navigate(path.compare(home.id, pair, differingView(pair[0], pair[1])), { replace: true });
   }
   const picture = (view: View | undefined, option: HomeOption, index: number) => (

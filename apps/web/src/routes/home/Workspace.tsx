@@ -85,20 +85,24 @@ function Opened({ home }: { home: ProjectResponse }) {
     setOptions((previous) => previous.map((other) => ({ ...other, kept: other.id === option.id })));
     setActive(option.id);
   }
-  function photographed(ids: string[], camera: Camera) {
+  function photographed(id: string, camera: Camera) {
     setOptions((previous) =>
       previous.map((option) =>
-        ids.includes(option.id) && !option.views.some((view) => sameView(view, camera))
+        option.id === id && !option.views.some((view) => sameView(view, camera))
           ? { ...option, views: [camera, ...option.views] }
           : option
       )
     );
   }
-  async function upload(file: File, purpose: Purpose) {
+  async function upload(file: File, purpose: Purpose, replaced?: PhotoResponse) {
     setError("");
     setBusy(true);
     try {
-      const photo = await addPhoto(home.id, purpose, await prepare(file, purpose));
+      // Read the new file first, so that a broken one never costs the old photo.
+      const content = await prepare(file, purpose);
+      if (replaced && !(await remove(replaced))) return;
+      setBusy(true);
+      const photo = await addPhoto(home.id, purpose, content);
       setFiles((previous) => [photo, ...previous]);
       return photo;
     } catch (reason) {

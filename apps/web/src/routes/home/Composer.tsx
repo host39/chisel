@@ -1,5 +1,6 @@
 import type { AiCapabilities, HomeOption, PhotoResponse, RoomDto } from "@chisel/contracts";
 import { editOption } from "@web/api/routes/design";
+import { useHotkeys } from "@web/components/hotkeys";
 import { Photo } from "@web/components/Photo";
 import { recipientName, useRecipients } from "@web/components/Recipients";
 import { Icon, Panel } from "@web/components/Studio";
@@ -29,6 +30,7 @@ export function Composer({ option, field, picking, pick, converse, proposed }: C
   const photo = references.find((file) => file.id === reference);
   const named = namedRoom(draft, rooms);
   const target = named >= 0 ? named : room;
+  useHotkeys({ "Ctrl+u": () => roles?.vision && !busy && pick(true) });
 
   if (!roles?.chat)
     return roles ? (

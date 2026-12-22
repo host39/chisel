@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 export function useProposals(project: string) {
   const [drafts, setDrafts] = useState<HomeOption[]>([]);
   const [error, setError] = useState("");
+  const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (busy) return;
@@ -14,9 +15,14 @@ export function useProposals(project: string) {
       if (document.hidden) return;
       try {
         const pending = await proposals(project, controller.signal);
-        if (!controller.signal.aborted) setDrafts(pending);
+        if (controller.signal.aborted) return;
+        setOffline(false);
+        // A proposal never changes. Keep the known ones, so the 3D view is not built again.
+        setDrafts((previous) =>
+          pending.map((draft) => previous.find(({ id }) => id === draft.id) ?? draft)
+        );
       } catch {
-        if (!controller.signal.aborted) setError("Couldn’t load proposed changes.");
+        if (!controller.signal.aborted) setOffline(true);
       }
     }
     void refresh();
@@ -43,5 +49,11 @@ export function useProposals(project: string) {
     setError("");
     setDrafts((previous) => [draft, ...previous.filter(({ id }) => id !== draft.id)]);
   }
-  return { drafts, error, busy, settle, add };
+  return {
+    drafts,
+    error: error || (offline ? "Couldn’t load proposed changes." : ""),
+    busy,
+    settle,
+    add,
+  };
 }

@@ -29,8 +29,8 @@ export function MakePhoto({ shown, camera }: { shown: HomeOption[]; camera: Came
       for (const [index, id] of steps.entries()) {
         setProgress(`Making photo ${index + 1} of ${steps.length}…`);
         await roomPhoto(home.id, id, camera, controller.signal, true);
+        photographed(id, camera);
       }
-      photographed(steps, camera);
     } catch (reason) {
       if (!controller.signal.aborted)
         setError(reason instanceof Error ? reason.message : "Couldn’t make this photo.");
