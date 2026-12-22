@@ -1,15 +1,19 @@
 //! Create a private editable copy of the bundled Bengaluru home.
 use axum::{Extension, Json, extract::State, http::StatusCode};
-use chisel_contracts::{DetailsResponse, ErrorResponse, LayoutDto, ProjectResponse};
-use chisel_core::{Change, DomainError, DomainResult, ProjectDetails};
+use chisel_contracts::{
+    DetailsResponse, ErrorResponse, LayoutDto, ProjectResponse,
+    encrypted::{DesignDto, SampleOptionResponse, SampleResponse, ViewImage},
+};
+use chisel_core::{Change, Design, DomainError, DomainResult, ProjectDetails};
 use chisel_database::repositories::SampleOption;
 use chisel_middleware::{HttpError, RawBody, UserId};
+use chisel_render::photo;
 use tokio::sync::OnceCell;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     config::AppState,
-    routes::{designs, photos, projects},
+    routes::{designs, projects},
 };
 
 const PLAN: &[u8] = include_bytes!("../../../../examples/bengaluru/layout.json");
@@ -17,6 +21,8 @@ const IVORY: &[u8] = include_bytes!("../../../../examples/bengaluru/living-a.png
 const SAGE: &[u8] = include_bytes!("../../../../examples/bengaluru/living-b.png");
 const BALCONY: &[u8] = include_bytes!("../../../../examples/bengaluru/balcony.png");
 const REFERENCE: &[u8] = include_bytes!("../../../../examples/bengaluru/reference.png");
+const NAME: &str = "Bengaluru 4 BHK";
+const NOTES: &str = "Sample home · Compare the ivory and sage east walls in Living. Saved views face north in Living and Main balcony.";
 static JPEG: OnceCell<Vec<u8>> = OnceCell::const_new();
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -68,6 +74,44 @@ fn options() -> DomainResult<[SampleOption; 2]> {
     ])
 }
 
+/// Use the normal upload conversion once for this immutable asset.
+async fn reference() -> DomainResult<&'static Vec<u8>> {
+    JPEG.get_or_try_init(|| async {
+        tokio::task::spawn_blocking(|| photo::normalize(REFERENCE))
+            .await
+            .map_err(|e| DomainError::internal("sample.photo.failed", e))?
+    })
+    .await
+}
+
+/// The same home for a device that seals it itself.
+pub(super) async fn content(
+    design: impl Fn(&Design) -> DomainResult<DesignDto>,
+    image: impl Fn(&[u8]) -> String,
+) -> DomainResult<SampleResponse> {
+    let mut saved = vec![];
+    for option in options()? {
+        saved.push(SampleOptionResponse {
+            summary: option.summary.to_owned(),
+            design: design(&option.design)?,
+            views: Vec::from_iter(option.north_views.map(|(room, content)| ViewImage {
+                room,
+                side: "north".to_owned(),
+                image: image(content),
+                provider: SampleOption::PROVIDER.to_owned(),
+                requested_model: SampleOption::MODEL.to_owned(),
+                served_model: None,
+            })),
+        });
+    }
+    Ok(SampleResponse {
+        name: NAME.to_owned(),
+        context: NOTES.to_owned(),
+        options: saved,
+        reference: image(reference().await?),
+    })
+}
+
 #[utoipa::path(
     post, path="/projects/sample", tag="projects",
     responses((status=201,body=DetailsResponse<ProjectResponse>),(status=400,body=ErrorResponse),(status=401,body=ErrorResponse))
@@ -83,19 +127,9 @@ async fn create(
         );
     }
     let projects = projects::service(state, user)?;
-    let details = ProjectDetails::new(
-        "Bengaluru 4 BHK",
-        "Sample home · Compare the ivory and sage east walls in Living. Saved views face north in Living and Main balcony.",
-    )?;
+    let details = ProjectDetails::new(NAME, NOTES)?;
     let options = options()?;
-    // Use the normal upload conversion once for this immutable asset.
-    let reference = JPEG
-        .get_or_try_init(|| async {
-            tokio::task::spawn_blocking(|| photos::normalize(REFERENCE))
-                .await
-                .map_err(|e| DomainError::internal("sample.photo.failed", e))?
-        })
-        .await?;
+    let reference = reference().await?;
     let project = projects
         .0
         .create_sample(details, options, reference)
@@ -179,7 +213,7 @@ mod tests {
                 .any(|p| p.details().name() == details.name())
         );
 
-        let reference = photos::normalize(REFERENCE)?;
+        let reference = photo::normalize(REFERENCE)?;
         let first = local
             .create_sample(details.clone(), options()?, &reference)
             .await?

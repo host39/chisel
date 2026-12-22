@@ -16,6 +16,9 @@ pub use crate::domains::design::{Camera, Change, Pattern};
 pub use crate::domains::design::{
     Design, DesignRepository, Layout, Opening, PlanReview, Room, Snapshot,
 };
+pub use crate::domains::encrypted::{
+    Ending, HomePart, Kind, OptionPart, RecordHead, SealedRecord, ViewPart,
+};
 pub use crate::domains::project::{Photo, PhotoRepository, Purpose};
 pub use crate::domains::project::{Project, ProjectDetails, ProjectRepository, ProjectService};
 pub use crate::domains::project::{ProjectCover, SavedCamera};

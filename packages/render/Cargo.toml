@@ -1,0 +1,19 @@
+[package]
+name = "chisel-render"
+description = "Plain room pictures and photo cleaning, for the server and, as WebAssembly, for the person's device."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+chisel-core = { workspace = true }
+glam = { workspace = true }
+image = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

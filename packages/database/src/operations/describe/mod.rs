@@ -102,4 +102,34 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
             },
         ],
     },
+    TableDoc {
+        name: "encrypted_records",
+        summary: "Records only their owner can read",
+        omitted_columns: &[
+            OmittedColumn {
+                name: "owner_id",
+                reason: "Private account association",
+            },
+            OmittedColumn {
+                name: "home_id",
+                reason: "Private project association",
+            },
+            OmittedColumn {
+                name: "sealed",
+                reason: "Encrypted private content",
+            },
+            OmittedColumn {
+                name: "file",
+                reason: "Encrypted private image",
+            },
+        ],
+    },
+    TableDoc {
+        name: "encryption_endings",
+        summary: "Accounts that are turning encryption off",
+        omitted_columns: &[OmittedColumn {
+            name: "owner_id",
+            reason: "Private account association",
+        }],
+    },
 ];

@@ -3,16 +3,14 @@
 use std::io::Cursor;
 
 use chisel_core::DomainResult;
+use chisel_render::preview::{ROWS, WIDTH};
 use image::{
     DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, Limits, Luma, Rgb, RgbImage,
     Rgba, RgbaImage,
     imageops::{FilterType, crop_imm, replace, resize},
 };
 
-use crate::helpers::{
-    photographic::rejected,
-    preview::{ROWS, WIDTH},
-};
+use crate::helpers::photographic::rejected;
 
 const CANVAS: u32 = 1024;
 const X: u32 = (CANVAS - WIDTH) / 2;

@@ -3,7 +3,7 @@
 use chisel_core::{Change, Pattern};
 use glam::{Vec3, vec3};
 
-use crate::helpers::preview::{Solid, rgb};
+use crate::preview::{Solid, rgb};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Shape {
@@ -221,7 +221,7 @@ mod tests {
     use chisel_core::{Opening, Room};
     use serde_json::json;
 
-    use crate::helpers::preview::Scene;
+    use crate::preview::Scene;
 
     #[test]
     fn repeat_in_room_units_preserves_openings_and_other_surfaces() {

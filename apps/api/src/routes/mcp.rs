@@ -74,6 +74,13 @@ async fn call(state: AppState, user: UserId, params: &Value) -> DomainResult<Val
     {
         return Err(missing());
     }
+    // The person's device holds the only key.
+    if state.vaults.on(&user).await? {
+        return Err(DomainError::business_rule(
+            "This account is encrypted, so only Chisel itself can open its homes.",
+            "ENCRYPTION_REQUIRED",
+        ));
+    }
     let projects = ProjectService(SqlxProjects::for_caller(state.db.clone(), &user.0)?);
     if name == "list_homes" {
         return Ok(text(json!(
@@ -118,7 +125,7 @@ async fn call(state: AppState, user: UserId, params: &Value) -> DomainResult<Val
         let mut content = Vec::new();
         for view in views {
             if room >= view.design.layout.rooms.len()
-                || !crate::helpers::preview::SIDES.contains(&side)
+                || !chisel_render::preview::SIDES.contains(&side)
             {
                 return Err(missing());
             }

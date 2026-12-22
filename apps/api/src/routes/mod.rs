@@ -5,6 +5,7 @@ pub mod designs;
 #[cfg(feature = "docs")]
 pub mod docs;
 pub mod edits;
+pub mod encrypted;
 pub mod health;
 pub mod mcp;
 pub mod photographic;
@@ -15,9 +16,9 @@ pub mod projects;
 mod sample;
 
 use axum::Extension;
-use axum::middleware::from_fn;
+use axum::middleware::{from_fn, from_fn_with_state};
 use chisel_contracts::ErrorResponse;
-use chisel_middleware::{UserId, caller, method_not_allowed, not_found};
+use chisel_middleware::{UserId, Vaults, caller, method_not_allowed, not_found, plaintext_only};
 use rsauth::RsAuth;
 use utoipa::OpenApi;
 use utoipa::openapi::security::SecurityRequirement;
@@ -38,18 +39,21 @@ use crate::config::AppState;
 pub struct ApiDoc;
 
 /// Every documented route, collected into one router plus the OpenAPI document.
-pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
+pub(crate) fn router(auth: Option<&RsAuth>, vaults: Vaults) -> OpenApiRouter<AppState> {
     // All application routes, including the fallback, go behind the same guard.
-    let (routes, openapi) = ai::router()
-        .merge(projects::router())
+    let plaintext = projects::router()
         .merge(sample::router())
         .merge(photos::router())
         .merge(photographic::router())
         .merge(plan_review::router())
-        .merge(mcp::router())
         .merge(preview::router())
         .merge(designs::router())
         .merge(edits::router())
+        .layer(from_fn_with_state(vaults, plaintext_only));
+    let (routes, openapi) = ai::router()
+        .merge(plaintext)
+        .merge(encrypted::router())
+        .merge(mcp::router())
         .split_for_parts();
     let routes = routes
         .method_not_allowed_fallback(method_not_allowed)
@@ -61,7 +65,7 @@ pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
             protected
                 .layer(from_fn(caller))
                 .layer(provider.guard())
-                .merge(provider.router())
+                .merge(provider.router().layer(from_fn(encrypted::disable_here)))
         }
         None => protected.layer(Extension(UserId("dev-user".to_owned()))),
     };

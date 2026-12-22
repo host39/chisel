@@ -14,11 +14,10 @@ default = ["docs"]
 docs = ["dep:utoipa-swagger-ui"]
 
 [dependencies]
-glam.workspace = true
 base64.workspace = true
 reqwest.workspace = true
 image.workspace = true
-rsauth = { workspace = true, features = ["postgres", "axum", "password"] }
+rsauth = { workspace = true, features = ["postgres", "axum", "password", "vault"] }
 serde = { workspace = true }
 url = { workspace = true }
 thiserror = { workspace = true }
@@ -30,17 +29,20 @@ chisel-core = { workspace = true }
 chisel-database = { workspace = true }
 chisel-logger = { workspace = true }
 chisel-middleware = { workspace = true }
+chisel-render = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 tracing = { workspace = true }
 utoipa = { workspace = true }
+uuid = { workspace = true }
 utoipa-axum = { workspace = true }
 utoipa-swagger-ui = { workspace = true, optional = true }
 
 [dev-dependencies]
-rsauth = { workspace = true, features = ["testing"] }
+rsauth = { workspace = true, features = ["testing", "vault-os"] }
 http-body-util = { workspace = true }
+sqlx = { workspace = true, features = ["postgres"] }
 
 [lints]
 workspace = true

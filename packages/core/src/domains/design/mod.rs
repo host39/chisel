@@ -243,4 +243,5 @@ mod tests {
 }
 mod edits;
 mod reading;
+mod review;
 pub use crate::domains::design::edits::{Change, Pattern};

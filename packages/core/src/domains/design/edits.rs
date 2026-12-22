@@ -22,6 +22,8 @@ impl Pattern {
     }
 }
 
+const MAX_CHANGES: usize = 100;
+
 fn paint(color: &str) -> bool {
     color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -150,6 +152,17 @@ impl Change {
 }
 
 impl Design {
+    pub(super) fn check_changes(&self) -> DomainResult<()> {
+        if self.changes.len() > MAX_CHANGES {
+            return Err(invalid("This design has reached its object limit."));
+        }
+        for change in &self.changes {
+            let room = self.layout.rooms.get(change.room);
+            change.check(room.ok_or_else(|| invalid("Choose a room in this design."))?)?;
+        }
+        Ok(())
+    }
+
     pub fn edited(&self, change: Change) -> DomainResult<Self> {
         self.require_reviewed()?;
         let room = self
@@ -183,7 +196,7 @@ impl Design {
                 }
             }
         }
-        if next.changes.len() >= 100 {
+        if next.changes.len() >= MAX_CHANGES {
             return Err(invalid("This design has reached its object limit."));
         }
         next.changes.push(change);

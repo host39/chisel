@@ -1,11 +1,15 @@
-use crate::{config::AppState, helpers::provider, routes::projects::service};
+use crate::{
+    config::{AppState, ai::Connections},
+    helpers::provider,
+    routes::projects::service,
+};
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use chisel_contracts::{
     CameraDto, DetailsResponse, ErrorResponse, LayoutDto, ListResponse, OpeningDto, OptionResponse,
     RoomDto,
 };
 use chisel_core::{
-    Design, DesignRepository, DomainError, Layout, Opening, Purpose, Room, Snapshot,
+    Design, DesignRepository, DomainError, DomainResult, Layout, Opening, Purpose, Room, Snapshot,
 };
 use chisel_middleware::{HttpError, JsonBody, PathParams, UserId};
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -196,9 +200,6 @@ async fn read_plan(
     let config = state.config.clone();
     let projects = service(state, user)?;
     let home = projects.get(&id).await?;
-    let connection = config.ai.vision.as_ref().ok_or_else(|| {
-        DomainError::business_rule("Plan reading is unavailable.", "VISION_DISABLED")
-    })?;
     if !projects
         .photos(&id)
         .await?
@@ -208,8 +209,7 @@ async fn read_plan(
         return Err(DomainError::not_found("Floor plan", photo).into());
     }
     let bytes = projects.content(&id, &photo).await?;
-    let reply = provider::complete(connection, READ_PLAN, Some(&bytes)).await?;
-    let mut design = model(reading(&reply)?, "vision");
+    let mut design = model(read_layout(&config.ai, &bytes).await?, "vision");
     design.review = Some(chisel_core::PlanReview {
         photo: Some(photo),
         original: None,
@@ -221,6 +221,14 @@ async fn read_plan(
             .save_design(home.id(), None, "Read floor plan", &design)
             .await?,
     ))
+}
+
+/// Asks the vision model for the layout in a cleaned photo.
+pub(super) async fn read_layout(ai: &Connections, photo: &[u8]) -> DomainResult<LayoutDto> {
+    let connection = ai.vision.as_ref().ok_or_else(|| {
+        DomainError::business_rule("Plan reading is unavailable.", "VISION_DISABLED")
+    })?;
+    reading(&provider::complete(connection, READ_PLAN, Some(photo)).await?)
 }
 
 pub(super) fn reading(reply: &str) -> Result<LayoutDto, DomainError> {

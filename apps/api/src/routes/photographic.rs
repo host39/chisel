@@ -8,15 +8,13 @@ use chisel_contracts::ErrorResponse;
 use chisel_core::{DomainError, Purpose};
 use chisel_database::repositories::RoomView;
 use chisel_middleware::{HttpError, PathParams, UserId};
+use chisel_render::preview::SIDES;
 use tokio::sync::Semaphore;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    config::AppState,
-    helpers::{
-        photographic::{Reference, View},
-        preview::SIDES,
-    },
+    config::{AppState, ai::Connections},
+    helpers::photographic::{Reference, View},
     routes::{preview::lookup, projects::service},
 };
 
@@ -38,7 +36,22 @@ fn picture(view: RoomView) -> Response {
         .into_response()
 }
 
-fn validate(count: usize, room: usize, side: &str) -> Result<i32, DomainError> {
+/// Makes one photo at a time.
+pub(super) async fn generate(ai: &Connections, view: View) -> Result<RoomView, HttpError> {
+    let connection = ai.image.as_ref().ok_or_else(|| {
+        DomainError::business_rule("Photographic previews are unavailable.", "IMAGE_DISABLED")
+    })?;
+    let _permit = JOBS.try_acquire().map_err(|_| {
+        HttpError::status(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Photo generation is busy. Try again.",
+            "PHOTO_BUSY",
+        )
+    })?;
+    Ok(view.generate(connection).await?)
+}
+
+pub(super) fn validate(count: usize, room: usize, side: &str) -> Result<i32, DomainError> {
     if room >= count || !SIDES.contains(&side) {
         return Err(DomainError::validation("Choose a room and wall to face."));
     }
@@ -102,13 +115,6 @@ async fn create(
     if let Some(view) = projects.0.room_view(snapshot.id, index, &side).await? {
         return Ok(picture(view));
     }
-    let connection = state.config.ai.image.as_ref().ok_or_else(|| {
-        DomainError::business_rule("Photographic previews are unavailable.", "IMAGE_DISABLED")
-    })?;
-    let _permit = JOBS.try_acquire().map_err(|_| HttpError::Status {
-        status: StatusCode::TOO_MANY_REQUESTS,
-        body: ErrorResponse::new("Photo generation is busy. Try again.", "PHOTO_BUSY").into(),
-    })?;
     let previous = if let Some(parent) = snapshot.parent {
         let prior = lookup(&state, &user, &id, &parent.to_string()).await?;
         let photo = projects
@@ -148,14 +154,16 @@ async fn create(
     } else {
         None
     };
-    let view = View {
-        design: snapshot.design,
-        room,
-        side: side.clone(),
-        previous,
-        reference,
-    }
-    .generate(connection)
+    let view = generate(
+        &state.config.ai,
+        View {
+            design: snapshot.design,
+            room,
+            side: side.clone(),
+            previous,
+            reference,
+        },
+    )
     .await?;
     Ok(picture(
         projects
