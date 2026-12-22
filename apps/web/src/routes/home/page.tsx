@@ -1,6 +1,7 @@
 import { ApiError } from "@web/api/client";
 import { authenticate, connection, signOut } from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { API_URL, isAndroidClient } from "@web/config";
 import { Library } from "@web/routes/home/Library";
 import { type SubmitEvent, useEffect, useState } from "react";
@@ -81,6 +82,14 @@ export default function SignInGate() {
         <Outlet />
       </Library>
     );
+  if (status === "checking") {
+    return (
+      <>
+        <PageTitle />
+        <DefaultLoading />
+      </>
+    );
+  }
   return (
     <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-sm flex-col justify-center">
       <PageTitle />
@@ -89,7 +98,6 @@ export default function SignInGate() {
         <p className="mb-5 text-sm wrap-anywhere">{API_URL} · Use Back to change servers.</p>
       )}
       {(setup || status === "login") && <LoginForm setup={setup} busy={busy} submit={submit} />}
-      {status === "checking" && <p role="status">Connecting to the server…</p>}
       {status === "unavailable" && (
         <>
           <p role="alert">Couldn’t reach the server. Check your connection and try again.</p>

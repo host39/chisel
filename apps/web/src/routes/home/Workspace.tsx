@@ -3,6 +3,7 @@ import { ApiError } from "@web/api/client";
 import { keepOption, listOptions } from "@web/api/routes/design";
 import { addPhoto, listPhotos, type Purpose, removePhoto } from "@web/api/routes/photos";
 import { PageTitle } from "@web/components/Layout/PageTitle";
+import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { HomeContext } from "@web/routes/home/home";
 import { useLibrary } from "@web/routes/home/Library";
 import { Navigation } from "@web/routes/home/Navigation";
@@ -20,7 +21,7 @@ export function Workspace() {
     <>
       <PageTitle page="Home" />
       <Navigation back="Your Homes" />
-      {load === "loading" && <p role="status">Opening home…</p>}
+      {load === "loading" && <DefaultLoading label="Opening Your Home" />}
       {load === "failed" && (
         <p role="alert">
           Couldn’t load your homes.{" "}
@@ -160,7 +161,7 @@ function Opened({ home }: { home: ProjectResponse }) {
           <PageTitle page={home.name} />
           <Navigation back="Your Homes" />
           {load === "loading" ? (
-            <p role="status">Opening home…</p>
+            <DefaultLoading label="Opening Your Home" />
           ) : (
             <p role="alert">
               Couldn’t open this home.{" "}
