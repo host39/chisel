@@ -17,7 +17,7 @@ mod sample;
 use axum::Extension;
 use axum::middleware::from_fn;
 use chisel_contracts::ErrorResponse;
-use chisel_middleware::{UserId, caller, not_found};
+use chisel_middleware::{UserId, caller, method_not_allowed, not_found};
 use rsauth::RsAuth;
 use utoipa::OpenApi;
 use utoipa::openapi::security::SecurityRequirement;
@@ -40,7 +40,7 @@ pub struct ApiDoc;
 /// Every documented route, collected into one router plus the OpenAPI document.
 pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
     // All application routes, including the fallback, go behind the same guard.
-    let mut protected = ai::router()
+    let (routes, openapi) = ai::router()
         .merge(projects::router())
         .merge(sample::router())
         .merge(photos::router())
@@ -50,7 +50,11 @@ pub(crate) fn router(auth: Option<&RsAuth>) -> OpenApiRouter<AppState> {
         .merge(preview::router())
         .merge(designs::router())
         .merge(edits::router())
+        .split_for_parts();
+    let routes = routes
+        .method_not_allowed_fallback(method_not_allowed)
         .fallback(not_found);
+    let mut protected = OpenApiRouter::with_openapi(openapi).merge(routes.into());
     let application = match auth {
         Some(provider) => {
             document_guard(&mut protected);

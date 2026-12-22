@@ -1,13 +1,13 @@
 use axum::{
     Extension,
-    extract::{Path, State},
+    extract::State,
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use chisel_contracts::ErrorResponse;
 use chisel_core::{DomainError, Purpose};
 use chisel_database::repositories::RoomView;
-use chisel_middleware::{HttpError, UserId};
+use chisel_middleware::{HttpError, PathParams, UserId};
 use tokio::sync::Semaphore;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -21,7 +21,7 @@ use crate::{
 };
 
 static JOBS: Semaphore = Semaphore::const_new(1);
-type Camera = Path<(String, String, usize, String)>;
+type Camera = PathParams<(String, String, usize, String)>;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(read, create))
@@ -59,7 +59,7 @@ fn validate(count: usize, room: usize, side: &str) -> Result<i32, DomainError> {
 async fn read(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, option, room, side)): Camera,
+    PathParams((id, option, room, side)): Camera,
 ) -> Result<Response, HttpError> {
     let snapshot = lookup(&state, &user, &id, &option).await?;
     let index = validate(snapshot.design.layout.rooms.len(), room, &side)?;
@@ -91,7 +91,7 @@ async fn read(
 async fn create(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, option, room, side)): Camera,
+    PathParams((id, option, room, side)): Camera,
 ) -> Result<Response, HttpError> {
     // Resolve only approved options through the same owner-scoped lookup as
     // the plain render, including on cache hits and before any model calls.

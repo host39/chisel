@@ -136,6 +136,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn other_methods_return_the_error_envelope() {
+        let request = Request::delete("/health")
+            .body(Body::empty())
+            .expect("request");
+        let response = send(app(), request).await;
+        assert_eq!(response.status, StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(response.headers["allow"], "GET,HEAD");
+        assert_eq!(response.body["code"], "METHOD_NOT_ALLOWED");
+        assert!(response.body["requestId"].is_string());
+    }
+
+    #[tokio::test]
+    async fn other_methods_on_protected_routes_stay_behind_the_guard() {
+        let delete = || {
+            Request::delete("/projects")
+                .body(Body::empty())
+                .expect("request")
+        };
+        let response = send(protected_app(config()).await, delete()).await;
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED);
+        let response = send(app(), delete()).await;
+        assert_eq!(response.status, StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(response.body["code"], "METHOD_NOT_ALLOWED");
+    }
+
+    #[tokio::test]
+    async fn malformed_path_values_return_the_error_envelope() {
+        let response = get(app(), "/projects/home/options/plan/preview/first/north").await;
+        assert_eq!(response.status, StatusCode::BAD_REQUEST);
+        assert_eq!(response.body["code"], "VALIDATION_ERROR");
+        assert!(response.body["requestId"].is_string());
+    }
+
+    #[tokio::test]
     async fn health_stays_public_when_auth_is_enabled() {
         let response = get(protected_app(config()).await, "/health").await;
         assert_eq!(response.status, StatusCode::OK);

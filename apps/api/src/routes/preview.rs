@@ -1,14 +1,14 @@
 use crate::{config::AppState, helpers::preview};
 use axum::{
     Extension, Json,
-    extract::{Path, State},
+    extract::State,
     http::{StatusCode, header},
     response::IntoResponse,
 };
 use chisel_contracts::{ErrorResponse, ListResponse, MarkResponse};
 use chisel_core::{DesignRepository, DomainError, DomainResult, ProjectService, Snapshot};
 use chisel_database::repositories::SqlxProjects;
-use chisel_middleware::{HttpError, UserId};
+use chisel_middleware::{HttpError, PathParams, UserId};
 use tokio::sync::Semaphore;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -65,7 +65,7 @@ pub(super) async fn picture(
 async fn render(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, option, room, side)): Path<(String, String, usize, String)>,
+    PathParams((id, option, room, side)): PathParams<(String, String, usize, String)>,
 ) -> Result<impl IntoResponse, HttpError> {
     let snapshot = lookup(&state, &user, &id, &option).await?;
     let bytes = picture(snapshot, room, side).await?;
@@ -86,7 +86,7 @@ async fn render(
 async fn marks(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, option, room, side)): Path<(String, String, usize, String)>,
+    PathParams((id, option, room, side)): PathParams<(String, String, usize, String)>,
 ) -> Result<Json<ListResponse<MarkResponse>>, HttpError> {
     let snapshot = lookup(&state, &user, &id, &option).await?;
     let found = tokio::task::spawn_blocking(move || preview::marks(&snapshot.design, room, &side))

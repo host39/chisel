@@ -20,9 +20,9 @@ Swagger UI is compiled into the server by [`utoipa-swagger-ui`](https://docs.rs/
 
    ```rust
    use axum::Json;
-   use axum::extract::{Path, State};
+   use axum::extract::State;
    use chisel_contracts::{DetailsResponse, WidgetDto};
-   use chisel_middleware::HttpError;
+   use chisel_middleware::{HttpError, PathParams};
    use utoipa_axum::router::OpenApiRouter;
    use utoipa_axum::routes;
 
@@ -44,7 +44,7 @@ Swagger UI is compiled into the server by [`utoipa-swagger-ui`](https://docs.rs/
    )]
    pub async fn get(
        State(state): State<AppState>,
-       Path(widget_id): Path<String>,
+       PathParams(widget_id): PathParams<String>,
    ) -> Result<Json<DetailsResponse<WidgetDto>>, HttpError> {
        let widget = state.widgets.get(&widget_id).await?;
        Ok(Json(DetailsResponse { data: widget.into() }))

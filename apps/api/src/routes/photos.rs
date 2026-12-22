@@ -2,13 +2,13 @@ use crate::{config::AppState, routes::projects::service};
 use axum::{
     Extension, Json,
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, State},
     http::{StatusCode, header},
     response::IntoResponse,
 };
 use chisel_contracts::{DetailsResponse, ErrorResponse, ListResponse, PhotoResponse};
 use chisel_core::{DomainError, DomainResult, Photo, Purpose};
-use chisel_middleware::{HttpError, UserId};
+use chisel_middleware::{HttpError, PathParams, UserId};
 use image::{
     DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, codecs::jpeg::JpegEncoder,
 };
@@ -77,7 +77,7 @@ pub(super) fn normalize(bytes: &[u8]) -> DomainResult<Vec<u8>> {
 async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path(id): Path<String>,
+    PathParams(id): PathParams<String>,
 ) -> Result<Json<ListResponse<PhotoResponse>>, HttpError> {
     let photos = service(state, user)?.photos(&id).await?;
     Ok(Json(ListResponse {
@@ -89,7 +89,7 @@ async fn list(
 async fn upload(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, purpose)): Path<(String, String)>,
+    PathParams((id, purpose)): PathParams<(String, String)>,
     body: Bytes,
 ) -> Result<(StatusCode, Json<DetailsResponse<PhotoResponse>>), HttpError> {
     let projects = service(state, user)?;
@@ -117,7 +117,7 @@ async fn upload(
 async fn read(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, photo)): Path<(String, String)>,
+    PathParams((id, photo)): PathParams<(String, String)>,
 ) -> Result<impl IntoResponse, HttpError> {
     let bytes = service(state, user)?.content(&id, &photo).await?;
     Ok((
@@ -132,7 +132,7 @@ async fn read(
 async fn remove(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    Path((id, photo)): Path<(String, String)>,
+    PathParams((id, photo)): PathParams<(String, String)>,
 ) -> Result<StatusCode, HttpError> {
     service(state, user)?.remove(&id, &photo).await?;
     Ok(StatusCode::NO_CONTENT)

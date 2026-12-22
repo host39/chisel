@@ -12,7 +12,7 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chisel_core::{Change, DesignRepository, DomainError, DomainResult, ProjectService};
 use chisel_database::repositories::SqlxProjects;
-use chisel_middleware::UserId;
+use chisel_middleware::{JsonBody, UserId};
 use serde_json::{Value, json};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -176,7 +176,7 @@ async fn dispatch(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
     headers: HeaderMap,
-    Json(body): Json<Value>,
+    JsonBody(body): JsonBody<Value>,
 ) -> Response {
     if let Some(origin) = headers.get(header::ORIGIN)
         && !state
