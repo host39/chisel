@@ -34,7 +34,7 @@ adb get-state | grep -qx device
 timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-adb install apps/android/out/chisel-debug.apk
+adb install apps/apk/out/chisel-debug.apk
 adb shell am start -W -n app.host39.chisel/.MainActivity
 # A running activity alone could be a blank WebView. Require visible app content.
 for attempt in {1..10}; do

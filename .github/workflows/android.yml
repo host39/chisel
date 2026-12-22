@@ -5,7 +5,7 @@ on:
     paths:
       - ".github/workflows/android.yml"
       - ".nvmrc"
-      - "apps/android/**"
+      - "apps/apk/**"
       - "apps/web/**"
       - "examples/bengaluru/living-b.png"
       - "docs/brand/icons/android-chrome-192.png"
@@ -50,12 +50,12 @@ jobs:
           if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/d8" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           fi
-          bash apps/android/build.sh
+          bash apps/apk/build.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chisel-android-debug
-          path: apps/android/out/chisel-debug.apk
+          path: apps/apk/out/chisel-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -64,7 +64,7 @@ jobs:
         timeout-minutes: 10
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-            git diff --quiet HEAD^1 HEAD -- apps/android .github/workflows/android.yml; then
+            git diff --quiet HEAD^1 HEAD -- apps/apk .github/workflows/android.yml; then
             echo "Native host is unchanged. The APK has already been verified."
             exit 0
           fi
@@ -72,4 +72,4 @@ jobs:
           if [[ ! -w /dev/kvm ]]; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
-          bash apps/android/smoke.sh
+          bash apps/apk/smoke.sh

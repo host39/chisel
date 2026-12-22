@@ -49,7 +49,7 @@ Open <http://localhost:4000> and check the API status. The server listens on por
 | Path | Package | Responsibility |
 | --- | --- | --- |
 | `apps/api` | `chisel-api` | axum HTTP server, composition root, OpenAPI routes and manual migration command |
-| `apps/android` | `app.host39.chisel` | Android WebView host, camera and file selection |
+| `apps/apk` | `app.host39.chisel` | Android WebView host, camera and file selection |
 | `apps/web` | `@chisel/web` | Rsbuild and React Router SPA |
 | `packages/core` | `chisel-core` | Domain entities, services, ports, shared errors and types |
 | `packages/database` | `chisel-database` | Postgres pool, env, migrations, seed, sqlx repositories |
