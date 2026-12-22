@@ -10,7 +10,6 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use chisel_contracts::ErrorResponse;
 
 use crate::error_handler::HttpError;
 
@@ -19,10 +18,11 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub async fn deadline(request: Request, next: Next) -> Response {
     match tokio::time::timeout(REQUEST_TIMEOUT, next.run(request)).await {
         Ok(response) => response,
-        Err(_) => HttpError::Status {
-            status: StatusCode::REQUEST_TIMEOUT,
-            body: ErrorResponse::new("The request took too long", "REQUEST_TIMEOUT").into(),
-        }
+        Err(_) => HttpError::status(
+            StatusCode::REQUEST_TIMEOUT,
+            "The request took too long",
+            "REQUEST_TIMEOUT",
+        )
         .into_response(),
     }
 }

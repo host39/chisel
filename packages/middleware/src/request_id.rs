@@ -26,6 +26,7 @@ tokio::task_local! {
     static CURRENT: String;
 }
 
+/// The id also goes into the request's own header, where rsauth reads it for its logs and errors.
 pub async fn request_id(mut request: Request, next: Next) -> Response {
     let id = request
         .headers()

@@ -6,18 +6,22 @@
 
 use std::future::Future;
 use std::io;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Router;
+use axum::body::Body;
 use axum::extract::ConnectInfo;
-use axum::{Extension, Router};
+use axum::http::Request;
+use hyper::body::Incoming;
 use hyper::server::conn::http1::Builder;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
-use tower::Layer;
+use tower::ServiceExt;
 
 /// Connection limits of [`serve`].
 #[derive(Clone, Copy, Debug)]
@@ -39,6 +43,8 @@ impl Default for Limits {
 }
 
 /// Serves `app` on `listener` until `shutdown` resolves, then waits for open requests to finish.
+/// Each request carries its peer as `ConnectInfo<SocketAddr>`, which rsauth's limits per address
+/// read.
 pub async fn serve(
     listener: TcpListener,
     app: Router,
@@ -60,7 +66,7 @@ pub async fn serve(
         };
         let (stream, peer) = tokio::select! {
             accepted = listener.accept() => match accepted {
-                Ok(connection) => connection,
+                Ok(accepted) => accepted,
                 Err(error) => {
                     // Usually out of file descriptors: wait instead of spinning on the error.
                     tracing::warn!(error = %error, "api.server.accept.failed");
@@ -70,7 +76,14 @@ pub async fn serve(
             },
             () = &mut shutdown => break,
         };
-        let service = TowerToHyperService::new(Extension(ConnectInfo(peer)).layer(app.clone()));
+        let service = app.clone().map_request(move |request: Request<Incoming>| {
+            let mut request = request.map(Body::new);
+            request
+                .extensions_mut()
+                .insert(ConnectInfo::<SocketAddr>(peer));
+            request
+        });
+        let service = TowerToHyperService::new(service);
         let connection = graceful.watch(builder.serve_connection(TokioIo::new(stream), service));
         tokio::spawn(async move {
             if let Err(error) = connection.await {
@@ -87,8 +100,6 @@ pub async fn serve(
 
 #[cfg(test)]
 mod tests {
-    use std::net::SocketAddr;
-
     use axum::routing::get;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
@@ -101,10 +112,7 @@ mod tests {
         let address = listener.local_addr().expect("address");
         let app = Router::new().route(
             "/",
-            get(|ConnectInfo(peer): ConnectInfo<SocketAddr>| async move {
-                assert!(peer.ip().is_loopback());
-                "ok"
-            }),
+            get(|ConnectInfo(peer): ConnectInfo<SocketAddr>| async move { peer.ip().to_string() }),
         );
         let (stop, stopped) = oneshot::channel();
         tokio::spawn(serve(listener, app, limits, async {
@@ -125,11 +133,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn answers_requests() {
+    async fn answers_requests_with_their_peer_known() {
         let (address, _stop) = start(Limits::default()).await;
         let response = get_root(address).await;
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-        assert!(response.ends_with("ok"), "{response}");
+        assert!(response.ends_with("127.0.0.1"), "{response}");
     }
 
     #[tokio::test]
