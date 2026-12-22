@@ -31,8 +31,19 @@ let bearer: string | undefined;
 export function setBearer(value?: string) {
   bearer = value;
 }
+export function currentBearer() {
+  return bearer;
+}
 
-type Options = { method?: "POST" | "PUT" | "DELETE"; body?: unknown };
+/** Refusals that mean encryption was turned on or off, or got a new key, on another device. */
+const moved = [
+  "ENCRYPTION_REQUIRED",
+  "ENCRYPTION_OFF",
+  "ENCRYPTION_ENDING",
+  "ENCRYPTION_KEY_REPLACED",
+];
+
+type Options = { method?: "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; token?: string };
 export async function apiFetch<T>(
   path: string,
   schema: ResponseSchema<T>,
@@ -43,7 +54,7 @@ export async function apiFetch<T>(
   return schema.parse(response.status === 204 ? undefined : await response.json());
 }
 export async function request(path: string, signal?: AbortSignal, options: Options = {}) {
-  const token = bearer;
+  const token = options.token ?? bearer;
   const response = await fetch(`${API_URL}${path}`, {
     signal,
     method: options.method,
@@ -62,12 +73,16 @@ export async function request(path: string, signal?: AbortSignal, options: Optio
       window.dispatchEvent(new Event("chisel:expired"));
     }
     const error = await readError(response);
-    log("warn", "web.api.request.failed", {
-      path,
-      status: error.status,
-      code: error.code,
-      requestId: error.requestId,
-    });
+    // Every account without encryption gets this answer.
+    if (error.code !== "VAULT_MISSING")
+      log("warn", "web.api.request.failed", {
+        path,
+        status: error.status,
+        code: error.code,
+        requestId: error.requestId,
+      });
+    if (error.code && moved.includes(error.code))
+      window.dispatchEvent(new Event("chisel:encryption"));
     throw error;
   }
 

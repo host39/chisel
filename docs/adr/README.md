@@ -23,6 +23,7 @@ To add a new ADR:
 - [009 - AI Edit Loop, Options, and Model Providers](./009-ai-edit-loop-and-providers.md)
 - [010 - Walkthrough and Immersive Navigation](./010-walkthrough-and-immersive-navigation.md)
 - [011 - Android Client](./011-android-client.md)
+- [012 - End-to-End Encryption](./012-end-to-end-encryption.md)
 
 ## Research Status
 

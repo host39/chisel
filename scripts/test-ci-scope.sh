@@ -52,6 +52,10 @@ expect push "$(git rev-parse HEAD^)" 'false true false false'
 touch packages/contracts/schema.rs
 commit
 expect push "$(git rev-parse HEAD^)" 'true true false false'
+mkdir -p packages/render
+touch packages/render/room.rs
+commit
+expect push "$(git rev-parse HEAD^)" 'true true false false'
 touch apps/api/Dockerfile
 commit
 expect push "$(git rev-parse HEAD^)" 'true false false true'
@@ -60,7 +64,7 @@ commit
 expect push "$(git rev-parse HEAD^)" 'false false true false'
 touch Cargo.lock
 commit
-expect push "$(git rev-parse HEAD^)" 'true false false true'
+expect push "$(git rev-parse HEAD^)" 'true true false true'
 touch unknown
 commit
 expect push "$(git rev-parse HEAD^)" "$full"

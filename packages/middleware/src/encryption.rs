@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::{HttpError, UserId};
 
-/// The vaults of RSAuth, `None` while `AUTH_VAULT` is off or sign-in is bypassed.
+/// The vaults of RSAuth, `None` while sign-in is bypassed.
 #[derive(Clone, Default)]
 pub struct Vaults(Option<Arc<VaultService>>);
 

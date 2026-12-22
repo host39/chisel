@@ -1,14 +1,17 @@
-.PHONY: help install update update-latest setup dev dev-api dev-web run-api migrate seed migrations contracts test audit check build clean
+.PHONY: help install tools wasm update update-latest setup dev dev-api dev-web run-api migrate seed migrations contracts test audit check build clean
 
 .DEFAULT_GOAL := help
 
 API_ENV := apps/api/.env.local
 WITH_API_ENV := bash scripts/with-env.sh $(API_ENV)
 CONTRACTS_TS := packages/contracts/ts/generated
+WASM_BINDGEN := $(shell sed -n 's/^wasm-bindgen = "=\(.*\)"/\1/p' Cargo.toml)
 
 help:
 	@echo "Targets:"
 	@echo "  install        Install pnpm and Cargo dependencies"
+	@echo "  tools          Install the wasm32 target and the wasm-bindgen CLI (once)"
+	@echo "  wasm           Build the encryption and drawing code of the web app to WebAssembly"
 	@echo "  update         Update dependencies within semver ranges"
 	@echo "  update-latest  Update pnpm dependencies to latest stable (Cargo: see README)"
 	@echo "  setup          Install, copy env, start Postgres, migrate, seed"
@@ -35,6 +38,13 @@ install:
 	pnpm install
 	cargo fetch
 
+tools:
+	rustup target add wasm32-unknown-unknown
+	cargo install wasm-bindgen-cli --version $(WASM_BINDGEN) --locked
+
+wasm:
+	pnpm --filter @chisel/wasm build
+
 update:
 	pnpm update
 	cargo update
@@ -58,7 +68,7 @@ dev-api:
 	pnpm db:start
 	$(MAKE) --no-print-directory run-api
 
-dev-web:
+dev-web: wasm
 	pnpm --filter @chisel/web dev
 
 run-api:
@@ -77,11 +87,11 @@ contracts:
 	rm -rf $(CONTRACTS_TS)
 	cargo test -q -p chisel-contracts export_bindings
 
-test:
+test: wasm
 	cargo test --workspace
 	pnpm test
 
-check:
+check: wasm
 	cargo fmt --all
 	pnpm check:fix:all
 	pnpm check:markdown:fix
@@ -101,7 +111,7 @@ audit:
 	fi
 	pnpm audit --prod
 
-build:
+build: wasm
 	cargo build --release -p chisel-api -p chisel-database
 	pnpm --filter @chisel/web build
 

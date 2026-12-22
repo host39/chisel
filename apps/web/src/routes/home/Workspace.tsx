@@ -1,9 +1,9 @@
 import type { Camera, HomeOption, PhotoResponse, ProjectResponse } from "@chisel/contracts";
 import { ApiError } from "@web/api/client";
-import { keepOption, listOptions } from "@web/api/routes/design";
-import { addPhoto, listPhotos, type Purpose, removePhoto } from "@web/api/routes/photos";
+import type { Purpose } from "@web/api/routes/photos";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
+import { homeApi } from "@web/homes";
 import { HomeContext } from "@web/routes/home/home";
 import { useLibrary } from "@web/routes/home/Library";
 import { Navigation } from "@web/routes/home/Navigation";
@@ -59,7 +59,10 @@ function Opened({ home }: { home: ProjectResponse }) {
   useEffect(() => {
     if (load !== "loading") return;
     const controller = new AbortController();
-    Promise.all([listPhotos(home.id, controller.signal), listOptions(home.id, controller.signal)])
+    Promise.all([
+      homeApi().listPhotos(home.id, controller.signal),
+      homeApi().listOptions(home.id, controller.signal),
+    ])
       .then(([photos, saved]) => {
         if (controller.signal.aborted) return;
         setFiles(photos);
@@ -82,7 +85,7 @@ function Opened({ home }: { home: ProjectResponse }) {
     setActive(option.id);
   }
   async function keep(option: HomeOption) {
-    await keepOption(home.id, option.id);
+    await homeApi().keepOption(home.id, option.id);
     setOptions((previous) => previous.map((other) => ({ ...other, kept: other.id === option.id })));
     setActive(option.id);
   }
@@ -103,7 +106,7 @@ function Opened({ home }: { home: ProjectResponse }) {
       const content = await prepare(file, purpose);
       if (replaced && !(await remove(replaced))) return;
       setBusy(true);
-      const photo = await addPhoto(home.id, purpose, content);
+      const photo = await homeApi().addPhoto(home.id, purpose, content);
       setFiles((previous) => [photo, ...previous]);
       return photo;
     } catch (reason) {
@@ -118,7 +121,7 @@ function Opened({ home }: { home: ProjectResponse }) {
     setBusy(true);
     setError("");
     try {
-      await removePhoto(home.id, file.id);
+      await homeApi().removePhoto(home.id, file.id);
       setFiles((previous) => previous.filter((other) => other.id !== file.id));
       if (reference === file.id) attach(undefined);
       return true;

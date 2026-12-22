@@ -16,6 +16,8 @@ The workflow keeps artifacts for 14 days. It does not publish a release or deplo
 
 If the connection fails, check the API address, TLS certificate and exact CORS origin. Confirm that the device can reach the server on its current network. Retry or use Back to change the address. Reopening the app after the process ends starts at server selection.
 
+The app opens [encrypted homes](./env.md#end-to-end-encryption) with the sign-in password, passphrase or recovery key. Security keys work in the browser only.
+
 ## Check the Phone Workflow
 
 - Save an option in the browser. Open it on the phone and check the same rooms, dimensions and changes. Rotate the phone and inspect the scene by touch.
@@ -25,11 +27,12 @@ If the connection fails, check the API address, TLS certificate and exact CORS o
 
 ## Build Locally
 
-Use Linux with Node.js from `.nvmrc`, the repository's pnpm version, JDK 21, `zip` and the Android SDK command-line tools. Set `ANDROID_HOME` to the SDK root. Run these commands from the repository root.
+Use Linux with Node.js from `.nvmrc`, the repository's pnpm version, JDK 21, Rust stable, `zip` and the Android SDK command-line tools. Set `ANDROID_HOME` to the SDK root. Run these commands from the repository root.
 
 ```bash
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 pnpm install --frozen-lockfile
+make tools
 bash apps/apk/build.sh
 ```
 

@@ -11,6 +11,7 @@ test -f "$platform" && test -x "$tools/d8" || {
     exit 1
 }
 
+make wasm
 pnpm --filter @chisel/web build
 cd apps/apk
 mkdir -p out

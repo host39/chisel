@@ -2,6 +2,8 @@
 
 Connect a trusted local MCP client to the Chisel account whose homes you want to review. The optional stdio bridge signs in to the existing API and handles the session in memory. You never need to copy a bearer token. The bridge makes no model calls. Your client can send tool results to its own model provider, including private notes and images. Check its data policy and tool approvals first.
 
+Assistants cannot use an account with [end-to-end encryption](../adr/012-end-to-end-encryption.md) turned on. The server has nothing it could show them.
+
 ## Build the local bridge
 
 Use a Chisel server with [password sign-in](../env.md#enable-password-sign-in) enabled. Create the account through Chisel first. Use a non-administrator account where possible. From a trusted checkout with the repository's Node 22 and pnpm versions, run these commands before providing any credentials.
@@ -36,7 +38,7 @@ For another trusted stdio client, launch `node` with the absolute program path a
 
 ## Session lifetime
 
-Each process signs in separately. The session has the account's full API permissions. The bridge forwards only MCP messages to `POST /mcp` and keeps the session out of standard output and logs. It attempts sign-out on input closure, SIGINT, SIGTERM and SIGHUP. If the process is killed or sign-out fails, revoke the session through [RSAuth session management](https://github.com/atb00ker/rsauth/blob/2cf12dc00de6491a731037f6212d16d6ee1523e8/docs/reference.md). Restart the connection after expiration. Chisel leaves RSAuth's scoped access tokens off, and the bridge does not take one.
+Each process signs in separately. The session has the account's full API permissions. The bridge forwards only MCP messages to `POST /mcp` and keeps the session out of standard output and logs. It attempts sign-out on input closure, SIGINT, SIGTERM and SIGHUP. If the process is killed or sign-out fails, revoke the session through [RSAuth session management](https://github.com/atb00ker/rsauth/blob/b80c6272c04650b304233bba5216b028e7eca7e2/docs/reference.md). Restart the connection after expiration. Chisel leaves RSAuth's scoped access tokens off, and the bridge does not take one.
 
 Chisel also serves stateless Streamable HTTP directly to trusted clients supporting JSON responses and an Authorization header. The local development bypass applies to that endpoint. Never expose a bypass server to the network. A request carrying an Origin header must match an explicit entry in `CORS_ALLOWED_ORIGINS`.
 

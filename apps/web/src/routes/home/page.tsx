@@ -1,8 +1,9 @@
 import { ApiError } from "@web/api/client";
-import { authenticate, connection, signOut } from "@web/api/routes/auth";
+import { type Account, authenticate, connection, signOut } from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { API_URL, isAndroidClient } from "@web/config";
+import { EncryptionGate } from "@web/encryption/Gate";
 import { Library } from "@web/routes/home/Library";
 import { type SubmitEvent, useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
@@ -13,11 +14,11 @@ export default function SignInGate() {
   const [status, setStatus] = useState<Status>("checking");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState("");
+  const [account, setAccount] = useState<Account>();
   useEffect(() => {
     const expired = () => {
       setStatus("login");
-      setName("");
+      setAccount(undefined);
       setMessage("Your session ended. Sign in again.");
     };
     window.addEventListener("chisel:expired", expired);
@@ -50,12 +51,12 @@ export default function SignInGate() {
     setBusy(true);
     setMessage("");
     try {
-      const display = await authenticate(
+      const signedIn = await authenticate(
         String(form.get("username")).trim(),
         String(form.get("password")),
         setup ? String(form.get("setupToken")).trim() : undefined
       );
-      setName(display);
+      setAccount(signedIn);
       setStatus("connected");
     } catch (error) {
       setMessage(authError(error, setup));
@@ -71,16 +72,18 @@ export default function SignInGate() {
     } catch {
       setMessage("Signed out here. Couldn’t confirm server revocation.");
     } finally {
-      setName("");
+      setAccount(undefined);
       setStatus("login");
       setBusy(false);
     }
   }
   if (status === "local" || status === "connected")
     return (
-      <Library account={{ name, logout, busy }}>
-        <Outlet />
-      </Library>
+      <EncryptionGate account={account} signOut={logout}>
+        <Library account={{ name: account?.name ?? "", logout, busy }}>
+          <Outlet />
+        </Library>
+      </EncryptionGate>
     );
   if (status === "checking") {
     return (

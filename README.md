@@ -38,11 +38,12 @@ Logos, icons, colours and usage rules are in [docs/brand](docs/brand/README.md).
 Use Rust stable with Clippy and rustfmt, Node.js 22, pnpm 10, Make, and Docker Compose. Use a disposable local database for setup and integration tests.
 
 ```sh
+make tools
 make setup
 make dev
 ```
 
-Open <http://localhost:4000> and check the API status. The server listens on port 3000. Run `make check` for workspace checks and `bash scripts/test-bruno.sh` for HTTP tests. See [configuration](docs/env.md) and [container deployment](docs/deployment-container.md).
+`make tools` installs the WebAssembly target and the `wasm-bindgen` CLI once. Open <http://localhost:4000> and check the API status. The server listens on port 3000. Run `make check` for workspace checks and `bash scripts/test-bruno.sh` for HTTP tests. See [configuration](docs/env.md) and [container deployment](docs/deployment-container.md).
 
 ## Package Map
 
@@ -52,6 +53,8 @@ Open <http://localhost:4000> and check the API status. The server listens on por
 | `apps/apk` | `app.host39.chisel` | Android WebView host, camera and file selection |
 | `apps/web` | `@chisel/web` | Rsbuild and React Router SPA |
 | `packages/core` | `chisel-core` | Domain entities, services, ports, shared errors and types |
+| `packages/render` | `chisel-render` | Room pictures, change masks and photo cleaning, on the server and on the device |
+| `packages/wasm` | `chisel-wasm` + `@chisel/wasm` | The rules and `chisel-render` as WebAssembly for [encrypted accounts](docs/adr/012-end-to-end-encryption.md) |
 | `packages/database` | `chisel-database` | Postgres pool, env, migrations, seed, sqlx repositories |
 | `packages/middleware` | `chisel-middleware` | CORS, auth guard (real authentication: rsauth, [ADR-005](./docs/adr/005-authentication-with-rsauth.md)), error handler, request id, request logger |
 | `packages/logger` | `chisel-logger` | tracing subscriber (readable locally, JSON elsewhere) |

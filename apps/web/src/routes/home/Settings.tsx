@@ -2,6 +2,8 @@ import type { Recipient } from "@chisel/contracts";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { recipientName, useRecipients } from "@web/components/Recipients";
 import { isAndroidClient } from "@web/config";
+import { useEncryption } from "@web/encryption/context";
+import { EncryptionSettings } from "@web/encryption/EncryptionSettings";
 import { accents } from "@web/routes/home/accent";
 import { useLibrary } from "@web/routes/home/Library";
 import { Navigation } from "@web/routes/home/Navigation";
@@ -47,6 +49,7 @@ function names(...recipients: (Recipient | null | undefined)[]) {
 export function Settings() {
   const { account, accent, setAccent } = useLibrary();
   const roles = useRecipients();
+  const { session, store } = useEncryption();
   const jobs = [
     ["Conversation", roles?.chat],
     ["Floor Plans And Your Photos", roles?.vision],
@@ -85,11 +88,22 @@ export function Settings() {
         <Line label="Your Photos">{names(roles?.vision, roles?.image)}</Line>
         <Line label="Your Requests And Notes">{names(roles?.chat)}</Line>
         <Line label="Pictures Of Your Rooms">{names(roles?.image)}</Line>
-        <Line label="Outside Assistants">Connect with your Chisel account over MCP</Line>
+        <Line label="Outside Assistants">
+          {store ? "Off while encryption is on" : "Connect with your Chisel account over MCP"}
+        </Line>
         <Line label="Delete Uploads With The Home">Always</Line>
       </Chapter>
+      {session?.offered && (
+        <Chapter
+          number="03"
+          title="Encryption"
+          about="For the whole account, on every device. Your sign-in stays the same."
+        >
+          <EncryptionSettings />
+        </Chapter>
+      )}
       <Chapter
-        number="03"
+        number={session?.offered ? "04" : "03"}
         title="Appearance"
         about={isAndroidClient ? "Until you close the app." : "Saved in this browser."}
       >
@@ -113,7 +127,11 @@ export function Settings() {
         </div>
       </Chapter>
       {account.name && (
-        <Chapter number="04" title="Account" about="Your session on this server.">
+        <Chapter
+          number={session?.offered ? "05" : "04"}
+          title="Account"
+          about="Your session on this server."
+        >
           <div className="row setting">
             <span className="font-medium">{account.name}</span>
             <button

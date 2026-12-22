@@ -54,7 +54,8 @@ On `SIGTERM` the server stops accepting connections, gives in-flight requests 8 
 
 ```bash
 pnpm install --frozen-lockfile
+make tools wasm
 PUBLIC_API_URL=https://api.example.com pnpm --filter @chisel/web build
 ```
 
-Serve `apps/web/dist` from a static host with a fallback to `index.html` for client-side routes. Add the web origin (`https://app.example.com`) to the API's `CORS_ALLOWED_ORIGINS`.
+`make tools` installs the WebAssembly target and `wasm-bindgen` for the encryption code. Serve `apps/web/dist` from a static host with a fallback to `index.html` for client-side routes. Add the web origin (`https://app.example.com`) to the API's `CORS_ALLOWED_ORIGINS`.

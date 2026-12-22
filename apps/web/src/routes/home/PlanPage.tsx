@@ -1,10 +1,9 @@
 import type { HomeOption, LayoutDto } from "@chisel/contracts";
-import { importLayout, readPlan } from "@web/api/routes/design";
-import { confirmPlan, correctPlan } from "@web/api/routes/planReview";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Photo } from "@web/components/Photo";
 import { recipientName, useRecipients } from "@web/components/Recipients";
 import { Icon } from "@web/components/Studio";
+import { homeApi } from "@web/homes";
 import { useHome } from "@web/routes/home/home";
 import { Disclaimer, Navigation, Notice } from "@web/routes/home/Navigation";
 import { sequence } from "@web/routes/home/options";
@@ -95,7 +94,7 @@ function usePlanAnswers(root: HomeOption) {
         answer: text,
         apply: note && settleNote(note, {}),
       };
-      const reading = await correctPlan(home.id, root.id, { role, answers: updated });
+      const reading = await homeApi().correctPlan(home.id, root.id, { role, answers: updated });
       setAnswers(updated);
       settle([...settled, next]);
       setLayout(
@@ -110,7 +109,7 @@ function usePlanAnswers(root: HomeOption) {
     return work("Building your home…", async () => {
       const decision =
         guesses || !answers.length ? { layout: null, answers: [] } : { layout, answers };
-      save(await confirmPlan(home.id, root.id, decision));
+      save(await homeApi().confirmPlan(home.id, root.id, decision));
       navigate(path.home(home.id));
       window.scrollTo(0, 0);
     });
@@ -516,12 +515,12 @@ function Replace({ busy, work }: { busy: boolean; work: Answers["work"] }) {
   const navigate = useNavigate();
   async function read(next: File) {
     if (isSvg(next)) {
-      save(await importLayout(home.id, await readSvg(next)));
+      save(await homeApi().importLayout(home.id, await readSvg(next)));
     } else {
       const photo = await upload(next, "plan", plan);
       if (!photo) return;
       if (!vision) throw new Error("Plan saved. This server has no AI connection to read it.");
-      save(await readPlan(home.id, photo.id));
+      save(await homeApi().readPlan(home.id, photo.id));
     }
     navigate(path.plan(home.id), { replace: true });
   }
