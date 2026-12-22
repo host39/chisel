@@ -25,7 +25,7 @@ Readings support up to 60 rectangular rooms. An image model can miss rooms, labe
 - **Any other question.** **Keep As Read** accepts the reading. **Type An Answer** sends your answer to the named model with the layout, the questions and your earlier answers. Vision also receives the original plan image when it is still available. A replacement image is never substituted. Chat can review the layout without an image.
 - **Anything Else To Fix?** Describe another mistake in your own words and choose **Show The Correction**.
 
-**Build My Home** saves the checked layout as a new option that remembers the original reading. **Keep My Guesses** saves it with the remaining assumptions and makes no model call. **Skip For Now** opens the home as it was read, and the numbered rooms stay marked. Unsaved answers are lost if you leave the page.
+**Build My Home** saves the checked layout as a new option that remembers the original reading. **Keep My Guesses** saves it with the remaining assumptions and makes no model call. **Skip For Now** moves to the next note. Unsaved answers are lost if you leave the page.
 
 To correct a home later, choose **See All** beside the options, then **Correct The Plan**. A corrected layout starts a fresh comparison history. Earlier options keep their designs.
 

@@ -11,10 +11,15 @@ export type OpenHome = {
   /** Add an option that was just made and continue from it. */
   save: (option: HomeOption) => void;
   keep: (option: HomeOption) => Promise<void>;
-  photographed: (options: string[], camera: Camera) => void;
+  photographed: (option: string, camera: Camera) => void;
   plan?: PhotoResponse;
   references: PhotoResponse[];
-  upload: (file: File, purpose: Purpose) => Promise<PhotoResponse | undefined>;
+  /** Asks before it removes a photo that the new one replaces. */
+  upload: (
+    file: File,
+    purpose: Purpose,
+    replaced?: PhotoResponse
+  ) => Promise<PhotoResponse | undefined>;
   /** Asks first. False when the photo is still there. */
   remove: (file: PhotoResponse) => Promise<boolean>;
   busy: boolean;

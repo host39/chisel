@@ -102,6 +102,8 @@ export function HomeEditor({
       aria-labelledby="editor-heading"
       className="panel"
       onCancel={(event) => {
+        // Closing the file chooser also sends a cancel event here.
+        if (event.target !== ref.current) return;
         event.preventDefault();
         if (!saving) close();
       }}

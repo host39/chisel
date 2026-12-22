@@ -374,6 +374,7 @@ export default function Scene({
       height: `${max.y - min.y}px`,
     });
   });
+  const choose = useEffectEvent((room: number) => select(room));
   const labels = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
@@ -500,7 +501,7 @@ export default function Scene({
         camera
       );
       const hit = ray.intersectObjects(model.children, false)[0];
-      if (hit) select(hit.object.userData.room);
+      if (hit) choose(hit.object.userData.room);
     };
     target.addEventListener("pointerdown", down);
     target.addEventListener("pointerup", pick);
@@ -516,7 +517,7 @@ export default function Scene({
       light.shadow.dispose();
       renderer.dispose();
     };
-  }, [rooms, changes, selected, select, view]);
+  }, [rooms, changes, selected, view]);
   // Pins can appear or move without a new model.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these values place the pins.
   useEffect(() => void redraw.current?.(), [spot?.room, spot?.side, highlight, notes.length]);

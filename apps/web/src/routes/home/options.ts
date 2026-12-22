@@ -130,9 +130,11 @@ export function sequence(option: HomeOption, options: HomeOption[]) {
 export function comparable(option: HomeOption, options: HomeOption[]) {
   const [root] = sequence(option, options);
   if (!root) return [];
-  return options.filter(
-    (other) => other.id !== option.id && sequence(other, options)[0]?.id === root.id
-  );
+  const related = new Set([root.id]);
+  // Oldest first, so a parent always comes before the options made from it.
+  for (const { id, parent } of [...options].reverse())
+    if (parent && related.has(parent)) related.add(id);
+  return options.filter(({ id }) => id !== option.id && related.has(id));
 }
 
 /** Options from the same parent that try something else in the same spot. */

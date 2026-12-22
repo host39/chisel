@@ -56,7 +56,7 @@ function Answer({ option, current }: { option: HomeOption; current: boolean }) {
   const { home, options } = useHome();
   const change = latestChange(option, options);
   const room = option.layout.rooms[change.room]?.name;
-  const other = counterpart(option, options);
+  const other = current && counterpart(option, options);
   const name = optionLetter(option, options);
   const view = viewOf(change);
   return (

@@ -76,7 +76,10 @@ export function Panel({
       className={`panel ${wide ? "wide" : ""} ${plain ? "plain" : ""}`}
       ref={ref}
       aria-label={title}
-      onCancel={close}
+      onCancel={(event) => {
+        // A file chooser or a dialog inside this one also sends its cancel event here.
+        if (event.target === ref.current) close();
+      }}
       onClick={(event) => {
         if (event.target === ref.current) close();
       }}
