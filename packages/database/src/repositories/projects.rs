@@ -45,7 +45,8 @@ impl ProjectRepository for SqlxProjects {
             saved_view: Option<sqlx::types::Json<chisel_core::SavedCamera>>,
             has_plan: bool,
             option_count: i32,
-            rooms: Option<sqlx::types::Json<Vec<chisel_core::Room>>>,
+            updated: String,
+            model: Option<sqlx::types::Json<chisel_core::Design>>,
         }
         let rows = sqlx::query_as::<_, Cover>(
             "SELECT p.id,
@@ -57,11 +58,13 @@ impl ProjectRepository for SqlxProjects {
                 EXISTS (SELECT 1 FROM photos WHERE project_id=p.id AND purpose='plan') AS has_plan,
                 (SELECT count(*)::int FROM design_options
                  WHERE project_id=p.id AND NOT pending) AS option_count,
-                latest.rooms
+                to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated,
+                latest.model
              FROM projects p
              LEFT JOIN LATERAL (
-                 SELECT id,model #> '{layout,rooms}' AS rooms FROM design_options
-                 WHERE project_id=p.id AND NOT pending ORDER BY created_at DESC,id LIMIT 1
+                 SELECT id,model FROM design_options
+                 WHERE project_id=p.id AND NOT pending
+                 ORDER BY id IS NOT DISTINCT FROM p.kept_option DESC,created_at DESC,id LIMIT 1
              ) latest ON TRUE
              WHERE p.owner_id IS NOT DISTINCT FROM $1
              ORDER BY p.updated_at DESC,p.id",
@@ -72,13 +75,18 @@ impl ProjectRepository for SqlxProjects {
         .map_err(|e| DomainError::internal("database.projects.covers.failed", e))?;
         Ok(rows
             .into_iter()
-            .map(|row| chisel_core::ProjectCover {
-                id: row.id,
-                cover_photo: row.cover_photo,
-                saved_view: row.saved_view.map(|view| view.0),
-                has_plan: row.has_plan || row.option_count > 0,
-                option_count: row.option_count,
-                rooms: row.rooms.map(|rooms| rooms.0).unwrap_or_default(),
+            .map(|row| {
+                let design = row.model.map(|model| model.0);
+                chisel_core::ProjectCover {
+                    id: row.id,
+                    open_notes: design.as_ref().map_or(0, chisel_core::Design::open_notes),
+                    updated: row.updated,
+                    cover_photo: row.cover_photo,
+                    saved_view: row.saved_view.map(|view| view.0),
+                    has_plan: row.has_plan || row.option_count > 0,
+                    option_count: row.option_count,
+                    rooms: design.map(|d| d.layout.rooms).unwrap_or_default(),
+                }
             })
             .collect())
     }

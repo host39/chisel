@@ -31,7 +31,7 @@ export const ErrorView: FC<ErrorViewProps> = ({ onRetry }) => {
         <Button onClick={onRetry} variant="blue">
           Try again
         </Button>
-        <Button onClick={() => navigate(path.home)} variant="white">
+        <Button onClick={() => navigate(path.homes)} variant="white">
           Go home
         </Button>
       </div>

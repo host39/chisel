@@ -18,10 +18,10 @@ From the repository root, run `node examples/room-study/build-review.mjs` once t
 ## Try the Plan on Web and Android
 
 1. Save [the SVG file](./plan.svg) to your device. On GitHub, choose **Download raw file**. Keep the `.svg` extension.
-2. Open your Chisel web client or [run it locally](../../README.md#local-development). Sign in, choose **Start a New Home**, enter a name and choose **Create Home**. Leave the image upload empty.
-3. Under **Your Floor Plan**, choose **Import SVG** and select `plan.svg`. The client reads the drawing locally and saves the layout to the server. This step needs no model connection.
-4. Switch between **Plan** and **3D**. Select **Guest bath** and check for a north window and a south door. Choose **Room Preview** and set **Facing** to north.
-5. On Android, [install the debug app and connect to the same HTTPS API](../../docs/android.md). Sign in with the same account and reopen the saved home. Check the same room sizes and options. To test importing directly on Android, create another home, tap **Import SVG** and select the file from Downloads.
+2. Open your Chisel web client or [run it locally](../../README.md#local-development). Sign in, choose **Start A New Home** and enter a name.
+3. Choose **Choose File** and select `plan.svg`. The client reads the drawing locally and saves the layout to the server. This step needs no model connection.
+4. Select **Guest bath** and check for a north window and a south door. Choose **Take A Photo Here** and face north.
+5. On Android, [install the debug app and connect to the same HTTPS API](../../docs/android.md). Sign in with the same account and reopen the saved home. Check the same room sizes and options. To test importing directly on Android, create another home, tap **Choose File** and select the file from Downloads.
 
 The exterior wall centerlines span 7 × 5.6 m. The drawing specifies one millimetre per SVG unit. Expect three windows, three internal doors and one entrance. Each internal door appears in both adjoining rooms.
 
@@ -34,15 +34,15 @@ The exterior wall centerlines span 7 × 5.6 m. The drawing specifies one millime
 
 ## Try an Edit
 
-With [chat configured](../../docs/env.md#ai-connections), select **Guest bath** and send one request at a time. Choose **Preview**, check the placement or color, then choose **Save Option** before the next request.
+With [chat configured](../../docs/env.md#ai-connections), select **Guest bath** and send one request at a time. Check the placement or color in the home, then choose **Save As Option** before the next request.
 
 1. “Center a white sink under the north window, 576 mm wide and 454 mm deep.”
 2. “Paint the north wall sage green.”
 3. “Change only the north wall to warm terracotta.”
 
-Open **Room Preview** facing north. Compare the two paint options using **Slider** or **Side by Side**. In **Living**, try “Give the west wall a sage and cream trellis.” See [finishes and decorations](../../docs/product/room-finishes.md) for other requests.
+Choose **Take A Photo Here** facing north. Compare the two paint options using **Slider** or **Side By Side**. In **Living**, try “Give the west wall a sage and cream trellis.” See [finishes and decorations](../../docs/product/room-finishes.md) for other requests.
 
-Check the named recipients before sending a request or choosing **Make AI Photo**. Model calls may cost money. The prompts are examples and results vary. The server can reject a misaligned image and keep the plain preview.
+Check the named recipients before sending a request or choosing **Make AI Photo**. Model calls may cost money. The prompts are examples and results vary. The server can reject a misaligned image and keep the plain picture.
 
 ## Sources and Limits
 

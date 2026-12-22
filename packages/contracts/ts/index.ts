@@ -89,12 +89,14 @@ export const photoSchema = z.object({
   purpose: z.enum(["plan", "reference"]),
 }) satisfies z.ZodType<PhotoResponse>;
 
+import type { CameraDto } from "@contracts/generated/CameraDto";
 import type { LayoutDto } from "@contracts/generated/LayoutDto";
+import type { MarkResponse } from "@contracts/generated/MarkResponse";
 import type { OpeningDto } from "@contracts/generated/OpeningDto";
 import type { OptionResponse } from "@contracts/generated/OptionResponse";
 import type { RoomDto } from "@contracts/generated/RoomDto";
 
-export type { LayoutDto, OpeningDto, OptionResponse, RoomDto };
+export type { CameraDto, LayoutDto, MarkResponse, OpeningDto, OptionResponse, RoomDto };
 export const openingSchema = z.strictObject({
   side: z.enum(["north", "east", "south", "west"]),
   kind: z.enum(["window", "door", "passage"]),
@@ -164,6 +166,14 @@ export const planDecisionSchema = z.strictObject({
   answers: answersSchema,
 }) satisfies z.ZodType<PlanDecision>;
 
+export const sideSchema = z.enum(["north", "east", "south", "west"]);
+export type Side = z.infer<typeof sideSchema>;
+export const cameraSchema = z.object({
+  room: z.number().int().nonnegative(),
+  side: sideSchema,
+}) satisfies z.ZodType<CameraDto>;
+export type Camera = z.infer<typeof cameraSchema>;
+
 export const optionSchema = z.object({
   review: planReviewSchema.optional(),
   changes: z.array(changeSchema),
@@ -172,7 +182,20 @@ export const optionSchema = z.object({
   source: z.string(),
   summary: z.string(),
   layout: layoutSchema,
+  author: z.enum(["plan", "conversation", "assistant", "sample"]),
+  request: z.string().nullable(),
+  created: z.string(),
+  kept: z.boolean(),
+  views: z.array(cameraSchema),
 }) satisfies z.ZodType<OptionResponse>;
+export type HomeOption = z.infer<typeof optionSchema>;
+
+const pointSchema = z.tuple([z.number(), z.number()]);
+export const markSchema = z.object({
+  change: z.number().int().nonnegative(),
+  pin: pointSchema,
+  outline: z.array(pointSchema),
+}) satisfies z.ZodType<MarkResponse>;
 
 import type { ProjectCoverResponse } from "@contracts/generated/ProjectCoverResponse";
 
@@ -184,12 +207,14 @@ export const projectCoverSchema = z.object({
     .object({
       option: z.uuid(),
       room: z.number().int().nonnegative(),
-      side: z.enum(["north", "east", "south", "west"]),
+      side: sideSchema,
     })
     .nullable()
     .default(null),
   roomCount: z.number().int().nonnegative(),
   optionCount: z.number().int().nonnegative(),
   hasPlan: z.boolean(),
+  openNotes: z.number().int().nonnegative(),
+  updatedAt: z.string(),
   rooms: z.array(z.object({ x: z.number(), y: z.number(), width: z.number(), depth: z.number() })),
 }) satisfies z.ZodType<ProjectCoverResponse>;

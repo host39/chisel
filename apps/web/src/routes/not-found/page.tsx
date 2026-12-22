@@ -25,7 +25,7 @@ const NotFoundPage: FC = () => {
         The page you are looking for does not exist or may have been moved.
       </p>
       <div className="mt-6 flex justify-center">
-        <Button onClick={() => navigate(path.home)} variant="blue">
+        <Button onClick={() => navigate(path.homes)} variant="blue">
           Back to home
         </Button>
       </div>

@@ -130,7 +130,13 @@ pub(super) async fn interpret(
     let next = original.design.edited(change)?;
     projects
         .0
-        .propose(home.id(), original.id, &summary, &next)
+        .propose(
+            home.id(),
+            original.id,
+            &summary,
+            &next,
+            Some(input.instruction.trim()),
+        )
         .await
 }
 
@@ -234,6 +240,10 @@ mod tests {
         .await;
         assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
         assert_eq!(reply.body["data"]["changes"][0]["pattern"], "stripes");
+        assert_eq!(
+            reply.body["data"]["request"],
+            "Stripe the north wall in two greens"
+        );
         assert!(
             reply.body["data"]["summary"]
                 .as_str()
@@ -261,11 +271,32 @@ mod tests {
             .await?;
         assert_eq!(approved.design.changes[0].pattern, Some(Pattern::Checker));
         assert_eq!(approved.parent, Some(base.id));
+        assert_eq!(approved.author, "assistant");
+        assert!(approved.request.is_none());
         assert!(
             projects.0.designs(home.id()).await?[1]
                 .design
                 .changes
                 .is_empty()
+        );
+        let changed = format!("/projects/{id}/options/{}", approved.id);
+        let request = |request: axum::http::request::Builder| {
+            send(app.clone(), request.body(Body::empty()).unwrap())
+        };
+        let marks = request(Request::get(format!("{changed}/marks/0/north"))).await;
+        assert_eq!(marks.status, StatusCode::OK, "{}", marks.body);
+        assert_eq!(marks.body["items"][0]["change"], 0);
+        let kept = request(Request::put(format!("{changed}/keep"))).await;
+        assert_eq!(kept.status, StatusCode::NO_CONTENT);
+        let unknown = format!("/projects/{id}/options/{id}/keep");
+        assert_eq!(
+            request(Request::put(unknown)).await.status,
+            StatusCode::NOT_FOUND
+        );
+        let options = projects.0.designs(home.id()).await?;
+        assert_eq!(
+            options.iter().map(|option| option.kept).collect::<Vec<_>>(),
+            [true, false]
         );
         projects.delete(&id).await?;
         Ok(())

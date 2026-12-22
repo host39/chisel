@@ -42,6 +42,35 @@ pub struct OptionResponse {
     pub source: String,
     pub summary: String,
     pub layout: LayoutDto,
+    /// `plan`, `conversation`, `assistant` or `sample`.
+    pub author: String,
+    /// The person's own words when they asked for this change in the conversation.
+    pub request: Option<String>,
+    /// UTC, RFC 3339.
+    pub created: String,
+    /// The person chose to keep this option over the newest one.
+    pub kept: bool,
+    /// Cameras with a saved photograph, newest first.
+    pub views: Vec<CameraDto>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct CameraDto {
+    pub room: i32,
+    pub side: String,
+}
+
+/// Where a change shows in a fixed room view. Points are thousandths of the
+/// picture from its top left corner.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct MarkResponse {
+    /// Index in the option's list of changes.
+    pub change: usize,
+    /// A visible point of the change, for its numbered pin.
+    pub pin: [u16; 2],
+    pub outline: Vec<[u16; 2]>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]

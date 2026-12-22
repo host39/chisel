@@ -2,11 +2,13 @@ import { ApiError } from "@web/api/client";
 import { authenticate, connection, signOut } from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { API_URL, isAndroidClient } from "@web/config";
-import { Homes } from "@web/routes/home/Homes";
+import { Library } from "@web/routes/home/Library";
 import { type SubmitEvent, useEffect, useState } from "react";
+import { Outlet } from "react-router-dom";
 
 type Status = "checking" | "unavailable" | "setup" | "login" | "local" | "connected";
-export default function HomePage() {
+/** Shows the pages to a signed-in person and the sign-in form to everyone else. */
+export default function SignInGate() {
   const [status, setStatus] = useState<Status>("checking");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,7 +76,11 @@ export default function HomePage() {
     }
   }
   if (status === "local" || status === "connected")
-    return <Homes name={name} logout={logout} busy={busy} />;
+    return (
+      <Library account={{ name, logout, busy }}>
+        <Outlet />
+      </Library>
+    );
   return (
     <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-sm flex-col justify-center">
       <PageTitle />
@@ -120,7 +126,7 @@ function LoginForm({
 }) {
   return (
     <form onSubmit={submit} className="grid gap-5">
-      <h1 className="display">{setup ? "Set up Chisel" : "Sign in"}</h1>
+      <h1 className="display">{setup ? "Set Up Chisel" : "Sign In"}</h1>
       <label>
         Username
         <input className="field" autoComplete="username" name="username" required />
@@ -138,7 +144,7 @@ function LoginForm({
       </label>
       {setup && (
         <label>
-          Server setup token
+          Server Setup Token
           <input className="field" autoComplete="off" name="setupToken" type="password" required />
         </label>
       )}

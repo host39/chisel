@@ -17,6 +17,16 @@ const paths = {
   upload: "M12 16V4M7 9l5-5 5 5M3 14v6h18v-6",
   archive: "M3 4h18v4H3zM5 8v12h14V8m-9 4h4",
   home: "M3 11l9-8 9 8M5 10v11h14V10m-9 11v-7h4v7",
+  turnLeft: "M4 4v6h6M4.6 10a8 8 0 1 1-.6 5",
+  turnRight: "M20 4v6h-6M19.4 10a8 8 0 1 0 .6 5",
+  photo: "M20 11V4H4v16h9M4 16l4-4 4 4 3-4M18 15v6m-3-3h6M10 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
+  compare: "M3 4h18v16H3zM12 4v16",
+  star: "m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z",
+  spark: "M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z",
+  download: "M12 4v12m-5-5 5 5 5-5M4 20h16",
+  check: "m5 12 5 5 9-10",
+  file: "M6 3h8l4 4v14H6zM14 3v5h4",
+  lock: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3",
   chat: "M3 4h18v13H9l-6 4zM7 9h10m-10 4h6",
 };
 
@@ -24,6 +34,7 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
   return (
     <svg
       aria-hidden="true"
+      className="shrink-0"
       width={size}
       height={size}
       viewBox="0 0 24 24"
@@ -43,11 +54,14 @@ export function Panel({
   children,
   close,
   wide = false,
+  plain = false,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
   wide?: boolean;
+  /** The content brings its own heading and field. */
+  plain?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -57,13 +71,24 @@ export function Panel({
     return () => dialog?.close();
   }, []);
   return (
-    <dialog className={wide ? "panel wide" : "panel"} ref={ref} aria-label={title} onCancel={close}>
-      <header className="row mb-6">
-        <h2 className="home-title">{title}</h2>
-        <button type="button" className="round" onClick={close} aria-label="Close">
-          <Icon name="close" />
-        </button>
-      </header>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc closes a dialog on its own.
+    <dialog
+      className={`panel ${wide ? "wide" : ""} ${plain ? "plain" : ""}`}
+      ref={ref}
+      aria-label={title}
+      onCancel={close}
+      onClick={(event) => {
+        if (event.target === ref.current) close();
+      }}
+    >
+      {!plain && (
+        <header className="row mb-6">
+          <h2 className="home-title">{title}</h2>
+          <button type="button" className="round" onClick={close} aria-label="Close">
+            <Icon name="close" />
+          </button>
+        </header>
+      )}
       {children}
     </dialog>
   );

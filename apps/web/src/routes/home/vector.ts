@@ -124,6 +124,10 @@ function estimate(scales: number[], marks: Stroke[], rooms: Box[]) {
   return median >= 400 && median <= 50000 ? 1 : 3000 / median;
 }
 
+export function isSvg(file: File) {
+  return file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+}
+
 export async function readSvg(file: File): Promise<LayoutDto> {
   if (file.size > 2 * 1024 * 1024) throw new Error("Use an SVG under 2 MiB.");
   const { parts, labels, mm } = geometry(await file.text());
@@ -143,10 +147,8 @@ export async function readSvg(file: File): Promise<LayoutDto> {
       rooms
     );
   const questions: string[] = [];
-  if (!mm) questions.push("Does the estimated scale match your home?");
   const layout = rooms.map((box, index): RoomDto => {
     const name = readings[index].name;
-    if (!name && questions.length < 18) questions.push(`What is room ${index + 1} used for?`);
     const x = Math.round((box.x - left) * scale),
       y = Math.round((box.y - top) * scale);
     return {

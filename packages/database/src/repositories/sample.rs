@@ -40,8 +40,8 @@ impl SqlxProjects {
             // now() is identical throughout a transaction. Preserve insertion
             // order for the option rail and the latest saved cover camera.
             let id = sqlx::query_scalar::<_, Uuid>(
-                "INSERT INTO design_options(project_id,parent_id,summary,model,created_at)
-                 VALUES ($1,$2,$3,$4,statement_timestamp()) RETURNING id",
+                "INSERT INTO design_options(project_id,parent_id,summary,model,author,created_at)
+                 VALUES ($1,$2,$3,$4,'sample',statement_timestamp()) RETURNING id",
             )
             .bind(project)
             .bind(parent)

@@ -44,6 +44,10 @@ pub struct ProjectCoverResponse {
     pub room_count: usize,
     pub option_count: i32,
     pub has_plan: bool,
+    /// Plan assumptions of the current option that nobody has checked yet.
+    pub open_notes: usize,
+    /// UTC, RFC 3339.
+    pub updated_at: String,
     pub rooms: Vec<RoomOutline>,
 }
 
