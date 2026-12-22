@@ -21,12 +21,17 @@ Encryption is a switch for a whole account, off by default. It uses the vault of
 - **Unlocking.** The sign-in password or a separate passphrase opens the homes, and security keys can be added. A recovery key is required. The app shows it once and asks for its last group. The keys stay in memory, so a reload asks for sign-in again.
 - **Changes in steps.** Turning encryption on or off and replacing the key move one record at a time. The old copy stays until the server has checked that every new one arrived. After an interruption the next sign-in continues, on any device.
 
+- **A server that lies.** A device does not take the server's word for these:
+  - Encryption is off, or nobody has to sign in, although an account here was encrypted. It asks the person and sends nothing until then.
+  - There are homes in plaintext or records with an earlier key, although everything was sealed with the current one before. It asks the person whether to leave them out.
+  - An AI edit used another photo than the person chose. The next room picture would send that photo, so the edit is refused.
+
 ## Consequences
 
 - Losing every way to unlock loses the homes. Neither the server nor its administrator can help.
 - The server still sees the account, how many records it has, which home each belongs to, their kinds, sizes and times, and everything in an AI request while it passes through. The AI provider sees it too.
 - The server delivers the web app, so a person who controls it could deliver a changed one. The Android app contains its own copy.
-- A device notices an older key only when it has seen the newer one. A browser remembers that. The Android app forgets it when it closes. In the same way, a page notices an older version of a record only if it has read the newer one.
+- A device notices an older key, or that the server hides the encryption, only when it has seen the account before. It remembers that by the address of the server and the username until its storage is cleared. In the same way, a page notices an older version of a record only if it has read the newer one.
 - Backups and write-ahead logs from before encryption was turned on keep the plaintext until they expire.
 - The app reads all records of the account into memory, except pictures. Search and lists run on the device.
 - Connected assistants cannot use an encrypted account.

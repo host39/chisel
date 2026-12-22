@@ -46,6 +46,10 @@ export async function loadEncryption() {
     await web.loadVault(
       readFile(join(root, "node_modules/@rsauth/vault/pkg/rsauth_vault_wasm_bg.wasm"))
     );
+    const rules = await readFile(join(root, "node_modules/@chisel/wasm/pkg/chisel_wasm_bg.wasm"));
+    globalThis.fetch = async () =>
+      new Response(rules, { headers: { "Content-Type": "application/wasm" } });
+    await web.loadRules();
     return web;
   } finally {
     await rm(out, { recursive: true });

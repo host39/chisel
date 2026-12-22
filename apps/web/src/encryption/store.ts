@@ -46,6 +46,7 @@ const MAX_PROPOSALS = 20;
 const READ = 50;
 
 type Value<K extends RecordKind> = Extract<HomePart, { kind: K }>["value"];
+type Design = Value<"option">["design"];
 export type Entry<K extends RecordKind = RecordKind> = Head & { kind: K; value: Value<K> };
 
 /** In the format of the server, so times sort as text. */
@@ -64,6 +65,25 @@ function rule<T>(check: () => T) {
   } catch (error) {
     throw error instanceof RuleError ? new ApiError(error.message, 422, error.code) : error;
   }
+}
+
+/**
+ * The design after an edit. The server chooses the change, but not which photo goes with it: the
+ * next room picture sends that photo, so a server could ask for one that nobody meant to send.
+ */
+function editedDesign(design: Design, answer: Design, room: number, reference: string | null) {
+  const known = new Set(design.changes.map((change) => JSON.stringify(change)));
+  const added = answer.changes.at(-1);
+  const kept = answer.changes.slice(0, -1);
+  if (
+    added?.room !== room ||
+    added.reference !== reference ||
+    !kept.every((change) => known.has(JSON.stringify(change)))
+  )
+    throw new ApiError("The server answered with another change. Try again.", 422, "EDIT_REFUSED");
+  const edited = { ...design, changes: answer.changes };
+  rule(() => checkDesign(edited));
+  return edited;
 }
 
 /** Another device changed the record first. */
@@ -415,11 +435,7 @@ export class Store implements HomesApi {
   };
 
   /** A new option becomes the current one. */
-  private async saveOption(
-    home: string,
-    summary: string,
-    design: Value<"option">["design"]
-  ): Promise<HomeOption> {
+  private async saveOption(home: string, summary: string, design: Design): Promise<HomeOption> {
     rule(() => checkDesign(design));
     const id = await this.add(home, {
       kind: "option",
@@ -496,7 +512,7 @@ export class Store implements HomesApi {
               photo: await toBase64(await this.photo(home, reference, "reference")),
             },
     });
-    rule(() => checkDesign(answer.design));
+    const edited = editedDesign(design, answer.design, input.room, reference);
     const id = await this.add(home, {
       kind: "option",
       value: {
@@ -507,7 +523,7 @@ export class Store implements HomesApi {
         created: time(),
         pending: true,
         kept: false,
-        design: answer.design,
+        design: edited,
       },
     });
     return this.shown(this.entries.get(id) as Entry<"option">);

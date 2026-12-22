@@ -65,6 +65,17 @@ export async function sealHomes({ keys }: Session, step: Step) {
   }
 }
 
+/**
+ * What the server holds without the current key: homes in plaintext, and the ids of records with an
+ * earlier key. Once everything was sealed, only a restored backup or a server that lies has any.
+ */
+export async function findUnsealed({ keys }: Pick<Session, "keys">) {
+  const { homes, records } = await encryptedState();
+  const current = keyId(keys);
+  const stale = records.filter(({ kid }) => kid !== current).map(({ id }) => id);
+  return { homes, stale };
+}
+
 /** Seals records again that still have a replaced key. Returns those that no key opens. */
 export async function resealRecords(session: Session, step: Step) {
   const stuck = new Set<string>();

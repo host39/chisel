@@ -139,3 +139,128 @@ test("a changed record is left out and stops turning off", async () => {
   assert.equal(state.ending, null);
   assert.equal(state.sealed.size, 5);
 });
+
+/** The vault of an account as the server stores it. */
+function vaultOf(keys, recovery, epoch = 3) {
+  const slot = web.recoverySlot(keys, web.newSlotId(), "Recovery Key", recovery);
+  const vault = web.createVault(keys, [slot], epoch);
+  const at = "2026-01-02T03:04:05Z";
+  const times = { createdAt: at, updatedAt: at };
+  return {
+    ...vault,
+    ...times,
+    slots: vault.slots.map((slot) => ({ ...slot, ...times, stale: false })),
+  };
+}
+const account = (username, id = home) => ({
+  id,
+  username,
+  name: username,
+  exportKey: new Uint8Array(64),
+});
+
+test("a server cannot take back that an account is encrypted", async () => {
+  const state = server();
+  const recovery = web.newRecoveryKey();
+  assert.equal(await new web.Session(account("never")).check(), "off");
+  assert.equal(web.sawEncryption(), false);
+
+  // Seen once without unlocking.
+  state.vault = vaultOf(next, recovery);
+  assert.equal(await new web.Session(account("locked")).check(), "locked");
+  state.vault = null;
+  await assert.rejects(new web.Session(account("locked")).check(), { name: "Unproven" });
+
+  // Unlocked before, and now with another id for the same name.
+  state.vault = vaultOf(next, recovery);
+  const first = new web.Session(account("Owner"));
+  assert.equal(await first.check(), "locked");
+  await first.unlock({ kind: "recovery_key", recovery });
+  assert.equal(await first.check(), "unlocked");
+  state.vault = vaultOf(next, recovery, 2);
+  await assert.rejects(first.check(), { name: "Rollback" });
+  state.vault = null;
+  const second = new web.Session(account("owner", other));
+  await assert.rejects(second.check(), { name: "Unproven" });
+  assert.equal(web.sawEncryption(), true);
+
+  // The person says that it is true.
+  second.forget();
+  assert.equal(await second.check(), "off");
+});
+
+test("a device knows when everything was sealed", async () => {
+  const state = server();
+  const recovery = web.newRecoveryKey();
+  state.vault = vaultOf(next, recovery);
+  const open = async () => {
+    const opened = new web.Session(account("complete"));
+    await opened.check();
+    await opened.unlock({ kind: "recovery_key", recovery });
+    return opened;
+  };
+  const first = await open();
+  assert.equal(first.complete, false);
+  first.complete = true;
+  assert.equal((await open()).complete, true);
+  first.forget();
+  assert.equal((await open()).complete, false);
+});
+
+test("records with an earlier key can be left out", async () => {
+  const state = await sealedServer();
+  state.plain = new Map([[other, parts().get(home)]]);
+  await web.resealRecords(session, quiet);
+  const head = { id: child, home, version: 9 };
+  Object.assign(state.sealed.get(child), {
+    version: 9,
+    envelope: web.sealPart(old, head, parts().get(child)),
+  });
+  const found = await web.findUnsealed(session);
+  assert.deepEqual(found, { homes: [home], stale: [child] });
+  const store = new web.Store(next, async () => true, new Set(found.stale));
+  await store.refresh();
+  assert.deepEqual(
+    store.damaged.map(({ id }) => id),
+    [child]
+  );
+  assert.equal(store.all("option").length, 1);
+});
+
+test("an AI edit cannot choose the photo that is sent next", async () => {
+  const state = await sealedServer();
+  const store = new web.Store(old, async () => true);
+  await store.refresh();
+  const { design } = parts().get(option).value;
+  const change = {
+    room: 0,
+    kind: "finish",
+    side: "north",
+    color: "#ffffff",
+    width: 4000,
+    depth: 0,
+    height: 2400,
+    offset: 0,
+    reference: null,
+    crop: null,
+  };
+  const ask = (changes, layout = design.layout) => {
+    state.edit = { summary: "White wall", design: { ...design, layout, changes } };
+    return store.editOption(home, option, { room: 0, instruction: "White wall", reference: null });
+  };
+  const before = state.sealed.size;
+  for (const changes of [
+    [],
+    [{ ...change, reference: photo }],
+    [{ ...change, reference: photo }, change],
+    [{ ...change, room: 1 }],
+  ])
+    await assert.rejects(ask(changes), { code: "EDIT_REFUSED" });
+  assert.equal(state.sealed.size, before);
+
+  const layout = { ...design.layout, questions: ["Another plan?"] };
+  const made = await ask([change], layout);
+  assert.equal(state.sealed.size, before + 1);
+  assert.deepEqual(made.layout, design.layout);
+  assert.equal(made.changes.length, 1);
+});
