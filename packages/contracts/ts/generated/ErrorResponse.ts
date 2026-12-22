@@ -3,9 +3,21 @@ import type { JsonValue } from "./serde_json/JsonValue";
 
 /**
  * Body of every failure response (`4xx` and `5xx`).
- *
- * `error` is the human-readable message. Clients can branch on `code`
- * (for example `VALIDATION_ERROR`) and highlight the invalid `field`.
- * `requestId` echoes the X-Request-Id header for support and log correlation.
  */
-export type ErrorResponse = { error: string, code?: string, field?: string, details?: { [key in string]: JsonValue }, requestId?: string, };
+export type ErrorResponse = { 
+/**
+ * Human-readable message.
+ */
+error: string, 
+/**
+ * Machine-readable code, for example `VALIDATION_ERROR`.
+ */
+code?: string, 
+/**
+ * The request field that failed validation.
+ */
+field?: string, details?: { [key in string]: JsonValue }, 
+/**
+ * Echo of the `X-Request-Id` header, for support and log correlation.
+ */
+requestId?: string, };

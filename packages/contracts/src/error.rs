@@ -5,22 +5,22 @@ use serde_json::Value;
 use utoipa::ToSchema;
 
 /// Body of every failure response (`4xx` and `5xx`).
-///
-/// `error` is the human-readable message. Clients can branch on `code`
-/// (for example `VALIDATION_ERROR`) and highlight the invalid `field`.
-/// `requestId` echoes the X-Request-Id header for support and log correlation.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorResponse {
+    /// Human-readable message.
     pub error: String,
+    /// Machine-readable code, for example `VALIDATION_ERROR`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// The request field that failed validation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<Object>)]
     pub details: Option<BTreeMap<String, Value>>,
+    /// Echo of the `X-Request-Id` header, for support and log correlation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
