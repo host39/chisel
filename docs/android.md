@@ -30,10 +30,10 @@ Use Linux with Node.js from `.nvmrc`, the repository's pnpm version, JDK 21, `zi
 ```bash
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 pnpm install --frozen-lockfile
-bash apps/android/build.sh
+bash apps/apk/build.sh
 ```
 
-The [build script](../apps/android/build.sh) builds the web client, checks origin handling, compiles the Java host and verifies the APK certificate and alignment. The result is `apps/android/out/chisel-debug.apk`. See [ADR-011](./adr/011-android-client.md) for the application boundary.
+The [build script](../apps/apk/build.sh) builds the web client, checks origin handling, compiles the Java host and verifies the APK certificate and alignment. The result is `apps/apk/out/chisel-debug.apk`. See [ADR-011](./adr/011-android-client.md) for the application boundary.
 
 ## CI Installation Check
 

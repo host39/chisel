@@ -12,7 +12,7 @@ test -f "$platform" && test -x "$tools/d8" || {
 }
 
 pnpm --filter @chisel/web build
-cd apps/android
+cd apps/apk
 mkdir -p out
 work="$(mktemp -d "$PWD/out/build.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
