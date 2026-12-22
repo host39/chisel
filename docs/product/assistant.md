@@ -36,7 +36,7 @@ For another trusted stdio client, launch `node` with the absolute program path a
 
 ## Session lifetime
 
-Each process signs in separately. The session has the account's full API permissions. The bridge forwards only MCP messages to `POST /mcp` and keeps the session out of standard output and logs. It attempts sign-out on input closure, SIGINT, SIGTERM and SIGHUP. If the process is killed or sign-out fails, revoke the session through [RSAuth session management](https://github.com/atb00ker/rsauth/blob/68aa834a7e79c2d94bea785f98fd305ccb77cde1/docs/reference.md). Restart the connection after expiration. Scoped access tokens need a later RSAuth version.
+Each process signs in separately. The session has the account's full API permissions. The bridge forwards only MCP messages to `POST /mcp` and keeps the session out of standard output and logs. It attempts sign-out on input closure, SIGINT, SIGTERM and SIGHUP. If the process is killed or sign-out fails, revoke the session through [RSAuth session management](https://github.com/atb00ker/rsauth/blob/a9a58dbf7df49645a9029dc4f34cbd503c69746e/docs/reference.md). Restart the connection after expiration. Chisel leaves RSAuth's scoped access tokens off, and the bridge does not take one.
 
 Chisel also serves stateless Streamable HTTP directly to trusted clients supporting JSON responses and an Authorization header. The local development bypass applies to that endpoint. Never expose a bypass server to the network. A request carrying an Origin header must match an explicit entry in `CORS_ALLOWED_ORIGINS`.
 
