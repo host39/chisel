@@ -1,14 +1,13 @@
 use crate::{config::AppState, routes::projects::service};
 use axum::{
     Extension, Json,
-    body::Bytes,
     extract::{DefaultBodyLimit, State},
     http::{StatusCode, header},
     response::IntoResponse,
 };
 use chisel_contracts::{DetailsResponse, ErrorResponse, ListResponse, PhotoResponse};
 use chisel_core::{DomainError, DomainResult, Photo, Purpose};
-use chisel_middleware::{HttpError, PathParams, UserId};
+use chisel_middleware::{HttpError, PathParams, RawBody, UserId};
 use image::{
     DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, codecs::jpeg::JpegEncoder,
 };
@@ -85,12 +84,12 @@ async fn list(
         items: photos.into_iter().map(response).collect(),
     }))
 }
-#[utoipa::path(post,path="/projects/{id}/uploads/{purpose}",tag="photos",params(("id"=String,Path),("purpose"=String,Path)),request_body(content=Vec<u8>,content_type="application/octet-stream"),responses((status=201,body=DetailsResponse<PhotoResponse>),(status=400,body=ErrorResponse),(status=404,body=ErrorResponse),(status=422,body=ErrorResponse),(status=413)))]
+#[utoipa::path(post,path="/projects/{id}/uploads/{purpose}",tag="photos",params(("id"=String,Path),("purpose"=String,Path)),request_body(content=Vec<u8>,content_type="application/octet-stream"),responses((status=201,body=DetailsResponse<PhotoResponse>),(status=400,body=ErrorResponse),(status=404,body=ErrorResponse),(status=422,body=ErrorResponse),(status=413,body=ErrorResponse)))]
 async fn upload(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
     PathParams((id, purpose)): PathParams<(String, String)>,
-    body: Bytes,
+    RawBody(body): RawBody,
 ) -> Result<(StatusCode, Json<DetailsResponse<PhotoResponse>>), HttpError> {
     let projects = service(state, user)?;
     let purpose = Purpose::parse(&purpose)?;
@@ -141,6 +140,19 @@ async fn remove(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::helpers::testing::{app, send};
+    use axum::{body::Body, http::Request};
+
+    #[tokio::test]
+    async fn oversized_uploads_return_the_error_envelope() {
+        let request = Request::post("/projects/home/uploads/reference")
+            .body(Body::from(vec![0; MAX_BYTES + 1]))
+            .unwrap();
+        let response = send(app(), request).await;
+        assert_eq!(response.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(response.body["code"], "PAYLOAD_TOO_LARGE");
+    }
+
     #[test]
     fn rejects_fake_images() {
         for bytes in [b"<svg/>".as_slice(), b"\xff\xd8\xff", b""] {

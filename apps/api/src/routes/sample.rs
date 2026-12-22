@@ -1,9 +1,9 @@
 //! Create a private editable copy of the bundled Bengaluru home.
-use axum::{Extension, Json, body::Bytes, extract::State, http::StatusCode};
+use axum::{Extension, Json, extract::State, http::StatusCode};
 use chisel_contracts::{DetailsResponse, ErrorResponse, LayoutDto, ProjectResponse};
 use chisel_core::{Change, DomainError, DomainResult, ProjectDetails};
 use chisel_database::repositories::SampleOption;
-use chisel_middleware::{HttpError, UserId};
+use chisel_middleware::{HttpError, RawBody, UserId};
 use tokio::sync::OnceCell;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -75,7 +75,7 @@ fn options() -> DomainResult<[SampleOption; 2]> {
 async fn create(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    body: Bytes,
+    RawBody(body): RawBody,
 ) -> Result<(StatusCode, Json<DetailsResponse<ProjectResponse>>), HttpError> {
     if !body.is_empty() {
         return Err(

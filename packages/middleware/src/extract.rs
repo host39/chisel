@@ -1,6 +1,6 @@
 //! Request extractors that fail with the shared error body instead of axum's plain text.
 
-use axum::extract::rejection::JsonRejection;
+use axum::body::Bytes;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
@@ -24,7 +24,23 @@ where
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         match axum::Json::<T>::from_request(request, state).await {
             Ok(axum::Json(value)) => Ok(Self(value)),
-            Err(rejection) => Err(reject(&rejection)),
+            Err(rejection) => Err(reject(rejection.status(), rejection.body_text())),
+        }
+    }
+}
+
+/// The body as sent, for example an uploaded file. Use instead of `axum::body::Bytes` so an oversized
+/// body gets a `413` with `code: PAYLOAD_TOO_LARGE`. `DefaultBodyLimit` on the route sets the limit.
+#[derive(Clone, Debug, Default)]
+pub struct RawBody(pub Bytes);
+
+impl<S: Send + Sync> FromRequest<S> for RawBody {
+    type Rejection = HttpError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        match Bytes::from_request(request, state).await {
+            Ok(bytes) => Ok(Self(bytes)),
+            Err(rejection) => Err(reject(rejection.status(), rejection.body_text())),
         }
     }
 }
@@ -76,8 +92,8 @@ where
     }
 }
 
-fn reject(rejection: &JsonRejection) -> HttpError {
-    match rejection.status() {
+fn reject(status: StatusCode, reason: String) -> HttpError {
+    match status {
         StatusCode::PAYLOAD_TOO_LARGE => HttpError::status(
             StatusCode::PAYLOAD_TOO_LARGE,
             "Request body is too large.",
@@ -88,7 +104,7 @@ fn reject(rejection: &JsonRejection) -> HttpError {
             "Request body must be JSON (Content-Type: application/json).",
             "UNSUPPORTED_MEDIA_TYPE",
         ),
-        _ => HttpError::Domain(DomainError::validation(rejection.body_text())),
+        _ => HttpError::Domain(DomainError::validation(reason)),
     }
 }
 
@@ -96,6 +112,7 @@ fn reject(rejection: &JsonRejection) -> HttpError {
 mod tests {
     use axum::Router;
     use axum::body::Body;
+    use axum::extract::DefaultBodyLimit;
     use axum::routing::{get, post};
     use http_body_util::BodyExt;
     use serde::Deserialize;
@@ -167,6 +184,47 @@ mod tests {
                     .to_bytes();
                 let body: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
                 assert_eq!(body["code"], "VALIDATION_ERROR", "{uri}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn rejects_oversized_bodies() {
+        let app = Router::new()
+            .route(
+                "/json",
+                post(|JsonBody(input): JsonBody<Input>| async move { input.title }),
+            )
+            .route("/raw", post(|RawBody(bytes): RawBody| async move { bytes }))
+            .layer(DefaultBodyLimit::max(16));
+        for (uri, body, expected) in [
+            ("/raw", "sixteen bytes ok", StatusCode::OK),
+            ("/raw", "seventeen bytes !", StatusCode::PAYLOAD_TOO_LARGE),
+            (
+                "/json",
+                r#"{"title":"Hello"}"#,
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+        ] {
+            let request = Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .expect("request");
+            let response = app.clone().oneshot(request).await.expect("response");
+            assert_eq!(response.status(), expected, "{uri}");
+            let bytes = response
+                .into_body()
+                .collect()
+                .await
+                .expect("body")
+                .to_bytes();
+            if expected == StatusCode::OK {
+                assert_eq!(bytes, body);
+            } else {
+                let json: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+                assert_eq!(json["code"], "PAYLOAD_TOO_LARGE", "{uri}");
             }
         }
     }
