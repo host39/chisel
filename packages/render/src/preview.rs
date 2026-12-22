@@ -1,6 +1,6 @@
 //! CPU room preview. The camera, lighting and material grain are deterministic per view.
 mod decor;
-use crate::helpers::preview::decor::{Shape, decoration, patterned};
+use crate::preview::decor::{Shape, decoration, patterned};
 use chisel_core::{Change, Design, DomainError, DomainResult, Pattern, Room};
 use glam::{Vec3, vec3};
 use image::{Rgb, RgbImage};
@@ -8,8 +8,8 @@ use std::io::Cursor;
 
 pub const SIDES: [&str; 4] = ["north", "east", "south", "west"];
 const HEIGHT: f32 = 2700.0;
-pub(crate) const WIDTH: u32 = 960;
-pub(crate) const ROWS: u32 = 720;
+pub const WIDTH: u32 = 960;
+pub const ROWS: u32 = 720;
 struct Solid {
     low: Vec3,
     high: Vec3,
@@ -352,7 +352,7 @@ fn pixel(right: Vec3, forward: Vec3, x: u32, y: u32) -> Vec3 {
     forward + right * dx + Vec3::Y * dy
 }
 
-pub(crate) fn raster(design: &Design, index: usize, side: &str) -> DomainResult<RgbImage> {
+pub fn raster(design: &Design, index: usize, side: &str) -> DomainResult<RgbImage> {
     let (scene, facing) = staged(design, index, side)?;
     let (eye, forward, right) = camera(scene.extent, facing);
     Ok(RgbImage::from_fn(WIDTH, ROWS, |x, y| {

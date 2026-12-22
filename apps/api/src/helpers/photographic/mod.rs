@@ -5,11 +5,12 @@ mod provider;
 
 use chisel_core::{Design, DomainError, DomainResult};
 use chisel_database::repositories::RoomView;
+use chisel_render::preview;
 use image::{GrayImage, RgbImage, imageops::FilterType};
 
 use crate::{
     config::ai::{Connection, Protocol},
-    helpers::{photographic::provider::Inputs, preview},
+    helpers::photographic::provider::Inputs,
 };
 
 fn rejected() -> DomainError {

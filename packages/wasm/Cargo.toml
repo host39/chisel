@@ -1,0 +1,25 @@
+[package]
+name = "chisel-wasm"
+description = "The design rules, room pictures and photo cleaning as WebAssembly, for encrypted accounts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chisel-core = { workspace = true }
+chisel-render = { workspace = true }
+# Not called from this crate. Listed so `scripts/build.sh` can build the module of `@rsauth/vault`
+# from the revision in Cargo.lock.
+rsauth-vault-wasm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+wasm-bindgen = { workspace = true }
+
+[lints]
+workspace = true

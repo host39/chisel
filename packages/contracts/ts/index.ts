@@ -218,3 +218,163 @@ export const projectCoverSchema = z.object({
   updatedAt: z.string(),
   rooms: z.array(z.object({ x: z.number(), y: z.number(), width: z.number(), depth: z.number() })),
 }) satisfies z.ZodType<ProjectCoverResponse>;
+
+// Encrypted accounts.
+import type { ClearInput } from "@contracts/generated/ClearInput";
+import type { CopyDto } from "@contracts/generated/CopyDto";
+import type { CopyEntry } from "@contracts/generated/CopyEntry";
+import type { CopyInput } from "@contracts/generated/CopyInput";
+import type { CorrectPlanInput } from "@contracts/generated/CorrectPlanInput";
+import type { DesignDto } from "@contracts/generated/DesignDto";
+import type { EditInput } from "@contracts/generated/EditInput";
+import type { EditResponse } from "@contracts/generated/EditResponse";
+import type { EncryptedResponse } from "@contracts/generated/EncryptedResponse";
+import type { EndingInput } from "@contracts/generated/EndingInput";
+import type { EnvelopeDto } from "@contracts/generated/EnvelopeDto";
+import type { HomeCopy } from "@contracts/generated/HomeCopy";
+import type { OptionCopy } from "@contracts/generated/OptionCopy";
+import type { PhotoCopy } from "@contracts/generated/PhotoCopy";
+import type { PhotographInput } from "@contracts/generated/PhotographInput";
+import type { PreviousView } from "@contracts/generated/PreviousView";
+import type { ReadPlanInput } from "@contracts/generated/ReadPlanInput";
+import type { RecordEntry } from "@contracts/generated/RecordEntry";
+import type { RecordInput } from "@contracts/generated/RecordInput";
+import type { RecordResponse } from "@contracts/generated/RecordResponse";
+import type { RecordsRequest } from "@contracts/generated/RecordsRequest";
+import type { ReferenceInput } from "@contracts/generated/ReferenceInput";
+import type { SampleOptionResponse } from "@contracts/generated/SampleOptionResponse";
+import type { SampleResponse } from "@contracts/generated/SampleResponse";
+import type { ViewCopy } from "@contracts/generated/ViewCopy";
+import type { ViewImage } from "@contracts/generated/ViewImage";
+
+export type {
+  ClearInput,
+  CopyDto,
+  CopyEntry,
+  CopyInput,
+  CorrectPlanInput,
+  DesignDto,
+  EditInput,
+  EditResponse,
+  EncryptedResponse,
+  EndingInput,
+  EnvelopeDto,
+  HomeCopy,
+  OptionCopy,
+  PhotoCopy,
+  PhotographInput,
+  PreviousView,
+  ReadPlanInput,
+  RecordEntry,
+  RecordInput,
+  RecordResponse,
+  RecordsRequest,
+  ReferenceInput,
+  SampleOptionResponse,
+  SampleResponse,
+  ViewCopy,
+  ViewImage,
+};
+
+const envelopeSchema = z.object({
+  kid: z.string(),
+  sealed: z.string(),
+}) satisfies z.ZodType<EnvelopeDto>;
+
+export const recordKindSchema = z.enum(["home", "option", "photo", "view"]);
+export type RecordKind = z.infer<typeof recordKindSchema>;
+
+export const recordEntrySchema = z.object({
+  id: z.uuid(),
+  home: z.uuid(),
+  kind: recordKindSchema,
+  version: z.int().positive(),
+  kid: z.string(),
+}) satisfies z.ZodType<RecordEntry>;
+
+export const encryptedSchema = z.object({
+  records: z.array(recordEntrySchema),
+  homes: z.array(z.uuid()),
+  ending: z.enum(["copying", "copied"]).nullable(),
+}) satisfies z.ZodType<EncryptedResponse>;
+export type EncryptedState = z.infer<typeof encryptedSchema>;
+
+export const recordSchema = z.object({
+  id: z.uuid(),
+  version: z.int().positive(),
+  envelope: envelopeSchema,
+}) satisfies z.ZodType<RecordResponse>;
+
+export const designSchema = z.object({
+  review: planReviewSchema.optional(),
+  changes: z.array(changeSchema),
+  layout: layoutSchema,
+  source: z.string(),
+}) satisfies z.ZodType<DesignDto>;
+
+/** The parts of a home, as the server hands them over and as the device seals them. */
+export const homeCopySchema = z.object({
+  name: z.string(),
+  context: z.string(),
+  archived: z.boolean(),
+  updated: z.string(),
+}) satisfies z.ZodType<HomeCopy>;
+export const optionCopySchema = z.object({
+  parent: z.uuid().nullable(),
+  author: z.enum(["plan", "conversation", "assistant", "sample"]),
+  summary: z.string(),
+  request: z.string().nullable(),
+  created: z.string(),
+  pending: z.boolean(),
+  kept: z.boolean(),
+  design: designSchema,
+}) satisfies z.ZodType<OptionCopy>;
+export const photoCopySchema = z.object({
+  purpose: z.enum(["plan", "reference"]),
+  created: z.string(),
+}) satisfies z.ZodType<PhotoCopy>;
+export const viewCopySchema = z.object({
+  option: z.uuid(),
+  room: z.int().nonnegative(),
+  side: sideSchema,
+  provider: z.string(),
+  requestedModel: z.string(),
+  servedModel: z.string().nullable(),
+  created: z.string(),
+}) satisfies z.ZodType<ViewCopy>;
+export const copySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("home"), value: homeCopySchema }),
+  z.object({ kind: z.literal("option"), value: optionCopySchema }),
+  z.object({ kind: z.literal("photo"), value: photoCopySchema }),
+  z.object({ kind: z.literal("view"), value: viewCopySchema }),
+]) satisfies z.ZodType<CopyDto>;
+export type HomePart = z.infer<typeof copySchema>;
+export const copyEntrySchema = z.object({
+  id: z.uuid(),
+  copy: copySchema,
+}) satisfies z.ZodType<CopyEntry>;
+
+export const editResponseSchema = z.object({
+  summary: z.string(),
+  design: designSchema,
+}) satisfies z.ZodType<EditResponse>;
+export const viewImageSchema = z.object({
+  room: z.int().nonnegative(),
+  side: sideSchema,
+  image: z.string(),
+  provider: z.string(),
+  requestedModel: z.string(),
+  servedModel: z.string().nullable(),
+}) satisfies z.ZodType<ViewImage>;
+export const sampleSchema = z.object({
+  name: z.string(),
+  context: z.string(),
+  options: z.array(
+    z.object({
+      summary: z.string(),
+      design: designSchema,
+      views: z.array(viewImageSchema),
+    }) satisfies z.ZodType<SampleOptionResponse>
+  ),
+  reference: z.string(),
+}) satisfies z.ZodType<SampleResponse>;

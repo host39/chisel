@@ -4,13 +4,13 @@ use axum::{Extension, Json, extract::State};
 use chisel_contracts::{
     DetailsResponse, ErrorResponse, LayoutDto, OptionResponse, PlanCorrection, PlanDecision,
 };
-use chisel_core::{DesignRepository, DomainError, DomainResult, PlanReview, Purpose, Snapshot};
+use chisel_core::{DesignRepository, DomainError, DomainResult, Layout, Purpose};
 use chisel_middleware::{HttpError, JsonBody, PathParams, UserId};
 use serde_json::json;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    config::AppState,
+    config::{AppState, ai::Connections},
     helpers::provider,
     routes::{
         designs::{READ_PLAN, Saved, model, reading, saved},
@@ -23,35 +23,6 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(correct))
         .routes(routes!(confirm))
-}
-
-/// One for every note a plan can have, 60 rooms, 20 questions and the scale, and some to spare.
-const MAX_ANSWERS: usize = 100;
-
-fn evidence(snapshot: &Snapshot, answers: Vec<String>) -> DomainResult<PlanReview> {
-    if snapshot.parent.is_some() || !snapshot.design.changes.is_empty() {
-        return Err(DomainError::validation(
-            "Choose the original floor plan before correcting it.",
-        ));
-    }
-    let previous = snapshot.design.review.as_ref();
-    let mut review = PlanReview {
-        photo: previous.and_then(|r| r.photo.clone()),
-        original: Some(snapshot.id.to_string()),
-        answers: previous.map(|r| r.answers.clone()).unwrap_or_default(),
-    };
-    review.answers.extend(answers);
-    if review.answers.len() > MAX_ANSWERS
-        || review
-            .answers
-            .iter()
-            .any(|a| a.trim().is_empty() || a.chars().count() > 1000 || a.contains('\0'))
-    {
-        return Err(DomainError::validation(
-            "Use up to 100 answers of 1 to 1,000 characters each.",
-        ));
-    }
-    Ok(review)
 }
 
 #[utoipa::path(
@@ -69,46 +40,67 @@ async fn correct(
     if input.answers.is_empty() {
         return Err(DomainError::validation("Answer a question or describe a correction.").into());
     }
-    let review = evidence(&snapshot, input.answers)?;
+    let review = snapshot
+        .design
+        .evidence(snapshot.id, snapshot.parent, input.answers)?;
     let config = state.config.clone();
     let projects = service(state, user)?;
-    // The chosen role is explicit. Never switch recipients on failure or
-    // attach a new upload just because it has replaced the original plan.
-    let (connection, bytes) = match input.role.as_str() {
-        "vision" => {
-            let connection = config.ai.vision.as_ref().ok_or_else(|| {
-                DomainError::business_rule("Plan reading is unavailable.", "VISION_DISABLED")
-            })?;
-            let photo = review
-                .photo
-                .as_deref()
-                .ok_or_else(|| DomainError::validation("Choose a plan read from an image."))?;
-            if !projects
-                .photos(&id)
-                .await?
-                .iter()
-                .any(|f| f.id.to_string() == photo && f.purpose == Purpose::Plan)
-            {
-                return Err(DomainError::not_found("Floor plan", photo).into());
-            }
-            (connection, Some(projects.content(&id, photo).await?))
+    // Never attach a new upload just because it has replaced the original plan.
+    let photo = if input.role == "vision" {
+        let photo = review
+            .photo
+            .as_deref()
+            .ok_or_else(|| DomainError::validation("Choose a plan read from an image."))?;
+        if !projects
+            .photos(&id)
+            .await?
+            .iter()
+            .any(|f| f.id.to_string() == photo && f.purpose == Purpose::Plan)
+        {
+            return Err(DomainError::not_found("Floor plan", photo).into());
         }
-        "chat" => (
-            config.ai.chat.as_ref().ok_or_else(|| {
-                DomainError::business_rule("Plan correction is unavailable.", "CHAT_DISABLED")
-            })?,
-            None,
-        ),
-        _ => return Err(DomainError::validation("Choose chat or vision.").into()),
+        Some(projects.content(&id, photo).await?)
+    } else {
+        None
     };
-    let context = json!({"layout":snapshot.design.layout,"answers":review.answers});
+    let data = corrected(
+        &config.ai,
+        &input.role,
+        &snapshot.design.layout,
+        &review.answers,
+        photo,
+    )
+    .await?;
+    Ok(Json(DetailsResponse { data }))
+}
+
+/// Asks the chosen model to correct a layout. The role is explicit: never switch recipients on
+/// failure.
+pub(super) async fn corrected(
+    ai: &Connections,
+    role: &str,
+    layout: &Layout,
+    answers: &[String],
+    photo: Option<Vec<u8>>,
+) -> DomainResult<LayoutDto> {
+    let connection = match role {
+        "vision" if photo.is_none() => {
+            return Err(DomainError::validation("Choose a plan read from an image."));
+        }
+        "vision" => ai.vision.as_ref().ok_or_else(|| {
+            DomainError::business_rule("Plan reading is unavailable.", "VISION_DISABLED")
+        })?,
+        "chat" => ai.chat.as_ref().ok_or_else(|| {
+            DomainError::business_rule("Plan correction is unavailable.", "CHAT_DISABLED")
+        })?,
+        _ => return Err(DomainError::validation("Choose chat or vision.")),
+    };
+    let context = json!({"layout":layout,"answers":answers});
     let prompt = format!(
         "{READ_PLAN}\nCorrect this layout using the answers as evidence. Later corrections override earlier answers. Preserve unrelated rooms, coordinates, names and openings. Keep the estimated flag unless dimensions resolve the scale. Ask only remaining material questions. Return the complete layout.\n{context}"
     );
-    let reply = provider::complete(connection, &prompt, bytes.as_deref()).await?;
-    Ok(Json(DetailsResponse {
-        data: reading(&reply)?,
-    }))
+    let photo = photo.filter(|_| role == "vision");
+    reading(&provider::complete(connection, &prompt, photo.as_deref()).await?)
 }
 
 #[utoipa::path(
@@ -123,22 +115,13 @@ async fn confirm(
     JsonBody(input): JsonBody<PlanDecision>,
 ) -> Result<Saved, HttpError> {
     let snapshot = lookup(&state, &user, &id, &option).await?;
-    if input.layout.is_some() == input.answers.is_empty() {
-        return Err(DomainError::validation(
-            "Confirm the original reading or include the correction and its answers.",
-        )
-        .into());
-    }
-    let review = evidence(&snapshot, input.answers)?;
-    let (mut design, summary) = match input.layout {
-        Some(layout) => (
-            model(layout, &snapshot.design.source),
-            "Corrected floor plan",
-        ),
-        None => (snapshot.design, "Accepted floor plan assumptions"),
-    };
-    design.layout.validate()?;
-    design.review = Some(review);
+    let layout = input
+        .layout
+        .map(|layout| model(layout, &snapshot.design.source).layout);
+    let (design, summary) =
+        snapshot
+            .design
+            .confirmed(snapshot.id, snapshot.parent, layout, input.answers)?;
     let projects = service(state, user)?;
     let home = projects.get(&id).await?;
     Ok(saved(
@@ -159,7 +142,7 @@ mod tests {
         routing::post,
     };
     use chisel_contracts::Recipient;
-    use chisel_core::{BoxError, ProjectService};
+    use chisel_core::{BoxError, PlanReview, ProjectService};
     use chisel_database::{DbConfig, Env, create_pool, repositories::SqlxProjects};
     use serde_json::Value;
     use tokio::net::TcpListener;

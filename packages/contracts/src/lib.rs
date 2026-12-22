@@ -24,3 +24,4 @@ pub use crate::design::{CameraDto, LayoutDto, MarkResponse, OpeningDto, OptionRe
 pub use crate::design::{ChangeDto, EditRequest};
 pub use crate::design::{PlanCorrection, PlanDecision, PlanReviewDto};
 pub use crate::project::{ProjectCoverResponse, RoomOutline, SavedCameraDto};
+pub mod encrypted;

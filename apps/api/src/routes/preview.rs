@@ -1,4 +1,4 @@
-use crate::{config::AppState, helpers::preview};
+use crate::config::AppState;
 use axum::{
     Extension, Json,
     extract::State,
@@ -9,6 +9,7 @@ use chisel_contracts::{ErrorResponse, ListResponse, MarkResponse};
 use chisel_core::{DesignRepository, DomainError, DomainResult, ProjectService, Snapshot};
 use chisel_database::repositories::SqlxProjects;
 use chisel_middleware::{HttpError, PathParams, UserId};
+use chisel_render::preview;
 use tokio::sync::Semaphore;
 use utoipa_axum::{router::OpenApiRouter, routes};
 

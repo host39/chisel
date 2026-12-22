@@ -13,8 +13,8 @@ use axum::Router;
 use axum::middleware::from_fn;
 use chisel_database::DbPool;
 use chisel_middleware::{
-    CorsOptions, catch_panics, cors, deadline, method_not_allowed, request_id, request_logger,
-    security_headers,
+    CorsOptions, Vaults, catch_panics, cors, deadline, method_not_allowed, request_id,
+    request_logger, security_headers,
 };
 use rsauth::RsAuth;
 
@@ -36,12 +36,14 @@ fn create_app(dependencies: AppDependencies) -> Router {
         allow_localhost: config.environment.is_local(),
         allowed_origins: config.cors_allowed_origins.clone(),
     };
+    let vaults = Vaults::new(auth.as_ref().and_then(|auth| auth.vault().cloned()));
     let state = AppState {
         config: Arc::new(config),
         db,
+        vaults: vaults.clone(),
     };
 
-    let (guarded, openapi) = routes::router(auth.as_ref()).split_for_parts();
+    let (guarded, openapi) = routes::router(auth.as_ref(), vaults).split_for_parts();
     // Covers the health and sign-in routes. Protected routes set theirs behind the guard.
     let guarded = guarded.method_not_allowed_fallback(method_not_allowed);
 

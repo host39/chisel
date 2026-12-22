@@ -11,6 +11,12 @@ pub struct SampleOption {
     pub north_views: [(i32, &'static [u8]); 2],
 }
 
+impl SampleOption {
+    /// Named as the maker of the bundled views.
+    pub const PROVIDER: &'static str = "Built-in example";
+    pub const MODEL: &'static str = "Pre-rendered";
+}
+
 fn failed(error: sqlx::Error) -> DomainError {
     DomainError::internal("database.projects.sample.failed", error)
 }
@@ -54,11 +60,13 @@ impl SqlxProjects {
             for (room, content) in option.north_views {
                 sqlx::query(
                     "INSERT INTO room_views(option_id,room,side,provider,requested_model,content,created_at)
-                     VALUES ($1,$2,'north','Built-in example','Pre-rendered',$3,statement_timestamp())",
+                     VALUES ($1,$2,'north',$4,$5,$3,statement_timestamp())",
                 )
                 .bind(id)
                 .bind(room)
                 .bind(content)
+                .bind(SampleOption::PROVIDER)
+                .bind(SampleOption::MODEL)
                 .execute(&mut *tx)
                 .await
                 .map_err(failed)?;

@@ -17,9 +17,11 @@
   },
   "dependencies": {
     "@chisel/contracts": "workspace:*",
+    "@chisel/wasm": "workspace:*",
     "@fontsource-variable/work-sans": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
-    "@rsauth/contracts": "github:atb00ker/rsauth#2cf12dc00de6491a731037f6212d16d6ee1523e8&path:packages/contracts",
+    "@rsauth/contracts": "github:atb00ker/rsauth#b80c6272c04650b304233bba5216b028e7eca7e2&path:packages/contracts",
+    "@rsauth/vault": "github:atb00ker/rsauth#b80c6272c04650b304233bba5216b028e7eca7e2&path:packages/vault",
     "@serenity-kit/opaque": "^1.1.0",
     "@tailwindcss/postcss": "^4.3.5",
     "pdfjs-dist": "6.5.438",

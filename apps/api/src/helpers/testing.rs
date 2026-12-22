@@ -5,12 +5,12 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
-use chisel_core::{Environment, LogLevel};
+use chisel_core::{BoxError, Environment, LogLevel};
 use chisel_database::{DbConfig, DbSsl};
 use http_body_util::BodyExt;
 use rsauth::base64url::encode;
 use rsauth::testing::{FakeOpaque, Fakes};
-use rsauth::{AuthConfig, RsAuth};
+use rsauth::{AuthConfig, EncryptionConfig, RsAuth, Signups, opaque};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -88,6 +88,7 @@ pub async fn protected_app(mut config: AppConfig) -> Router {
     let settings = AuthConfig::builder()
         .setup_token(TEST_SETUP)
         .opaque_setup(Fakes::SETUP)
+        .vault(true)
         .build()
         .unwrap();
     let auth = RsAuth::builder()
@@ -137,4 +138,83 @@ pub async fn signed_in(app: &Router, path: &str, token: &str) -> TestResponse {
         .body(Body::empty())
         .unwrap();
     send(app.clone(), request).await
+}
+
+/// An account in the real database: the whole app, its session token and its id.
+pub async fn stored_account(mut config: AppConfig) -> Result<(Router, String, String), BoxError> {
+    config.auth_disabled = false;
+    let settings = AuthConfig::builder()
+        .setup_token(TEST_SETUP)
+        .opaque_setup(rsauth::opaque::generate_setup())
+        .registration(Signups::Open)
+        .encryption(EncryptionConfig::new(
+            "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        )?)
+        .vault(true)
+        .build()?;
+    let auth = RsAuth::builder()
+        .pool(chisel_database::create_pool(&config.db))
+        .config(settings)
+        .build()
+        .await?;
+    let app = app_with(config, Some(auth));
+    let password = "correct horse battery staple";
+    let (registration, request) = opaque::Registration::start(password)?;
+    let random = rsauth::UserId::generate().to_string();
+    let username = format!("owner_{}", &random[24..]);
+    let start = call(
+        &app,
+        "",
+        "POST",
+        "/auth/opaque/register/start",
+        json!({"username": username, "registrationRequest": encode(&request)}),
+    )
+    .await;
+    let response = start.body["data"]["registrationResponse"].as_str();
+    let answer = rsauth::base64url::decode(response.ok_or_else(|| start.body.to_string())?)
+        .ok_or("bad response")?;
+    let record = registration.finish(password, &answer)?;
+    let finish = call(
+        &app,
+        "",
+        "POST",
+        "/auth/opaque/register/finish",
+        json!({
+            "registration": start.body["data"]["registration"],
+            "displayName": "Owner",
+            "setupToken": TEST_SETUP,
+            "registrationRecord": encode(&record.upload),
+        }),
+    )
+    .await;
+    let data = &finish.body["data"];
+    let token = data["token"]
+        .as_str()
+        .ok_or_else(|| finish.body.to_string())?
+        .to_owned();
+    let user = data["user"]["id"].as_str().ok_or("no user")?.to_owned();
+    Ok((app, token, user))
+}
+
+/// One JSON request, signed in when `token` is not empty.
+pub async fn call(
+    app: &Router,
+    token: &str,
+    method: &str,
+    path: &str,
+    body: Value,
+) -> TestResponse {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("Content-Type", "application/json");
+    if !token.is_empty() {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    let body = if body.is_null() {
+        Body::empty()
+    } else {
+        Body::from(body.to_string())
+    };
+    send(app.clone(), request.body(body).expect("request")).await
 }

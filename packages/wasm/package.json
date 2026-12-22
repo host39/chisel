@@ -1,0 +1,25 @@
+{
+  "name": "@chisel/wasm",
+  "version": "0.0.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./ts/index.ts"
+  },
+  "imports": {
+    "#pkg/*": "./pkg/*"
+  },
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@chisel/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}
