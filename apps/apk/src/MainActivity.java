@@ -51,6 +51,8 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setJavaScriptEnabled(true);
+        // Remembers which accounts are encrypted, so that a server cannot deny it later.
+        settings.setDomStorageEnabled(true);
         client.setWebViewClient(new BundledClient(getAssets(), page, this::open));
         if (connected) client.setWebChromeClient(picker);
         content.addView(client);

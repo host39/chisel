@@ -35,7 +35,7 @@ import {
   slotUsed,
 } from "@web/api/routes/vault";
 import { pause } from "@web/encryption/bytes";
-import { saveEpoch, seenEpoch } from "@web/encryption/seen";
+import { saveEpoch, saveSealed, sealedWith, seenEpoch } from "@web/encryption/seen";
 import { keysHere, unlockWithKey } from "@web/encryption/webauthn";
 
 export type NewSecrets = {
@@ -61,7 +61,7 @@ export class Session {
   private seen: number;
 
   constructor(readonly account: Account) {
-    this.seen = seenEpoch(account.id);
+    this.seen = seenEpoch(account.username);
   }
 
   /**
@@ -79,8 +79,13 @@ export class Session {
     const retired = header !== undefined && !current ? await retiredKeys() : [];
     const result = standing(this.held ?? null, this.seen, header ?? null, retired);
     if (result === "unlocked" && header) this.remember(header);
-    // Another device replaced the key.
-    if (result === "locked") this.held = undefined;
+    if (result === "locked") {
+      // Another device replaced the key.
+      this.held = undefined;
+      // Nothing confirmed this vault yet. One is less than any epoch that a key confirms, so this
+      // only stops the server from taking back that there is a vault.
+      if (!this.seen) this.see(1);
+    }
     if (result === "off") this.forget();
     return result;
   }
@@ -101,8 +106,21 @@ export class Session {
 
   private remember(header: Header) {
     this.header = header;
-    this.seen = header.epoch;
-    saveEpoch(this.account.id, header.epoch);
+    this.see(header.epoch);
+  }
+
+  private see(epoch: number) {
+    this.seen = epoch;
+    saveEpoch(this.account.username, epoch);
+  }
+
+  /** Whether everything had the current key before. Then nobody writes anything else any more. */
+  get complete() {
+    return sealedWith(this.account.username) === keyId(this.keys);
+  }
+
+  set complete(complete: boolean) {
+    saveSealed(this.account.username, complete ? keyId(this.keys) : undefined);
   }
 
   /** After turning off, or when the person confirms that encryption is off. */
@@ -110,7 +128,8 @@ export class Session {
     this.held = undefined;
     this.header = undefined;
     this.seen = 0;
-    saveEpoch(this.account.id);
+    saveEpoch(this.account.username);
+    saveSealed(this.account.username);
   }
 
   private opened(keys: Keys, slot: string) {

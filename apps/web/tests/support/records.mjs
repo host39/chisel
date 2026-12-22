@@ -42,6 +42,12 @@ const refuse = (status, code) => Response.json({ error: code, code }, { status }
 const done = () => new Response(null, { status: 204 });
 const list = (items) => Response.json({ items, total: items.length });
 
+/** The vault routes of RSAuth. `vault` is what the server claims to have. */
+function vaultAnswer({ vault, retired }, path) {
+  if (path.endsWith("/retired")) return list(retired);
+  return vault ? Response.json({ data: vault }) : refuse(404, "VAULT_MISSING");
+}
+
 /** The routes that sealing and restoring homes use. */
 const routes = {
   "GET /encrypted": ({ plain, sealed, ending }) =>
@@ -58,6 +64,7 @@ const routes = {
         ending,
       },
     }),
+  "POST /encrypted/ai": ({ edit }) => Response.json({ data: edit }),
   "POST /encrypted/read": ({ sealed }, _, { ids }) =>
     list(
       ids.map((id) => ({
@@ -99,6 +106,7 @@ const routes = {
 
 function answer(state, method, path, body) {
   const [, root, area, first, second] = path.split("/");
+  if (path.includes("/auth/vault")) return vaultAnswer(state, path);
   if (root === "encrypted")
     return routes[[`${method} /encrypted`, area].filter(Boolean).join("/")](
       state,
@@ -114,7 +122,15 @@ function answer(state, method, path, body) {
  * server handled it or `late`, after it.
  */
 export function server(cut, late) {
-  const state = { plain: new Map(), files: new Map(), sealed: new Map(), ending: null, count: 0 };
+  const state = {
+    plain: new Map(),
+    files: new Map(),
+    sealed: new Map(),
+    ending: null,
+    vault: null,
+    retired: [],
+    count: 0,
+  };
   globalThis.fetch = async (url, { method = "GET", body } = {}) => {
     state.count += 1;
     const lost = state.count === cut;

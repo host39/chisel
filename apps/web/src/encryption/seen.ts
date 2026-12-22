@@ -1,6 +1,6 @@
 // The highest vault epoch this browser has read for an account. It shows when a server presents
-// an older vault, or none, for an account that has one. The Android app keeps web storage off, so
-// there it lasts until the app closes.
+// an older vault, or none, for an account that has one. Accounts go by the name that the person
+// typed, because the server chooses the id.
 import { API_URL } from "@web/config";
 
 const memory = new Map<string, string>();
@@ -24,8 +24,13 @@ function save(key: string, value?: string) {
   }
 }
 
-const epochKey = (account: string) => `chisel.vault.${API_URL}.${account}`;
-const consentKey = (account: string) => `chisel.ai-notice.${API_URL}.${account}`;
+const place = (what: string, account: string) =>
+  `chisel.${what}.${API_URL}.${account.toLowerCase()}`;
+const epochKey = (account: string) => place("vault", account);
+const sealedKey = (account: string) => place("sealed", account);
+const consentKey = (account: string) => place("ai-notice", account);
+/** Set once any account of this server was encrypted. */
+const serverKey = `chisel.encrypted.${API_URL}`;
 
 export function seenEpoch(account: string) {
   const epoch = Number(load(epochKey(account)));
@@ -33,6 +38,23 @@ export function seenEpoch(account: string) {
 }
 export function saveEpoch(account: string, epoch?: number) {
   save(epochKey(account), epoch?.toString());
+  if (epoch) save(serverKey, "yes");
+}
+
+/** Whether an account of this server was encrypted, for a server that asks nobody to sign in. */
+export function sawEncryption() {
+  return load(serverKey) === "yes";
+}
+export function forgetEncryption() {
+  save(serverKey);
+}
+
+/** The key that everything of this account was sealed with when this device last looked. */
+export function sealedWith(account: string) {
+  return load(sealedKey(account));
+}
+export function saveSealed(account: string, kid?: string) {
+  save(sealedKey(account), kid);
 }
 
 /** Whether this account was told what an AI request sends. */

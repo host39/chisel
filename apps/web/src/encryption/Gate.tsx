@@ -7,9 +7,15 @@ import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Panel } from "@web/components/Studio";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { EncryptionContext } from "@web/encryption/context";
-import { resealRecords, restoreHomes, type Step, sealHomes } from "@web/encryption/convert";
+import {
+  findUnsealed,
+  resealRecords,
+  restoreHomes,
+  type Step,
+  sealHomes,
+} from "@web/encryption/convert";
 import { Screen } from "@web/encryption/Screen";
-import { aiNoticeRead, saveAiNotice } from "@web/encryption/seen";
+import { aiNoticeRead, forgetEncryption, saveAiNotice, sawEncryption } from "@web/encryption/seen";
 import { Session } from "@web/encryption/session";
 import { Store } from "@web/encryption/store";
 import { Unlock } from "@web/encryption/Unlock";
@@ -18,16 +24,20 @@ import { log } from "@web/logging";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type View =
-  | { kind: "checking" | "locked" | "unproven" | "ending" }
+  | { kind: "checking" | "locked" | "unproven" | "ending" | "unexpected" }
   | { kind: "failed"; message: string }
   | { kind: "working"; title: string; done: number; total: number }
   | { kind: "open"; store?: Store };
+
+/** What to do with homes that the server should not have. Without an answer the person decides. */
+type Unexpected = "add" | "leave";
 
 /** Finishes what was started, here or on another device, and says what to show. */
 async function prepare(
   session: Session,
   agree: () => Promise<boolean>,
   turnOff: boolean,
+  unexpected: Unexpected | undefined,
   show: (view: View) => void
 ): Promise<View> {
   const step =
@@ -45,15 +55,33 @@ async function prepare(
   const { ending } = await encryptedState();
   if (turnOff) {
     if (ending !== "copied") {
-      const store = new Store(session.keys, agree);
+      const { stale } = await findUnsealed(session);
+      const store = new Store(session.keys, agree, new Set(stale));
       await restoreHomes(store, step("Writing Your Homes Back Without Encryption"));
     }
     await session.disable();
     return { kind: "open" };
   }
   if (ending) return { kind: "ending" };
+  return seal(session, agree, unexpected, step);
+}
+
+/** Seals what isn't sealed with the current key yet, and asks before it touches surprises. */
+async function seal(
+  session: Session,
+  agree: () => Promise<boolean>,
+  unexpected: Unexpected | undefined,
+  step: (title: string) => Step
+): Promise<View> {
+  if (session.complete && unexpected !== "add") {
+    const { homes, stale } = await findUnsealed(session);
+    if (!unexpected && (homes.length || stale.length)) return { kind: "unexpected" };
+    return { kind: "open", store: new Store(session.keys, agree, new Set(stale)) };
+  }
   await sealHomes(session, step("Encrypting Your Homes"));
   const stuck = await resealRecords(session, step("Encrypting With The New Key"));
+  // A record that no key opens shows up under the damaged ones until the person deletes it.
+  session.complete = stuck.size === 0;
   return { kind: "open", store: new Store(session.keys, agree, stuck) };
 }
 
@@ -65,13 +93,14 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
   const [view, show] = useState<View>({ kind: "checking" });
   const [question, ask] = useState<(agreed: boolean) => void>();
   const run = useRef(0);
+  const unexpected = useRef<Unexpected>(undefined);
   const open = view.kind === "open";
 
   const agree = useCallback(async () => {
-    if (!account || aiNoticeRead(account.id)) return true;
+    if (!account || aiNoticeRead(account.username)) return true;
     const agreed = await new Promise<boolean>((resolve) => ask(() => resolve));
     ask(undefined);
-    if (agreed) saveAiNotice(account.id);
+    if (agreed) saveAiNotice(account.username);
     return agreed;
   }, [account]);
 
@@ -85,9 +114,14 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
       };
       openHomes(undefined);
       next({ kind: "checking" });
-      if (!session) return next({ kind: "open" });
+      // A server that suddenly asks nobody to sign in would get everything in plaintext.
+      if (!session) return next({ kind: sawEncryption() ? "unproven" : "open" });
       try {
-        next(await prepare(session, agree, turnOff, next));
+        const answer = unexpected.current;
+        const result = await prepare(session, agree, turnOff, answer, next);
+        // What was added once says nothing about what comes later.
+        if (answer === "add") unexpected.current = undefined;
+        next(result);
       } catch (error) {
         if (isVaultError(error, "Unproven")) return next({ kind: "unproven" });
         log("warn", "web.encryption.start.failed", {
@@ -169,15 +203,16 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
     return (
       <Screen title="Encryption Seems To Be Off" signOut={signOut}>
         <p>
-          The server says this account isn’t encrypted any more. This device can’t confirm it. If
-          you turned encryption off on another device, continue. If not, sign out and ask the person
-          who runs the server.
+          The server says your homes aren’t encrypted any more. This device can’t confirm it. If you
+          turned encryption off on another device, continue. If not, sign out and ask the person who
+          runs the server.
         </p>
         <button
           type="button"
           className="primary"
           onClick={() => {
-            session?.forget();
+            if (session) session.forget();
+            else forgetEncryption();
             void start();
           }}
         >
@@ -185,19 +220,50 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
         </button>
       </Screen>
     );
-  if (view.kind === "ending")
+  if (view.kind === "unexpected")
     return (
-      <Screen title="Turning Encryption Off" signOut={signOut}>
+      <Screen title="Unexpected Items On The Server" signOut={signOut}>
         <p>
-          This was started and isn’t finished. Nothing is lost. If another device is working on it
-          now, let it finish.
+          All your homes were encrypted with your current key. Now the server also has items without
+          encryption or with an earlier key. A restored backup can cause this, but so can someone
+          who tampers with the server. Add them only if you know why they are there.
         </p>
-        <button type="button" className="primary" onClick={() => start(true)}>
-          Continue Turning Off
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            unexpected.current = "leave";
+            void start();
+          }}
+        >
+          Leave Them Out
         </button>
         <button
           type="button"
           className="secondary"
+          onClick={() => {
+            unexpected.current = "add";
+            void start();
+          }}
+        >
+          Encrypt And Add Them
+        </button>
+      </Screen>
+    );
+  if (view.kind === "ending")
+    return (
+      <Screen title="Turning Encryption Off" signOut={signOut}>
+        <p>
+          The server says that you started this and it isn’t finished. If another device is working
+          on it now, let it finish. If you didn’t start it, keep encryption. Continuing gives the
+          server your homes without encryption.
+        </p>
+        <button type="button" className="secondary" onClick={() => start(true)}>
+          Continue Turning Off
+        </button>
+        <button
+          type="button"
+          className="primary"
           onClick={() =>
             cancelEnding()
               .then(() => start())
