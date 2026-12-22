@@ -19,7 +19,7 @@
     "@chisel/contracts": "workspace:*",
     "@fontsource-variable/work-sans": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
-    "@rsauth/contracts": "github:atb00ker/rsauth#68aa834a7e79c2d94bea785f98fd305ccb77cde1&path:packages/contracts",
+    "@rsauth/contracts": "github:atb00ker/rsauth#a9a58dbf7df49645a9029dc4f34cbd503c69746e&path:packages/contracts",
     "@serenity-kit/opaque": "^1.1.0",
     "@tailwindcss/postcss": "^4.3.5",
     "pdfjs-dist": "6.5.438",

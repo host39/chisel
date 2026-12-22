@@ -14,7 +14,6 @@ rsauth = { workspace = true, features = ["migrate"] }
 chisel-core = { workspace = true }
 chisel-logger = { workspace = true }
 sqlx = { workspace = true, features = [
-  "chrono",
   "json",
   "macros",
   "migrate",

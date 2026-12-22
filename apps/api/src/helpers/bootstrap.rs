@@ -63,12 +63,34 @@ fn auth_config(vars: &HashMap<String, String>) -> Result<AuthConfig, BoxError> {
     if settings.setup_token().is_none() {
         return Err("api.config.env.invalid AUTH_SETUP_TOKEN".into());
     }
+    // rsauth's Postgres storage needs it, and would only say so after migrating.
+    if settings.encryption().is_none() {
+        return Err("api.config.env.invalid AUTH_ENCRYPTION_KEY".into());
+    }
     Ok(settings)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requires_an_encryption_key() {
+        let settings = HashMap::from([
+            (
+                "AUTH_OPAQUE_SETUP".to_owned(),
+                rsauth::opaque::generate_setup(),
+            ),
+            (
+                "AUTH_SETUP_TOKEN".to_owned(),
+                "test-admin-setup-token".to_owned(),
+            ),
+        ]);
+        assert_eq!(
+            auth_config(&settings).unwrap_err().to_string(),
+            "api.config.env.invalid AUTH_ENCRYPTION_KEY"
+        );
+    }
 
     #[test]
     fn refuses_implicit_setup_tokens() {
@@ -83,6 +105,10 @@ mod tests {
         settings.insert(
             "AUTH_SETUP_TOKEN".to_owned(),
             "test-admin-setup-token".to_owned(),
+        );
+        settings.insert(
+            "AUTH_ENCRYPTION_KEY".to_owned(),
+            "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc".to_owned(),
         );
         assert!(auth_config(&settings).is_ok());
     }
