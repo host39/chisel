@@ -1,7 +1,7 @@
 import type { Camera, HomeOption } from "@chisel/contracts";
-import { roomPhoto } from "@web/api/routes/design";
 import { recipientName, useRecipients } from "@web/components/Recipients";
 import { Icon } from "@web/components/Studio";
+import { homeApi } from "@web/homes";
 import { useHome } from "@web/routes/home/home";
 import { hasPhoto, photoSteps } from "@web/routes/home/views";
 import { useEffect, useRef, useState } from "react";
@@ -28,7 +28,7 @@ export function MakePhoto({ shown, camera }: { shown: HomeOption[]; camera: Came
       // Every photo edits the one before it. The server returns saved ones without a model call.
       for (const [index, id] of steps.entries()) {
         setProgress(`Making photo ${index + 1} of ${steps.length}…`);
-        await roomPhoto(home.id, id, camera, controller.signal, true);
+        await homeApi().roomPhoto(home.id, id, camera, controller.signal, true);
         photographed(id, camera);
       }
     } catch (reason) {

@@ -5,7 +5,7 @@ import {
   setupStatusBodySchema,
   signInBodySchema,
 } from "@rsauth/contracts";
-import { ApiError, apiFetch, setBearer } from "@web/api/client";
+import { ApiError, apiFetch, currentBearer, setBearer } from "@web/api/client";
 import { fetchCapabilities } from "@web/api/routes/ai";
 import { z } from "zod";
 
@@ -21,7 +21,30 @@ export async function connection(signal: AbortSignal) {
   }
 }
 
-export async function authenticate(username: string, password: string, setupToken?: string) {
+export type Account = {
+  id: string;
+  username: string;
+  name: string;
+  /** Unlocks a vault that opens with the sign-in password. Never leaves this device. */
+  exportKey: Uint8Array;
+};
+
+function bytes(base64url: string) {
+  const text = atob(base64url.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(text, (char) => char.charCodeAt(0));
+}
+
+export async function authenticate(
+  username: string,
+  password: string,
+  setupToken?: string
+): Promise<Account> {
+  const signedIn = (user: { id: string; displayName: string }, exportKey: string) => ({
+    id: user.id,
+    username,
+    name: user.displayName,
+    exportKey: bytes(exportKey),
+  });
   const opaque = await import("@serenity-kit/opaque");
   await opaque.ready;
   if (setupToken !== undefined) {
@@ -34,7 +57,7 @@ export async function authenticate(username: string, password: string, setupToke
       undefined,
       { method: "POST", body: { username, registrationRequest } }
     );
-    const { registrationRecord } = opaque.client.finishRegistration({
+    const { registrationRecord, exportKey } = opaque.client.finishRegistration({
       clientRegistrationState,
       password,
       registrationResponse: data.registrationResponse,
@@ -49,7 +72,7 @@ export async function authenticate(username: string, password: string, setupToke
       },
     });
     setBearer(result.data.token);
-    return result.data.user.displayName;
+    return signedIn(result.data.user, exportKey);
   }
   const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password });
   const { data } = await apiFetch(
@@ -69,7 +92,17 @@ export async function authenticate(username: string, password: string, setupToke
     body: { login: data.login, credentialFinalization: login.finishLoginRequest },
   });
   setBearer(result.data.token);
-  return result.data.user.displayName;
+  return signedIn(result.data.user, login.exportKey);
+}
+
+/** Signs in again, which RSAuth asks for before it creates a vault, and ends the older session. */
+export async function confirmPassword(username: string, password: string) {
+  const token = currentBearer();
+  const account = await authenticate(username, password);
+  await apiFetch(authRoutes.logout, z.undefined(), undefined, { method: "POST", token }).catch(
+    () => undefined
+  );
+  return account;
 }
 export async function signOut() {
   try {

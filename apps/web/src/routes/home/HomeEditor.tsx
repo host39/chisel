@@ -1,10 +1,8 @@
 import type { LayoutDto, ProjectResponse } from "@chisel/contracts";
 import { ApiError } from "@web/api/client";
-import { importLayout, readPlan } from "@web/api/routes/design";
-import { addPhoto } from "@web/api/routes/photos";
-import { createProject, deleteProject, setArchived, updateProject } from "@web/api/routes/projects";
 import { recipientName, useRecipients } from "@web/components/Recipients";
 import { Icon } from "@web/components/Studio";
+import { homeApi } from "@web/homes";
 import { Picker, prepare } from "@web/routes/home/Upload";
 import { isSvg, readSvg } from "@web/routes/home/vector";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
@@ -56,7 +54,7 @@ export function HomeEditor({
     setSaving(true);
     setError("");
     try {
-      moved((await setArchived(home.id, !home.archived)).data);
+      moved((await homeApi().setArchived(home.id, !home.archived)).data);
     } catch {
       setError("Couldn’t move this home. Check your connection and try again.");
     } finally {
@@ -69,11 +67,11 @@ export function HomeEditor({
       return;
     }
     if (home) {
-      changed((await updateProject(home.id, { name, context })).data);
+      changed((await homeApi().updateProject(home.id, { name, context })).data);
       return;
     }
     const plan = file && (isSvg(file) ? await readSvg(file) : await prepare(file, "plan"));
-    const created = (await createProject({ name, context })).data;
+    const created = (await homeApi().createProject({ name, context })).data;
     setStep(reads ? "Reading Your Plan…" : "Uploading…");
     opened(created, await addPlan(created.id, plan, !!vision));
   }
@@ -85,7 +83,7 @@ export function HomeEditor({
     setSaving(true);
     try {
       if (editor.kind === "delete") {
-        await deleteProject(editor.home.id);
+        await homeApi().deleteProject(editor.home.id);
         removed(editor.home);
       } else {
         await store(String(data.get("name")).trim(), String(data.get("context")).trim());
@@ -261,11 +259,11 @@ async function addPlan(id: string, plan: Blob | LayoutDto | undefined, read: boo
   if (!plan) return;
   try {
     if (!(plan instanceof Blob)) {
-      await importLayout(id, plan);
+      await homeApi().importLayout(id, plan);
       return;
     }
-    const photo = await addPhoto(id, "plan", plan);
-    if (read) await readPlan(id, photo.id);
+    const photo = await homeApi().addPhoto(id, "plan", plan);
+    if (read) await homeApi().readPlan(id, photo.id);
   } catch (reason) {
     return `Home created, but the plan needs another try. ${
       reason instanceof ApiError ? reason.message : "Check your connection."

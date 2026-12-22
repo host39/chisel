@@ -1,10 +1,10 @@
 import type { HomeOption, RoomDto, Side } from "@chisel/contracts";
-import { importLayout, readPlan } from "@web/api/routes/design";
 import { useHotkeys } from "@web/components/hotkeys";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Photo } from "@web/components/Photo";
 import { recipientName, useRecipients } from "@web/components/Recipients";
 import { Icon } from "@web/components/Studio";
+import { homeApi } from "@web/homes";
 import { Composer } from "@web/routes/home/Composer";
 import { Conversation } from "@web/routes/home/Conversation";
 import { useHome } from "@web/routes/home/home";
@@ -378,7 +378,7 @@ function Intake() {
                     type="button"
                     className="primary accent"
                     disabled={!!step || busy}
-                    onClick={() => read(() => readPlan(home.id, plan.id))}
+                    onClick={() => read(() => homeApi().readPlan(home.id, plan.id))}
                   >
                     Read My Plan
                   </button>
@@ -399,7 +399,7 @@ function Intake() {
               busy={!!step || busy}
               upload={(file) =>
                 isSvg(file)
-                  ? read(async () => importLayout(home.id, await readSvg(file)))
+                  ? read(async () => homeApi().importLayout(home.id, await readSvg(file)))
                   : upload(file, "plan")
               }
             />

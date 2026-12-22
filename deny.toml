@@ -7,7 +7,7 @@
 unmaintained = "workspace"
 yanked = "deny"
 # Each entry needs a reason and a review date: { id = "RUSTSEC-0000-0000", reason = "..." }.
-# Follow RSAuth's assessment (atb00ker/rsauth@2cf12dc, issue 134). Neither advisory
+# Follow RSAuth's assessment (atb00ker/rsauth@b80c627, issue 134). Neither advisory
 # has a fixed version compatible with opaque-ke 4. Review if these dependencies gain other users.
 ignore = [
     { id = "RUSTSEC-2026-0387", reason = "Only RSAuth's opaque-ke uses elliptic-curve 0.13. Its Ristretto suite uses curve25519-dalek for secret arithmetic. Review 2027-03-20 or at opaque-ke 5 stable." },

@@ -1,0 +1,116 @@
+import { isVaultError } from "@rsauth/vault";
+import { ApiError } from "@web/api/client";
+import { Screen } from "@web/encryption/Screen";
+import type { Session } from "@web/encryption/session";
+import { keysWork } from "@web/encryption/webauthn";
+import { type SubmitEvent, useEffect, useState } from "react";
+
+type Way = "passphrase" | "recovery_key";
+
+/** Nothing is read or sent before the vault opens. */
+export function Unlock({
+  session,
+  done,
+  signOut,
+}: {
+  session: Session;
+  done: () => void;
+  signOut: () => void;
+}) {
+  const kinds = new Set(session.header?.slots.map(({ kind }) => kind));
+  const [way, choose] = useState<Way>(kinds.has("passphrase") ? "passphrase" : "recovery_key");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [keys, setKeys] = useState(false);
+  const recovery = way === "recovery_key";
+  useEffect(() => {
+    if (session.keysHere) void keysWork().then(setKeys);
+  }, [session]);
+
+  async function attempt(work: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await work();
+      done();
+    } catch (reason) {
+      setError(unlockError(reason, recovery));
+      setBusy(false);
+    }
+  }
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = String(new FormData(event.currentTarget).get("secret"));
+    void attempt(() =>
+      session.unlock(
+        recovery
+          ? { kind: "recovery_key", recovery: text }
+          : { kind: "passphrase", passphrase: text }
+      )
+    );
+  }
+  return (
+    <Screen title="Unlock Your Homes" signOut={signOut}>
+      <p>
+        Your homes are encrypted.{" "}
+        {kinds.has("password") &&
+          "Your sign-in password was changed, so it doesn’t open them yet. "}
+        {recovery ? "Enter your recovery key." : "Enter your passphrase."}
+      </p>
+      <form className="grid gap-5" onSubmit={submit} key={way}>
+        <label>
+          {recovery ? "Recovery Key" : "Passphrase"}
+          <input
+            className="field"
+            name="secret"
+            type={recovery ? "text" : "password"}
+            autoComplete="off"
+            autoCapitalize={recovery ? "characters" : "none"}
+            spellCheck={false}
+            required
+          />
+        </label>
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? "Unlocking…" : "Unlock"}
+        </button>
+      </form>
+      {keys && (
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => attempt(() => session.unlockWithKey())}
+        >
+          Use A Security Key
+        </button>
+      )}
+      {kinds.has("passphrase") && (
+        <button
+          type="button"
+          className="link w-max"
+          disabled={busy}
+          onClick={() => {
+            setError("");
+            choose(recovery ? "passphrase" : "recovery_key");
+          }}
+        >
+          {recovery ? "Use Your Passphrase" : "Use Your Recovery Key"}
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </Screen>
+  );
+}
+
+function unlockError(reason: unknown, recovery: boolean) {
+  if (isVaultError(reason, "RecoveryTypo"))
+    return "This recovery key has a typing mistake. Check each group.";
+  if (isVaultError(reason, "WrongSecret"))
+    return recovery
+      ? "This recovery key doesn’t open your homes. Use the newest one you saved."
+      : "This passphrase doesn’t open your homes.";
+  if (isVaultError(reason, "Rollback") || isVaultError(reason, "Seal"))
+    return "The server sent an older or changed key for your homes. Nothing was sent.";
+  if (reason instanceof ApiError) return reason.message;
+  return reason instanceof Error ? reason.message : "Couldn’t unlock. Try again.";
+}

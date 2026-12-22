@@ -1,5 +1,5 @@
 import type { HomeOption } from "@chisel/contracts";
-import { decide, proposals } from "@web/api/routes/design";
+import { homeApi } from "@web/homes";
 import { useEffect, useState } from "react";
 
 /** Changes that wait for a decision. Outside assistants can add some at any time. */
@@ -14,7 +14,7 @@ export function useProposals(project: string) {
     async function refresh() {
       if (document.hidden) return;
       try {
-        const pending = await proposals(project, controller.signal);
+        const pending = await homeApi().proposals(project, controller.signal);
         if (controller.signal.aborted) return;
         setOffline(false);
         // A proposal never changes. Keep the known ones, so the 3D view is not built again.
@@ -36,7 +36,7 @@ export function useProposals(project: string) {
     setBusy(true);
     setError("");
     try {
-      const option = await decide(project, id, action);
+      const option = await homeApi().decide(project, id, action);
       setDrafts((previous) => previous.filter((draft) => draft.id !== id));
       return option;
     } catch {

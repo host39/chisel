@@ -21,6 +21,8 @@ The operator assigns chat, vision and image models in a [server configuration fi
 
 Before uploading a plan or photo, show which provider and model will receive it and for what purpose. Only send data to the disclosed recipients. Deleting a design deletes its uploaded plans and photos, including any associated crops. Keep uploads out of logs and caches.
 
+A person can encrypt their whole account so that only their devices read its homes, plans, photos and options. It is off by default. AI requests then send only what the request needs, and the server keeps none of it.
+
 ## Viewing and scope
 
 - Present realistic previews on both mobile and desktop browsers, with a good phone app experience. No standalone desktop app or manual drawing tools are required. Explore a 3D walk-through or immersive AR/VR mode once the core room visualizations work; do not make immersive hardware a prerequisite.

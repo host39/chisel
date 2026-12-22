@@ -1,6 +1,5 @@
 import type { Camera } from "@chisel/contracts";
-import { roomPhoto } from "@web/api/routes/design";
-import { fetchPhoto } from "@web/api/routes/photos";
+import { homeApi } from "@web/homes";
 import { useEffect, useState } from "react";
 
 type PhotoProps = {
@@ -23,8 +22,8 @@ export function Photo({ project, id, label, camera, className }: PhotoProps) {
     setFailed(false);
     const load =
       room !== undefined && side
-        ? roomPhoto(project, id, { room, side }, controller.signal, false)
-        : fetchPhoto(project, id, controller.signal);
+        ? homeApi().roomPhoto(project, id, { room, side }, controller.signal, false)
+        : homeApi().fetchPhoto(project, id, controller.signal);
     load
       .then((blob) => {
         if (controller.signal.aborted) return;

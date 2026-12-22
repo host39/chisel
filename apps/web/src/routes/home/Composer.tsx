@@ -1,9 +1,9 @@
 import type { AiCapabilities, HomeOption, PhotoResponse, RoomDto } from "@chisel/contracts";
-import { editOption } from "@web/api/routes/design";
 import { useHotkeys } from "@web/components/hotkeys";
 import { Photo } from "@web/components/Photo";
 import { recipientName, useRecipients } from "@web/components/Recipients";
 import { Icon, Panel } from "@web/components/Studio";
+import { homeApi } from "@web/homes";
 import { useHome } from "@web/routes/home/home";
 import { namedRoom } from "@web/routes/home/options";
 import { Picker } from "@web/routes/home/Upload";
@@ -50,7 +50,7 @@ export function Composer({ option, field, picking, pick, converse, proposed }: C
     setError("");
     setBusy(true);
     try {
-      const next = await editOption(home.id, option.id, {
+      const next = await homeApi().editOption(home.id, option.id, {
         room: target,
         instruction,
         reference: photo?.id ?? null,

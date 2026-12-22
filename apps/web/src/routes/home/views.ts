@@ -1,6 +1,6 @@
 import type { Camera, HomeOption, MarkResponse, Side } from "@chisel/contracts";
 import { sideSchema } from "@chisel/contracts";
-import { listMarks, renderRoom, roomPhoto } from "@web/api/routes/design";
+import { homeApi } from "@web/homes";
 import { useHome } from "@web/routes/home/home";
 import { sequence } from "@web/routes/home/options";
 import { useEffect, useMemo, useState } from "react";
@@ -37,9 +37,12 @@ export function useViews(shown: HomeOption[], { room, side }: Camera, plain: boo
       const { signal } = controller;
       const picture =
         kind === "photo"
-          ? roomPhoto(home.id, id, camera, signal, false)
-          : renderRoom(home.id, id, camera, signal);
-      const [blob, marks] = await Promise.all([picture, listMarks(home.id, id, camera, signal)]);
+          ? homeApi().roomPhoto(home.id, id, camera, signal, false)
+          : homeApi().renderRoom(home.id, id, camera, signal);
+      const [blob, marks] = await Promise.all([
+        picture,
+        homeApi().listMarks(home.id, id, camera, signal),
+      ]);
       if (!blob) throw new Error("web.photo.missing");
       const url = URL.createObjectURL(blob);
       urls.push(url);

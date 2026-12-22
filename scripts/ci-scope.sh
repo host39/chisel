@@ -23,12 +23,13 @@ classify() (
       apps/api/Dockerfile|.dockerignore|apps/api/src/bin/*|packages/database/migrations/*|packages/database/build.rs|\
       Cargo.lock|Cargo.toml|rust-toolchain.toml|.cargo/*|apps/api/Cargo.toml|packages/*/Cargo.toml)
         rust=true image=true
-        [[ "$path" != packages/contracts/* ]] || web=true ;;
+        # The web app's WebAssembly is built from the same workspace.
+        [[ "$path" != Cargo.* && "$path" != packages/*/Cargo.toml ]] || web=true ;;
       apps/web/*) web=true ;;
-      apps/api/*|packages/core/*|packages/database/*|packages/logger/*|packages/middleware/*)
+      apps/api/*|packages/database/*|packages/logger/*|packages/middleware/*)
         rust=true ;;
       rustfmt.toml) rust=true ;;
-      packages/contracts/*) rust=true web=true ;;
+      packages/contracts/*|packages/core/*|packages/render/*|packages/wasm/*) rust=true web=true ;;
       *) return 1 ;;
     esac
   done < "$paths"

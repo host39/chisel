@@ -59,10 +59,14 @@ impl ApiContext {
 
 fn auth_config(vars: &HashMap<String, String>) -> Result<AuthConfig, BoxError> {
     let mut vars = vars.clone();
-    // People may encrypt their account unless the operator says otherwise.
     vars.entry("AUTH_VAULT".to_owned())
         .or_insert_with(|| "true".to_owned());
     let settings = AuthConfig::parse(&vars)?;
+    // Without vaults the server cannot tell which accounts are encrypted, and would take their
+    // plaintext.
+    if !settings.vault() {
+        return Err("api.config.env.invalid AUTH_VAULT".into());
+    }
     // The provider would otherwise write the first administrator token to the log.
     if settings.setup_token().is_none() {
         return Err("api.config.env.invalid AUTH_SETUP_TOKEN".into());
@@ -116,6 +120,9 @@ mod tests {
         );
         assert!(auth_config(&settings).unwrap().vault());
         settings.insert("AUTH_VAULT".to_owned(), "false".to_owned());
-        assert!(!auth_config(&settings).unwrap().vault());
+        assert_eq!(
+            auth_config(&settings).unwrap_err().to_string(),
+            "api.config.env.invalid AUTH_VAULT"
+        );
     }
 }

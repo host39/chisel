@@ -1,8 +1,9 @@
 import type { Cover } from "@web/api/routes/covers";
-import { createSample } from "@web/api/routes/projects";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Icon } from "@web/components/Studio";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
+import { Damaged } from "@web/encryption/Damaged";
+import { homeApi } from "@web/homes";
 import { HomeCard } from "@web/routes/home/HomeCard";
 import { useLibrary } from "@web/routes/home/Library";
 import { Disclaimer, Navigation, Notice } from "@web/routes/home/Navigation";
@@ -32,6 +33,7 @@ export function Homes({ archived }: { archived: boolean }) {
       <PageTitle page={title} />
       <Navigation back={archived ? "Your Homes" : undefined} />
       <Notice />
+      <Damaged />
       <section className="gallery-heading">
         <div>
           <p className="eyebrow text-muted mb-2 hidden sm:block">
@@ -125,7 +127,7 @@ function SampleHome() {
     setBusy(true);
     setError(false);
     try {
-      opened(await createSample());
+      opened(await homeApi().createSample());
     } catch {
       setError(true);
       setBusy(false);

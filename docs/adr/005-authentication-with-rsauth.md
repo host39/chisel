@@ -12,7 +12,7 @@ Chisel needs a verified account identity for each person's homes, plans and phot
 
 Use [RSAuth](https://github.com/atb00ker/rsauth) for authentication and account administration. Chisel enables OPAQUE password sign-in and bearer sessions. The client handles the password locally. The server stores hashes of session tokens. RSAuth owns lockout, rate limits, roles, registration and revocation. Chisel checks which records the authenticated caller may access.
 
-Pin the Rust facade to a release tag, or to a commit (`rev`) until there is a release. Use the same revision for the web contracts. Follow the [integration guide](https://github.com/atb00ker/rsauth/blob/2cf12dc00de6491a731037f6212d16d6ee1523e8/docs/integration.md) for the pinned revision and see [server configuration](../env.md#authentication) for setup.
+Pin the Rust facade to a release tag, or to a commit (`rev`) until there is a release. Use the same revision for the web contracts. Follow the [integration guide](https://github.com/atb00ker/rsauth/blob/b80c6272c04650b304233bba5216b028e7eca7e2/docs/integration.md) for the pinned revision and see [server configuration](../env.md#authentication) for setup.
 
 ### Integration Rules
 

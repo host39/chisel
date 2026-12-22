@@ -1,7 +1,7 @@
 import type { ProjectResponse } from "@chisel/contracts";
-import { type Cover, listCovers } from "@web/api/routes/covers";
-import { listProjects } from "@web/api/routes/projects";
+import type { Cover } from "@web/api/routes/covers";
 import { Connections } from "@web/components/Recipients";
+import { homeApi } from "@web/homes";
 import { useAccent } from "@web/routes/home/accent";
 import { type Editor, HomeEditor } from "@web/routes/home/HomeEditor";
 import path from "@web/routes/path";
@@ -44,7 +44,8 @@ export function Library({ account, children }: { account: Account; children: Rea
   useEffect(() => {
     if (load !== "loading") return;
     const controller = new AbortController();
-    listProjects(controller.signal)
+    homeApi()
+      .listProjects(controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         setHomes(result.items);
@@ -60,7 +61,8 @@ export function Library({ account, children }: { account: Account; children: Rea
   useEffect(() => {
     if (!gallery) return;
     const controller = new AbortController();
-    listCovers(controller.signal)
+    homeApi()
+      .listCovers(controller.signal)
       .then((result) => {
         if (!controller.signal.aborted)
           setCovers(new Map(result.map((cover) => [cover.id, cover])));

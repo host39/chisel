@@ -133,7 +133,7 @@ Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-
 ### Enable Password Sign-In
 
 1. Set `AUTH_DISABLED=false`. Run `server generate-auth-setup` once in a private environment, directing stdout into your secret manager. The command uses RSAuth's OPAQUE setup generator. For a source checkout, use `cargo run --quiet -p chisel-api --bin server -- generate-auth-setup`.
-2. Inject that value as `AUTH_OPAQUE_SETUP`, set `AUTH_ENCRYPTION_KEY` to the output of `openssl rand -base64 32 | tr '+/' '-_'`, and supply a separate, random `AUTH_SETUP_TOKEN` through the server environment. Protect these secrets from logs and source control. Keep the same OPAQUE setup on all instances and across restarts. Store a recovery copy separately from database backups. Replacing it without [RSAuth's rotation procedure](https://github.com/atb00ker/rsauth/blob/2cf12dc00de6491a731037f6212d16d6ee1523e8/docs/integration.md#rotate-the-setup) can lock people out.
+2. Inject that value as `AUTH_OPAQUE_SETUP`, set `AUTH_ENCRYPTION_KEY` to the output of `openssl rand -base64 32 | tr '+/' '-_'`, and supply a separate, random `AUTH_SETUP_TOKEN` through the server environment. Protect these secrets from logs and source control. Keep the same OPAQUE setup on all instances and across restarts. Store a recovery copy separately from database backups. Replacing it without [RSAuth's rotation procedure](https://github.com/atb00ker/rsauth/blob/b80c6272c04650b304233bba5216b028e7eca7e2/docs/integration.md#rotate-the-setup) can lock people out.
 3. Start the server behind HTTPS and check `GET /auth/setup`. When `needsSetup` is true, use an RSAuth-compatible client and the setup token to register the first administrator through `/auth/opaque/register/start` and `/auth/opaque/register/finish`. The client performs the password exchange locally. Only the protocol messages go to the server.
 
 | Variable | Default | Purpose |
@@ -143,9 +143,10 @@ Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-
 | `AUTH_ENCRYPTION_KEY` | Required with authentication | 32 random bytes as base64url. Encrypts display names in the database, so losing it makes them unreadable. Keep a copy apart from database backups |
 | `AUTH_SETUP_TOKEN` | Required with authentication | First administrator registration, at least 16 characters without whitespace. Chisel requires an explicit value to avoid logging a generated secret |
 | `AUTH_REGISTRATION` | `off` | Subsequent sign-ups can be disabled, `pending` for administrator approval, or `open` |
+| `AUTH_VAULT` | `true` | Needed for [end-to-end encryption](#end-to-end-encryption). The server does not start with `false`, because it would then accept plaintext from encrypted accounts |
 | `AUTH_TRUSTED_PROXIES` | Empty | Comma-separated IP addresses or CIDRs of reverse proxies trusted to set `X-Forwarded-For` for rate limits |
 
-Sign in through the provider's `/auth/opaque/login/start` and `/auth/opaque/login/finish` routes. Send the session token in `Authorization: Bearer <token>` for protected requests. `POST /auth/logout` revokes the current session. RSAuth checks the session and account on each request. See the [provider reference](https://github.com/atb00ker/rsauth/blob/2cf12dc00de6491a731037f6212d16d6ee1523e8/docs/reference.md) for session lifetimes, account administration and access limits.
+Sign in through the provider's `/auth/opaque/login/start` and `/auth/opaque/login/finish` routes. Send the session token in `Authorization: Bearer <token>` for protected requests. `POST /auth/logout` revokes the current session. RSAuth checks the session and account on each request. See the [provider reference](https://github.com/atb00ker/rsauth/blob/b80c6272c04650b304233bba5216b028e7eca7e2/docs/reference.md) for session lifetimes, account administration and access limits.
 
 Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature in `local`, `/doc` and `/ui` are also public ([OpenAPI](./openapi.md)). RSAuth manages its own public setup and sign-in endpoints and protects its account and administrator routes.
 
@@ -158,6 +159,16 @@ Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature
 ### First Sign-In
 
 When password authentication is enabled, open Chisel and use the server setup token to create the first owner. Choose a username and a password of at least 12 characters. The password stays on the client during registration and login. The web client holds the bearer token in memory, so a reload requires signing in again. Sign Out asks the server to revoke the session. Use HTTPS for the web app and its API outside local development.
+
+### End-to-End Encryption
+
+A person can turn on encryption for their account under **Settings**. Their devices then encrypt homes, options, photos and pictures before storing them, and the server cannot read them. [ADR-012](./adr/012-end-to-end-encryption.md) lists what the server still sees.
+
+- The app shows a recovery key once and asks for part of it. Losing the password or passphrase, the security keys and the recovery key loses the homes. An administrator cannot restore them.
+- AI requests still need open content. The server passes the photo or layout to the provider and keeps no copy. Turn off request and response body logging in your reverse proxy.
+- Connected assistants cannot reach an encrypted account.
+- Backups and PostgreSQL write-ahead logs made before keep the plaintext until your retention period ends. PostgreSQL can also keep deleted rows on disk until `VACUUM` reuses the space.
+- Serve the web app over HTTPS and allow WebAssembly in a Content-Security-Policy with `script-src 'self' 'wasm-unsafe-eval'`.
 
 ### Private Images
 
