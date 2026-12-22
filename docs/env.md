@@ -133,7 +133,7 @@ Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-
 ### Enable Password Sign-In
 
 1. Set `AUTH_DISABLED=false`. Run `server generate-auth-setup` once in a private environment, directing stdout into your secret manager. The command uses RSAuth's OPAQUE setup generator. For a source checkout, use `cargo run --quiet -p chisel-api --bin server -- generate-auth-setup`.
-2. Inject that value as `AUTH_OPAQUE_SETUP`, set `AUTH_ENCRYPTION_KEY` to the output of `openssl rand -base64 32 | tr '+/' '-_'`, and supply a separate, random `AUTH_SETUP_TOKEN` through the server environment. Protect these secrets from logs and source control. Keep the same OPAQUE setup on all instances and across restarts. Store a recovery copy separately from database backups. Replacing it without [RSAuth's rotation procedure](https://github.com/atb00ker/rsauth/blob/a9a58dbf7df49645a9029dc4f34cbd503c69746e/docs/integration.md#rotate-the-setup) can lock people out.
+2. Inject that value as `AUTH_OPAQUE_SETUP`, set `AUTH_ENCRYPTION_KEY` to the output of `openssl rand -base64 32 | tr '+/' '-_'`, and supply a separate, random `AUTH_SETUP_TOKEN` through the server environment. Protect these secrets from logs and source control. Keep the same OPAQUE setup on all instances and across restarts. Store a recovery copy separately from database backups. Replacing it without [RSAuth's rotation procedure](https://github.com/atb00ker/rsauth/blob/2cf12dc00de6491a731037f6212d16d6ee1523e8/docs/integration.md#rotate-the-setup) can lock people out.
 3. Start the server behind HTTPS and check `GET /auth/setup`. When `needsSetup` is true, use an RSAuth-compatible client and the setup token to register the first administrator through `/auth/opaque/register/start` and `/auth/opaque/register/finish`. The client performs the password exchange locally. Only the protocol messages go to the server.
 
 | Variable | Default | Purpose |
@@ -145,7 +145,7 @@ Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-
 | `AUTH_REGISTRATION` | `off` | Subsequent sign-ups can be disabled, `pending` for administrator approval, or `open` |
 | `AUTH_TRUSTED_PROXIES` | Empty | Comma-separated IP addresses or CIDRs of reverse proxies trusted to set `X-Forwarded-For` for rate limits |
 
-Sign in through the provider's `/auth/opaque/login/start` and `/auth/opaque/login/finish` routes. Send the session token in `Authorization: Bearer <token>` for protected requests. `POST /auth/logout` revokes the current session. RSAuth checks the session and account on each request. See the [provider reference](https://github.com/atb00ker/rsauth/blob/a9a58dbf7df49645a9029dc4f34cbd503c69746e/docs/reference.md) for session lifetimes, account administration and access limits.
+Sign in through the provider's `/auth/opaque/login/start` and `/auth/opaque/login/finish` routes. Send the session token in `Authorization: Bearer <token>` for protected requests. `POST /auth/logout` revokes the current session. RSAuth checks the session and account on each request. See the [provider reference](https://github.com/atb00ker/rsauth/blob/2cf12dc00de6491a731037f6212d16d6ee1523e8/docs/reference.md) for session lifetimes, account administration and access limits.
 
 Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature in `local`, `/doc` and `/ui` are also public ([OpenAPI](./openapi.md)). RSAuth manages its own public setup and sign-in endpoints and protects its account and administrator routes.
 
