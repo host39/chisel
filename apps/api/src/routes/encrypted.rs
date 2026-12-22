@@ -431,32 +431,25 @@ async fn disable(
     Extension(user): Extension<UserId>,
     caller: AuthUser,
     JsonBody(input): JsonBody<DisableVaultRequest>,
-) -> Result<StatusCode, Response> {
-    let refuse = |error: DomainError| HttpError::from(error).into_response();
-    let mut account = records(&state, &user)
-        .map_err(IntoResponse::into_response)?
-        .lock()
-        .await
-        .map_err(refuse)?;
-    encrypted(&state, &user)
-        .await
-        .map_err(IntoResponse::into_response)?;
-    if account.ending().await.map_err(refuse)? != Some(Ending::Copied) {
+) -> Result<Response, HttpError> {
+    let mut account = records(&state, &user)?.lock().await?;
+    encrypted(&state, &user).await?;
+    if account.ending().await? != Some(Ending::Copied) {
         return Err(conflict(
             "Some homes are not converted yet. Continue that first.",
             "ENCRYPTION_INCOMPLETE",
-        )
-        .into_response());
+        ));
     }
-    if let Some(vaults) = state.vaults.service() {
-        vaults
+    if let Some(vaults) = state.vaults.service()
+        && let Err(error) = vaults
             .disable(&caller, input.epoch, &input.proof, &input.retired_seal)
             .await
-            .map_err(|error| rsauth::HttpError::from(error).into_response())?;
+    {
+        return Ok(rsauth::HttpError::from(error).into_response());
     }
-    account.clear().await.map_err(refuse)?;
-    account.commit().await.map_err(refuse)?;
-    Ok(StatusCode::NO_CONTENT)
+    account.clear().await?;
+    account.commit().await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 /// RSAuth's own route deletes the vault without looking at the homes, which would leave them
