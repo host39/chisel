@@ -3,7 +3,7 @@
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use chisel_api::helpers::bootstrap::ApiContext;
+use chisel_api::helpers::bootstrap::{ApiContext, purge};
 use chisel_api::helpers::serve::{Limits, serve as serve_app};
 use chisel_core::BoxError;
 use chisel_database::operations::migrate;
@@ -48,7 +48,12 @@ async fn run() -> ExitCode {
 }
 
 async fn serve(context: ApiContext) -> Result<(), BoxError> {
-    let ApiContext { config, app, db } = context;
+    let ApiContext {
+        config,
+        app,
+        db,
+        auth,
+    } = context;
     let listener = TcpListener::bind((config.host.as_str(), config.port)).await?;
     tracing::info!(
         host = config.host,
@@ -57,7 +62,11 @@ async fn serve(context: ApiContext) -> Result<(), BoxError> {
         "api.server.listening"
     );
 
+    let purging = auth.map(|auth| tokio::spawn(purge(auth)));
     serve_app(listener, app, Limits::default(), shutdown()).await?;
+    if let Some(purging) = purging {
+        purging.abort();
+    }
 
     db.close().await;
     tracing::info!("api.server.stopped");
