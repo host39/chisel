@@ -28,6 +28,7 @@ For offline comparisons, open the [four-room study](examples/room-study/README.m
 
 - [Idea](docs/product/idea.md), [requirements](docs/product/requirements.md) and [coverage](docs/product/coverage.md)
 - [Architecture decisions](docs/adr/README.md)
+- [Data on the server](docs/server-data.md), with every stored field and what encryption covers
 
 ## Brand
 
