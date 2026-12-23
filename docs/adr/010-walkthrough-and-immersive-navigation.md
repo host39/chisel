@@ -40,7 +40,7 @@ Both gates remain open. First, people must find named rooms faster with walking 
 | Full-room AR | Overlay a proposed design on the existing home | Defer. Tracking, alignment and camera access add cost and provide limited value before the home exists. |
 | WebXR VR | Inspect scale and sightlines in a headset | Defer. Require a supported immersive session, suitable controls, a comfort study and device-specific frame tests. Android WebView support is unverified. |
 
-This comparison covers feasibility only. iOS remains human-blocked. No native AR client or headset-specific workflow is planned.
+This comparison covers feasibility only. No native AR client or headset-specific workflow is planned.
 
 ## Consequences
 
