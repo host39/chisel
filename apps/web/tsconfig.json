@@ -22,5 +22,5 @@
     "noUnusedParameters": true,
     "types": ["node"]
   },
-  "include": ["src", "assistant/bridge.ts", "rsbuild.config.ts"]
+  "include": ["src", "pwa", "assistant/bridge.ts", "rsbuild.config.ts"]
 }
