@@ -9,7 +9,7 @@ Maps each requirement in [requirements.md](./requirements.md) to the issue that 
 | Place a specific object from a photo in a named room at plausible scale | #5; pipeline in [ADR-008](../adr/008-reference-image-placement.md) |
 | Chat edits for colors, wall patterns, artwork, fixtures, decorations | #5; typed operations in [ADR-009](../adr/009-ai-edit-loop-and-providers.md) |
 | Room stays recognizable across variations | #5; fixed cameras and masked edits in [ADR-007](../adr/007-rendering-and-room-consistency.md) |
-| Photo and text input inside the product | #5, #7, #8, #9 |
+| Photo and text input inside the product | #5, #7, #8 |
 | Deployed server for high-quality rendering and project management | #6; two render tiers in ADR-007 |
 | MCP for remote AI control | #6; same operations as in-app chat in ADR-009 |
 | Server-configured AI roles and recipient disclosures | #17, #14 and [server configuration](../env.md#ai-connections) |
@@ -17,11 +17,11 @@ Maps each requirement in [requirements.md](./requirements.md) to the issue that 
 | Skills, workflows and project context for accurate edits | #6; project context and skills in ADR-009 |
 | AI owns edits; no manual editor or drawing tools | Decision in ADR-006 to ADR-009 (intake questions are answered by chat or taps) |
 | Realistic previews in desktop and mobile browsers | #7 |
-| Good phone apps on Android and iOS | #8, #9 (#9 waits for the owner) |
+| A good phone app on Android | #8 |
 | No standalone desktop app | Decision; the browser covers desktop (#7) |
 | Walkthrough and optional AR or VR after core review, no hardware prerequisite | #10; decision in [ADR-010](../adr/010-walkthrough-and-immersive-navigation.md) |
 | Rendering approach researched before building; Three.js only an example | #3; ADR-006 to ADR-009 |
-| State that the preview is an approximation, not a guarantee of dimensions, fit, color or code compliance | Accuracy limits in ADR-006 to ADR-008; standing note in the client issues #7 to #9 |
+| State that the preview is an approximation, not a guarantee of dimensions, fit, color or code compliance | Accuracy limits in ADR-006 to ADR-008; standing note in the client issues #7 and #8 |
 | Validate with one plan, one photo, one fixture, two wall treatments, on phone and large screen | Spike #12; the choosing screen is #13 |
 | Encrypt an account so that only its devices read the homes | #55; decision in [ADR-012](../adr/012-end-to-end-encryption.md) |
 | Send data only to the disclosed AI providers and delete uploads with their design | #14, #6 and ADR-009 |

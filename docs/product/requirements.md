@@ -30,7 +30,7 @@ A person can encrypt their whole account so that only their devices read its hom
 
 ### Additional project details
 
-- Deliver a desktop-friendly browser experience and mobile-friendly Android/iOS apps; no separate desktop app needed. Research how to represent and render persistent, plausible interiors before building; Three.js was an example, not a decision. Explore walk-through and optional 3D/AR/VR navigation, not a commitment for the first version.
+- Deliver a desktop-friendly browser experience and a mobile-friendly Android app; no separate desktop app needed. Research how to represent and render persistent, plausible interiors before building; Three.js was an example, not a decision. Explore walk-through and optional 3D/AR/VR navigation, not a commitment for the first version.
 
 ## What to validate
 
