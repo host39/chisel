@@ -1,6 +1,7 @@
 //! The composition root prepares the schema before building the HTTP app.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use axum::Router;
 use chisel_core::BoxError;
@@ -16,6 +17,8 @@ pub struct ApiContext {
     pub config: AppConfig,
     pub app: Router,
     pub db: DbPool,
+    /// `None` while sign-in is disabled for local development.
+    pub auth: Option<RsAuth>,
 }
 
 impl ApiContext {
@@ -50,10 +53,26 @@ impl ApiContext {
         let app = create_app(AppDependencies {
             config: config.clone(),
             db: db.clone(),
-            auth,
+            auth: auth.clone(),
         });
 
-        Ok(Self { config, app, db })
+        Ok(Self {
+            config,
+            app,
+            db,
+            auth,
+        })
+    }
+}
+
+/// Deletes expired sessions and stale sign-in records every hour while the server runs.
+pub async fn purge(auth: RsAuth) {
+    let mut hourly = tokio::time::interval(Duration::from_secs(60 * 60));
+    loop {
+        hourly.tick().await;
+        if let Err(error) = auth.service().purge().await {
+            tracing::warn!(error = %error, "api.auth.purge.failed");
+        }
     }
 }
 
