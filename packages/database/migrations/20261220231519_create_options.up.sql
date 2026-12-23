@@ -3,6 +3,8 @@ CREATE TABLE design_options (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id  uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     parent_id   uuid,
+    -- A suggested change that nobody accepted yet.
+    pending     boolean NOT NULL DEFAULT false,
     author      text NOT NULL DEFAULT 'plan'
         CHECK (author IN ('plan', 'conversation', 'assistant', 'sample')),
     summary     text NOT NULL,
