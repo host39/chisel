@@ -189,6 +189,37 @@ test("a server cannot take back that an account is encrypted", async () => {
   assert.equal(await second.check(), "off");
 });
 
+test("a server that says that the vault changed cannot keep the earlier one", async () => {
+  const works = {
+    "another recovery key": (session) =>
+      session.change((keys) => ({
+        insert: [web.recoverySlot(keys, web.newSlotId(), "Spare", web.newRecoveryKey())],
+      })),
+    "another key": (session) => session.rotate({ recovery: web.newRecoveryKey(), password: false }),
+    "turning off": (session) => session.disable(),
+  };
+  for (const [name, work] of Object.entries(works)) {
+    const state = server();
+    const recovery = web.newRecoveryKey();
+    state.vault = vaultOf(next, recovery);
+    const session = new web.Session(account(name));
+    await session.check();
+    await session.unlock({ kind: "recovery_key", recovery });
+    // The server of this test answers every change of the vault without making it.
+    await work(session).catch((error) => assert.equal(error.name, "Rollback", name));
+    for (const each of [session, new web.Session(account(name))])
+      await assert.rejects(each.check(), { name: "Rollback" }, name);
+  }
+  // The device ended the last one itself, so it needs no confirmation until there is another one.
+  const state = server();
+  const ended = () => new web.Session(account("turning off"));
+  assert.equal(await ended().check(), "off");
+  state.vault = vaultOf(old, web.newRecoveryKey(), 4);
+  assert.equal(await ended().check(), "locked");
+  state.vault = null;
+  await assert.rejects(ended().check(), { name: "Unproven" });
+});
+
 test("a device knows when everything was sealed", async () => {
   const state = server();
   const recovery = web.newRecoveryKey();

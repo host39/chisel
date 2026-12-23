@@ -23,6 +23,7 @@ Encryption is a switch for a whole account, off by default. It uses the vault of
 
 - **A server that lies.** A device does not take the server's word for these:
   - Encryption is off, or nobody has to sign in, although an account here was encrypted. It asks the person and sends nothing until then.
+  - The key changed or encryption ended, although the server still has the vault from before. The device refuses that vault.
   - There are homes in plaintext or records with an earlier key, although everything was sealed with the current one before. It asks the person whether to leave them out.
   - An AI edit used another photo than the person chose. The next room picture would send that photo, so the edit is refused.
 

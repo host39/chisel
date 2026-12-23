@@ -93,6 +93,8 @@ const routes = {
     if (file) files.set(id, Buffer.from(file, "base64"));
     return done();
   },
+  // Says so and keeps the vault. A test that means it empties `vault`.
+  "POST /encrypted/disable": done,
   "PUT /encrypted/ending": (state, _, { copied }) => {
     state.ending = copied ? "copied" : "copying";
     return done();
