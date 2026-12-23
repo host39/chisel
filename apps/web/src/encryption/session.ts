@@ -59,9 +59,13 @@ export class Session {
   offered = false;
   private held?: Keys;
   private seen: number;
+  /** Encryption was turned off here, or elsewhere with proof. */
+  private ended: boolean;
 
   constructor(readonly account: Account) {
-    this.seen = seenEpoch(account.username);
+    const seen = seenEpoch(account.username);
+    this.seen = Math.abs(seen);
+    this.ended = seen < 0;
   }
 
   /**
@@ -73,7 +77,7 @@ export class Session {
     this.offered = header !== undefined;
     this.header = header ?? undefined;
     // Accounts that never turned encryption on do not load the module.
-    if (!header && !this.held && !this.seen) return "off";
+    if (!header && !this.held && (this.ended || !this.seen)) return "off";
     await loadVault();
     const current = header && this.held && keyId(this.held) === header.kid;
     const retired = header !== undefined && !current ? await retiredKeys() : [];
@@ -84,9 +88,12 @@ export class Session {
       this.held = undefined;
       // Nothing confirmed this vault yet. One is less than any epoch that a key confirms, so this
       // only stops the server from taking back that there is a vault.
-      if (!this.seen) this.see(1);
+      if (!this.seen || this.ended) this.see(this.seen || 1);
     }
-    if (result === "off") this.forget();
+    if (result === "off") {
+      const last = retired.find(({ kid }) => this.held && kid === keyId(this.held));
+      this.end(last?.epoch ?? this.seen);
+    }
     return result;
   }
 
@@ -111,6 +118,7 @@ export class Session {
 
   private see(epoch: number) {
     this.seen = epoch;
+    this.ended = false;
     saveEpoch(this.account.username, epoch);
   }
 
@@ -123,13 +131,22 @@ export class Session {
     saveSealed(this.account.username, complete ? keyId(this.keys) : undefined);
   }
 
-  /** After turning off, or when the person confirms that encryption is off. */
+  /** When the person confirms that encryption is off. */
   forget() {
     this.held = undefined;
     this.header = undefined;
     this.seen = 0;
+    this.ended = false;
     saveEpoch(this.account.username);
     saveSealed(this.account.username);
+  }
+
+  /** After the vault of `epoch` was turned off. A server that still has it then is not believed. */
+  private end(epoch: number) {
+    this.forget();
+    this.seen = epoch + 1;
+    this.ended = true;
+    saveEpoch(this.account.username, -this.seen);
   }
 
   private opened(keys: Keys, slot: string) {
@@ -253,8 +270,9 @@ export class Session {
   }
 
   async disable() {
+    const { epoch } = this.vault;
     await disableVault(vaultDisable(this.keys, this.vault, this.epoch));
-    this.forget();
+    this.end(epoch);
   }
 
   /** The current key and those it replaced, by key id. */

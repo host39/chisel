@@ -32,9 +32,10 @@ const consentKey = (account: string) => place("ai-notice", account);
 /** Set once any account of this server was encrypted. */
 const serverKey = `chisel.encrypted.${API_URL}`;
 
+/** Below zero once encryption was turned off with proof, so that no vault is an answer to believe. */
 export function seenEpoch(account: string) {
   const epoch = Number(load(epochKey(account)));
-  return Number.isSafeInteger(epoch) && epoch > 0 ? epoch : 0;
+  return Number.isSafeInteger(epoch) ? epoch : 0;
 }
 export function saveEpoch(account: string, epoch?: number) {
   save(epochKey(account), epoch?.toString());
