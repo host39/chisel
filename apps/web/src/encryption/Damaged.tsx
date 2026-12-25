@@ -9,25 +9,31 @@ export function Damaged() {
   // Read again once the homes are.
   const { load, retry } = useLibrary();
   const [error, setError] = useState("");
-  const count = load === "ready" ? store?.damaged.length : 0;
+  const damaged = load === "ready" ? (store?.damaged ?? []) : [];
+  const count = damaged.length;
+  const removable = damaged.filter(({ kind }) => kind !== "home").length;
   if (!store || !count) return null;
   async function remove() {
-    if (!window.confirm("Delete the items that don’t open? This cannot be undone.")) return;
+    if (!window.confirm(`Delete ${plural(removable, "unreadable item")}? This cannot be undone.`))
+      return;
     setError("");
     try {
       await store?.deleteDamaged();
       retry();
     } catch {
-      setError("Couldn’t delete them. Check your connection and try again.");
+      setError("Some items could not be deleted. Refresh to see whether they changed.");
     }
   }
   return (
     <p role="alert" className="notice">
       {plural(count, "saved item")} didn’t open and {count === 1 ? "is" : "are"} left out. The
       server changed or damaged {count === 1 ? "it" : "them"}. A backup may still have a good copy.{" "}
-      <button type="button" className="link" onClick={remove}>
-        Delete {count === 1 ? "It" : "Them"}
-      </button>
+      {count !== removable && "Unreadable homes are kept with their contents. "}
+      {removable > 0 && (
+        <button type="button" className="link" onClick={remove}>
+          Delete {plural(removable, "Unreadable Item")}
+        </button>
+      )}
       {error && ` ${error}`}
     </p>
   );

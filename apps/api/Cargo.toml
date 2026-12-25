@@ -17,7 +17,7 @@ docs = ["dep:utoipa-swagger-ui"]
 base64.workspace = true
 reqwest.workspace = true
 image.workspace = true
-rsauth = { workspace = true, features = ["postgres", "axum", "password", "vault"] }
+rsauth = { workspace = true, features = ["postgres", "axum", "password", "vault-os"] }
 serde = { workspace = true }
 url = { workspace = true }
 thiserror = { workspace = true }

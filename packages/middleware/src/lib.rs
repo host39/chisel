@@ -21,7 +21,7 @@ pub mod request_logger;
 pub use crate::auth::{UserId, caller};
 pub use crate::cors::{CorsOptions, cors, origin};
 pub use crate::deadline::{REQUEST_TIMEOUT, deadline};
-pub use crate::encryption::{Vaults, plaintext_only};
+pub use crate::encryption::Vaults;
 pub use crate::error_handler::{HttpError, method_not_allowed, not_found};
 pub use crate::extract::{JsonBody, PathParams, QueryParams, RawBody};
 pub use crate::headers::security_headers;

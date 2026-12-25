@@ -62,11 +62,9 @@ async fn serve(context: ApiContext) -> Result<(), BoxError> {
         "api.server.listening"
     );
 
-    let purging = auth.map(|auth| tokio::spawn(purge(auth)));
+    let purging = tokio::spawn(purge(auth));
     serve_app(listener, app, Limits::default(), shutdown()).await?;
-    if let Some(purging) = purging {
-        purging.abort();
-    }
+    purging.abort();
 
     db.close().await;
     tracing::info!("api.server.stopped");

@@ -11,4 +11,5 @@ pub struct AppState {
     pub config: Arc<AppConfig>,
     pub db: DbPool,
     pub vaults: Vaults,
+    pub(crate) auth: Arc<rsauth::AuthService>,
 }

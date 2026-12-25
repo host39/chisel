@@ -37,15 +37,14 @@ mod tests {
     use serde_json::json;
 
     use crate::config::ai::Connections;
-    use crate::helpers::testing::{
-        app_with, config, get, protected_app, register, send, signed_in,
-    };
+    use crate::helpers::testing::{config, get, protected_app, register, send, signed_in};
 
     const PATH: &str = "/ai/capabilities";
 
     #[tokio::test]
     async fn disabled_and_protected() {
-        let response = get(app_with(config(), None), PATH).await;
+        let app = protected_app(config()).await;
+        let response = signed_in(&app, PATH, &register(&app).await).await;
         assert_eq!(
             response.body,
             json!({"data":{"chat":null,"vision":null,"image":null}})
@@ -84,7 +83,8 @@ mod tests {
         settings.ai =
             Connections::parse(input, &Env::from([("VISION_KEY", "secret-value")])).unwrap();
         assert!(!format!("{:?}", settings.ai).contains("secret-value"));
-        let response = get(app_with(settings, None), PATH).await;
+        let app = protected_app(settings).await;
+        let response = signed_in(&app, PATH, &register(&app).await).await;
         assert_eq!(
             response.body,
             json!({"data":{"chat":null,"vision":{"provider":"Lab","model":"plan"},"image":null}})

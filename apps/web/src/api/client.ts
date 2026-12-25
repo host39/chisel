@@ -35,14 +35,6 @@ export function currentBearer() {
   return bearer;
 }
 
-/** Refusals that mean encryption was turned on or off, or got a new key, on another device. */
-const moved = [
-  "ENCRYPTION_REQUIRED",
-  "ENCRYPTION_OFF",
-  "ENCRYPTION_ENDING",
-  "ENCRYPTION_KEY_REPLACED",
-];
-
 type Options = { method?: "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; token?: string };
 export async function apiFetch<T>(
   path: string,
@@ -73,15 +65,15 @@ export async function request(path: string, signal?: AbortSignal, options: Optio
       window.dispatchEvent(new Event("chisel:expired"));
     }
     const error = await readError(response);
-    // Every account without encryption gets this answer.
+    // On first sign-in the device looks for an existing vault before creating one.
     if (error.code !== "VAULT_MISSING")
       log("warn", "web.api.request.failed", {
-        path,
+        path: path.split("?")[0],
         status: error.status,
         code: error.code,
         requestId: error.requestId,
       });
-    if (error.code && moved.includes(error.code))
+    if (error.code === "ENCRYPTION_KEY_REPLACED")
       window.dispatchEvent(new Event("chisel:encryption"));
     throw error;
   }

@@ -25,7 +25,6 @@ import {
 } from "@chisel/wasm";
 import { type Envelope, type Keys, keyId } from "@rsauth/vault";
 import { ApiError } from "@web/api/client";
-import type { Cover } from "@web/api/routes/covers";
 import {
   askCorrection,
   askEdit,
@@ -38,10 +37,9 @@ import {
   readRecords,
   recordFile,
 } from "@web/api/routes/encrypted";
-import type { Purpose } from "@web/api/routes/photos";
 import { fromBase64, pause, toBase64, toBytes } from "@web/encryption/bytes";
 import { type Head, openPart, openPicture, sealPart, sealPicture } from "@web/encryption/records";
-import type { HomesApi } from "@web/homes";
+import type { Cover, Purpose } from "@web/homes";
 import { log } from "@web/logging";
 
 const MAX_PROPOSALS = 20;
@@ -50,6 +48,7 @@ const READ = 50;
 type Value<K extends RecordKind> = Extract<HomePart, { kind: K }>["value"];
 type Design = Value<"option">["design"];
 export type Entry<K extends RecordKind = RecordKind> = Head & { kind: K; value: Value<K> };
+type DamagedRecord = Head & { kid: string };
 
 /** In the format of the server, so times sort as text. */
 function time(offset = 0) {
@@ -111,9 +110,9 @@ function gone(what: string) {
  * The homes of an encrypted account, opened in this page's memory. Pictures are opened when they
  * are shown. Every reading asks the server first what other devices changed.
  */
-export class Store implements HomesApi {
+export class Store {
   private entries = new Map<string, Entry>();
-  private broken = new Map<string, Head>();
+  private broken = new Map<string, DamagedRecord>();
   /** Reading and writing records take turns, so a list never undoes a change made meanwhile. */
   private turn: Promise<unknown> = Promise.resolve();
 
@@ -142,15 +141,16 @@ export class Store implements HomesApi {
     return next;
   }
 
-  refresh() {
-    return this.take(() => this.load());
+  refresh(signal?: AbortSignal) {
+    return this.take(() => this.load(signal));
   }
 
-  private async load() {
-    const { records, ending } = await encryptedState();
+  private async load(signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const { records } = await encryptedState(signal);
     const current = keyId(this.keys);
     const replaced = records.some(({ id, kid }) => kid !== current && !this.stuck.has(id));
-    if (ending || replaced) window.dispatchEvent(new Event("chisel:encryption"));
+    if (replaced) window.dispatchEvent(new Event("chisel:encryption"));
     if (replaced) throw new Error("web.encryption.key.replaced");
     const known = new Set(records.map(({ id }) => id));
     for (const map of [this.entries, this.broken])
@@ -160,14 +160,14 @@ export class Store implements HomesApi {
     );
     for (let start = 0; start < changed.length; start += READ) {
       const heads = new Map(changed.slice(start, start + READ).map((head) => [head.id, head]));
-      for (const { id, version, envelope } of await readRecords([...heads.keys()])) {
+      for (const { id, version, envelope } of await readRecords([...heads.keys()], signal)) {
         const head = heads.get(id);
-        if (head) this.open({ id, home: head.home, kind: head.kind, version }, envelope);
+        if (head) this.open({ id, home: head.home, kind: head.kind, version }, envelope, head.kid);
       }
     }
   }
 
-  private open(head: Head, envelope: Envelope) {
+  private open(head: Head, envelope: Envelope, kid: string) {
     try {
       // An older version than this page has seen is not a change of another device.
       if (head.version < (this.entries.get(head.id)?.version ?? 0))
@@ -176,7 +176,7 @@ export class Store implements HomesApi {
     } catch {
       log("warn", "web.encryption.record.damaged", { id: head.id, kind: head.kind });
       this.entries.delete(head.id);
-      this.broken.set(head.id, head);
+      this.broken.set(head.id, { ...head, kid });
     }
   }
 
@@ -235,9 +235,9 @@ export class Store implements HomesApi {
     });
   }
 
-  drop(id: string) {
+  drop(id: string, expected?: { version: number; kid: string }) {
     return this.take(async () => {
-      await deleteRecord(id);
+      await deleteRecord(id, expected);
       this.broken.delete(id);
       // The server deletes everything in a home with it.
       for (const entry of [...this.entries.values()])
@@ -245,8 +245,14 @@ export class Store implements HomesApi {
     });
   }
 
-  async deleteDamaged() {
-    for (const { id } of this.damaged) await this.drop(id);
+  deleteDamaged() {
+    const removable = this.damaged.filter(({ kind }) => kind !== "home");
+    return this.take(async () => {
+      for (const record of removable) {
+        await deleteRecord(record.id, record);
+        this.broken.delete(record.id);
+      }
+    });
   }
 
   private touch(home: string) {
@@ -316,8 +322,8 @@ export class Store implements HomesApi {
       throw new ApiError("Nothing was sent to the AI.", 403, "AI_NOT_AGREED");
   }
 
-  listProjects = async () => {
-    await this.refresh();
+  listProjects = async (signal?: AbortSignal) => {
+    await this.refresh(signal);
     const items = this.homesByUpdate().map(this.project);
     return { items, total: items.length };
   };
@@ -407,8 +413,8 @@ export class Store implements HomesApi {
     return data;
   };
 
-  listCovers = async () => {
-    await this.refresh();
+  listCovers = async (signal?: AbortSignal) => {
+    await this.refresh(signal);
     return this.homesByUpdate().map(({ id, value }): Cover => {
       const options = this.options(id, false);
       const photos = this.all("photo", id).sort(newest);
@@ -429,8 +435,8 @@ export class Store implements HomesApi {
     });
   };
 
-  listPhotos = async (home: string) => {
-    await this.refresh();
+  listPhotos = async (home: string, signal?: AbortSignal) => {
+    await this.refresh(signal);
     return this.all("photo", home)
       .sort(newest)
       .map(({ id, value }) => ({ id, purpose: value.purpose }));
@@ -463,8 +469,8 @@ export class Store implements HomesApi {
 
   removePhoto = (_home: string, id: string) => this.drop(id);
 
-  listOptions = async (home: string) => {
-    await this.refresh();
+  listOptions = async (home: string, signal?: AbortSignal) => {
+    await this.refresh(signal);
     return this.options(home, false).map((option) => this.shown(option));
   };
 
@@ -577,8 +583,8 @@ export class Store implements HomesApi {
     return this.shown(this.entries.get(id) as Entry<"option">);
   };
 
-  proposals = async (home: string) => {
-    await this.refresh();
+  proposals = async (home: string, signal?: AbortSignal) => {
+    await this.refresh(signal);
     return this.options(home, true).map((option) => this.shown(option));
   };
 
@@ -587,7 +593,7 @@ export class Store implements HomesApi {
     const entry = this.options(home, true).find((option) => option.id === id);
     if (!entry) throw gone("Pending change");
     if (action === "reject") {
-      await this.drop(id);
+      await this.drop(id, { version: entry.version, kid: keyId(this.keys) });
       return this.shown(entry);
     }
     await this.unkeep(home);
@@ -599,12 +605,15 @@ export class Store implements HomesApi {
     return this.shown(this.option(home, id));
   };
 
-  listMarks = async (home: string, id: string, { room, side }: Camera) =>
-    rule(() => roomMarks(this.option(home, id).value.design, room, side));
+  listMarks = async (home: string, id: string, { room, side }: Camera, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    return rule(() => roomMarks(this.option(home, id).value.design, room, side));
+  };
 
-  renderRoom = async (home: string, id: string, { room, side }: Camera) => {
+  renderRoom = async (home: string, id: string, { room, side }: Camera, signal?: AbortSignal) => {
     const { design } = this.option(home, id).value;
     await pause();
+    signal?.throwIfAborted();
     return new Blob([rule(() => renderRoom(design, room, side))], { type: "image/png" });
   };
 

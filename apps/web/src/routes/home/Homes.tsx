@@ -1,8 +1,8 @@
-import type { Cover } from "@web/api/routes/covers";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Icon } from "@web/components/Studio";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { Damaged } from "@web/encryption/Damaged";
+import type { Cover } from "@web/homes";
 import { homeApi } from "@web/homes";
 import { HomeCard } from "@web/routes/home/HomeCard";
 import { useLibrary } from "@web/routes/home/Library";

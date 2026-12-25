@@ -1,13 +1,11 @@
-// What this browser remembers about an account.
-//
-// The highest vault epoch it has read for an account. It shows when a server presents
-// an older vault, or none, for an account that has one. Accounts go by the name that the person
-// typed, because the server chooses the id.
-import { API_STORAGE_SCOPE } from "@web/config";
+import { type Memory, memoryPlace } from "@rsauth/vault";
+import { API_ADDRESS } from "@web/config";
 
 const memory = new Map<string, string>();
+const failed = new Set<string>();
 
 function load(key: string) {
+  if (failed.has(key)) return memory.get(key);
   try {
     return window.localStorage?.getItem(key) ?? memory.get(key);
   } catch {
@@ -19,38 +17,62 @@ function save(key: string, value?: string) {
   if (value === undefined) memory.delete(key);
   else memory.set(key, value);
   try {
-    if (value === undefined) window.localStorage?.removeItem(key);
-    else window.localStorage?.setItem(key, value);
+    if (value === undefined) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+    failed.delete(key);
   } catch {
-    // It still holds until the page closes.
+    // The persistent value may be older than what we verified in this tab.
+    failed.add(key);
   }
 }
 
 const place = (what: string, account: string) =>
-  `chisel.${what}.${API_STORAGE_SCOPE}.${account.toLowerCase()}`;
-const epochKey = (account: string) => place("vault", account);
+  `chisel.${what}.${API_ADDRESS}.${account.toLowerCase()}`;
+
 const sealedKey = (account: string) => place("sealed", account);
 const consentKey = (account: string) => place("ai-notice", account);
 const deviceKey = (account: string) => place("device", account);
-/** Set once any account of this server was encrypted. */
-const serverKey = `chisel.encrypted.${API_STORAGE_SCOPE}`;
 
-/** Below zero once encryption was turned off with proof, so that no vault is an answer to believe. */
-export function seenEpoch(account: string) {
-  const epoch = Number(load(epochKey(account)));
-  return Number.isSafeInteger(epoch) ? epoch : 0;
-}
-export function saveEpoch(account: string, epoch?: number) {
-  save(epochKey(account), epoch?.toString());
-  if (epoch) save(serverKey, "yes");
+// A locked vault has not been verified. Remember only that an unlock is pending.
+const pendingKey = (account: string) => place("locked", account);
+
+export function pendingUnlock(account: string) {
+  return load(pendingKey(account)) === "yes";
 }
 
-/** Whether an account of this server was encrypted, for a server that asks nobody to sign in. */
-export function sawEncryption() {
-  return load(serverKey) === "yes";
+export function requireUnlock(account: string) {
+  save(pendingKey(account), "yes");
 }
-export function forgetEncryption() {
-  save(serverKey);
+
+/** The last checked vault, scoped by server and the name entered at sign-in. */
+export function remembered(account: string): Memory {
+  return readMemory(memoryPlace(API_ADDRESS, account));
+}
+
+function readMemory(key: string): Memory {
+  const saved = load(key);
+  if (saved === undefined) return null;
+  const entry = JSON.parse(saved);
+  if (
+    !entry ||
+    !["server", "only_my_devices"].includes(entry.access) ||
+    !Number.isSafeInteger(entry.epoch) ||
+    typeof entry.kid !== "string" ||
+    typeof entry.verifier !== "string"
+  )
+    throw new Error("Couldn’t read this device’s vault history.");
+  return entry;
+}
+
+export function remember(account: string, state: NonNullable<Memory>) {
+  const key = memoryPlace(API_ADDRESS, account);
+  const grant = uncertainGrant(account);
+  if (pendingClose(account) || grant) {
+    persist(key, JSON.stringify(state));
+    cancelClosing(account);
+    if (state.access === "server" || state.kid !== grant) save(grantKey(account));
+  } else save(key, JSON.stringify(state));
+  save(pendingKey(account));
 }
 
 /** The key that everything of this account was sealed with when this device last looked. */
@@ -79,4 +101,43 @@ export function aiNoticeRead(account: string) {
 }
 export function saveAiNotice(account: string) {
   save(consentKey(account), "read");
+}
+
+// An interrupted access change must survive a reload. Stop before sending anything if it can't.
+function persist(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+    if (window.localStorage.getItem(key) === value) {
+      failed.delete(key);
+      memory.set(key, value);
+      return;
+    }
+  } catch {
+    // Give the person a recovery action instead of exposing a browser exception.
+  }
+  throw new Error("Enable site storage before changing who can open your homes.");
+}
+
+const grantKey = (account: string) => place("grant", account);
+const closingKey = (account: string) => place("closing", account);
+
+export function markGrant(account: string, kid: string) {
+  persist(grantKey(account), kid);
+}
+
+export function uncertainGrant(account: string) {
+  return load(grantKey(account));
+}
+
+/** The locally verified target of a closing request whose reply may never arrive. */
+export function markClosing(account: string, target: NonNullable<Memory>) {
+  persist(closingKey(account), JSON.stringify(target));
+}
+
+export function pendingClose(account: string) {
+  return readMemory(closingKey(account));
+}
+
+export function cancelClosing(account: string) {
+  save(closingKey(account));
 }

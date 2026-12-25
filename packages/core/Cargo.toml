@@ -1,6 +1,6 @@
 [package]
 name = "chisel-core"
-description = "Domain entities, services, repository ports, and shared errors."
+description = "Domain entities and shared errors."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,6 @@ license.workspace = true
 
 [dependencies]
 serde.workspace = true
-async-trait.workspace = true
 uuid.workspace = true
 serde_json = { workspace = true }
 thiserror = { workspace = true }

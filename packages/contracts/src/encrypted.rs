@@ -1,5 +1,4 @@
-//! Encrypted accounts. The server stores what the device sealed, and hands plaintext over only
-//! while an account turns encryption on or off.
+//! Account storage uses sealed records. Model requests are relayed without saving their contents.
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -32,11 +31,6 @@ pub struct RecordEntry {
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct EncryptedResponse {
     pub records: Vec<RecordEntry>,
-    /// Homes stored in plaintext. While `ending` is null they still have to be sealed, otherwise
-    /// they are copies made for turning encryption off.
-    pub homes: Vec<String>,
-    /// `copying` or `copied` while encryption is being turned off.
-    pub ending: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -78,22 +72,6 @@ pub struct PhotoReplacement {
     pub version: i32,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[serde(deny_unknown_fields)]
-pub struct EndingInput {
-    /// `true` once every home was written back.
-    pub copied: bool,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[serde(deny_unknown_fields)]
-pub struct ClearInput {
-    /// Also delete records that were never written back. No key opens them any more.
-    pub forget: bool,
-}
-
 /// A design as it is stored.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -131,7 +109,7 @@ pub struct OptionCopy {
     pub design: DesignDto,
 }
 
-/// The picture travels apart when a home leaves the server, and in `file` when it comes back.
+/// Metadata for a sealed photo. The file is stored separately.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(deny_unknown_fields)]
@@ -153,7 +131,7 @@ pub struct ViewCopy {
     pub created: String,
 }
 
-/// One part of a home in plaintext.
+/// The data inside the sealed envelope.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(tag = "kind", content = "value", rename_all = "lowercase")]
@@ -162,22 +140,6 @@ pub enum CopyDto {
     Option(OptionCopy),
     Photo(PhotoCopy),
     View(ViewCopy),
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-pub struct CopyEntry {
-    pub id: String,
-    pub copy: CopyDto,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[serde(deny_unknown_fields)]
-pub struct CopyInput {
-    pub copy: CopyDto,
-    /// The picture of a photo or a view, as base64.
-    pub file: Option<String>,
 }
 
 /// Pictures in the requests below are base64. The server keeps none of them.

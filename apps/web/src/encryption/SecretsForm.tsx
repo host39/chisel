@@ -9,7 +9,7 @@ const MIN_PASSPHRASE = 12;
 type SecretsFormProps = {
   session: Session;
   action: string;
-  /** Turning on needs a fresh sign-in, and so does a password that unlocks. */
+  /** Confirm the password before replacing the keys. */
   save: (secrets: NewSecrets) => Promise<void>;
 };
 

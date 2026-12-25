@@ -1,4 +1,4 @@
-//! A handler that panics answers the shared `500` body and logs its message like any other internal
+//! A handler that panics answers the shared `500` body and logs an event key like any other internal
 //! error. Without this layer the connection closes with no response and no request log line.
 
 use std::any::Any;
@@ -15,15 +15,10 @@ pub fn catch_panics() -> CatchPanicLayer<PanicHandler> {
     CatchPanicLayer::custom(respond as PanicHandler)
 }
 
-fn respond(panic: Box<dyn Any + Send>) -> Response {
-    let message = panic
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| panic.downcast_ref::<&str>().copied())
-        .unwrap_or("unknown panic");
+fn respond(_panic: Box<dyn Any + Send>) -> Response {
     HttpError::Domain(DomainError::internal(
         "middleware.handler.panicked",
-        message,
+        "handler failed",
     ))
     .into_response()
 }

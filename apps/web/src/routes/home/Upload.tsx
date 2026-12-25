@@ -1,5 +1,5 @@
-import type { Purpose } from "@web/api/routes/photos";
 import { Icon } from "@web/components/Studio";
+import type { Purpose } from "@web/homes";
 import { useRef, useState } from "react";
 
 type PickerProps = {

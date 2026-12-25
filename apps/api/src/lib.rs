@@ -13,8 +13,8 @@ use axum::Router;
 use axum::middleware::from_fn;
 use chisel_database::DbPool;
 use chisel_middleware::{
-    CorsOptions, Vaults, catch_panics, cors, deadline, method_not_allowed, request_id,
-    request_logger, security_headers,
+    CorsOptions, Vaults, catch_panics, cors, method_not_allowed, request_id, request_logger,
+    security_headers,
 };
 use rsauth::RsAuth;
 
@@ -23,27 +23,24 @@ pub use crate::config::{AppConfig, AppState};
 struct AppDependencies {
     config: AppConfig,
     db: DbPool,
-    auth: Option<RsAuth>,
+    auth: RsAuth,
 }
 
 fn create_app(dependencies: AppDependencies) -> Router {
     let AppDependencies { config, db, auth } = dependencies;
-    assert!(
-        auth.is_some() || (config.auth_disabled && config.environment.is_local()),
-        "protected routes require an authentication provider"
-    );
     let cors_options = CorsOptions {
         allow_localhost: config.environment.is_local(),
         allowed_origins: config.cors_allowed_origins.clone(),
     };
-    let vaults = Vaults::new(auth.as_ref().and_then(|auth| auth.vault().cloned()));
+    let vaults = Vaults::new(auth.vault().clone());
     let state = AppState {
         config: Arc::new(config),
         db,
-        vaults: vaults.clone(),
+        vaults,
+        auth: auth.service().clone(),
     };
 
-    let (guarded, openapi) = routes::router(auth.as_ref(), vaults).split_for_parts();
+    let (guarded, openapi) = routes::router(&auth).split_for_parts();
     // Covers the health and sign-in routes. Protected routes set theirs behind the guard.
     let guarded = guarded.method_not_allowed_fallback(method_not_allowed);
 
@@ -58,7 +55,7 @@ fn create_app(dependencies: AppDependencies) -> Router {
     drop(openapi);
 
     guarded
-        .layer(from_fn(deadline))
+        .layer(from_fn(helpers::request_deadline::deadline))
         .layer(catch_panics())
         .layer(from_fn(request_logger))
         .layer(from_fn(request_id))

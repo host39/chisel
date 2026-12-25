@@ -1,21 +1,25 @@
-//! Create a private editable copy of the bundled Bengaluru home.
-use axum::{Extension, Json, extract::State, http::StatusCode};
+//! Bundled sample to be sealed on the device.
+use crate::routes::designs;
 use chisel_contracts::{
-    DetailsResponse, ErrorResponse, LayoutDto, ProjectResponse,
+    LayoutDto,
     encrypted::{DesignDto, SampleOptionResponse, SampleResponse, ViewImage},
 };
-use chisel_core::{Change, Design, DomainError, DomainResult, ProjectDetails};
-use chisel_database::repositories::SampleOption;
-use chisel_middleware::{HttpError, RawBody, UserId};
+use chisel_core::{Change, Design, DomainError, DomainResult};
 use chisel_render::photo;
 use tokio::sync::OnceCell;
-use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{
-    config::AppState,
-    routes::{designs, projects},
-};
+/// Embedded examples only. The application validates the layout and names each camera.
+struct SampleOption {
+    pub summary: &'static str,
+    pub design: Design,
+    pub north_views: [(i32, &'static [u8]); 2],
+}
 
+impl SampleOption {
+    /// Named as the maker of the bundled views.
+    pub const PROVIDER: &'static str = "Built-in example";
+    pub const MODEL: &'static str = "Pre-rendered";
+}
 const PLAN: &[u8] = include_bytes!("../../../../examples/bengaluru/layout.json");
 const IVORY: &[u8] = include_bytes!("../../../../examples/bengaluru/living-a.png");
 const SAGE: &[u8] = include_bytes!("../../../../examples/bengaluru/living-b.png");
@@ -24,10 +28,6 @@ const REFERENCE: &[u8] = include_bytes!("../../../../examples/bengaluru/referenc
 const NAME: &str = "Bengaluru 4 BHK";
 const NOTES: &str = "Sample home · Compare the ivory and sage east walls in Living. Saved views face north in Living and Main balcony.";
 static JPEG: OnceCell<Vec<u8>> = OnceCell::const_new();
-
-pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(create))
-}
 
 fn options() -> DomainResult<[SampleOption; 2]> {
     let layout: LayoutDto = serde_json::from_slice(PLAN)
@@ -112,59 +112,12 @@ pub(super) async fn content(
     })
 }
 
-#[utoipa::path(
-    post, path="/projects/sample", tag="projects",
-    responses((status=201,body=DetailsResponse<ProjectResponse>),(status=400,body=ErrorResponse),(status=401,body=ErrorResponse))
-)]
-async fn create(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-    RawBody(body): RawBody,
-) -> Result<(StatusCode, Json<DetailsResponse<ProjectResponse>>), HttpError> {
-    if !body.is_empty() {
-        return Err(
-            DomainError::validation("Send an empty request to create a sample home.").into(),
-        );
-    }
-    let projects = projects::service(state, user)?;
-    let details = ProjectDetails::new(NAME, NOTES)?;
-    let options = options()?;
-    let reference = reference().await?;
-    let project = projects
-        .0
-        .create_sample(details, options, reference)
-        .await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(DetailsResponse {
-            data: projects::response(project),
-        }),
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
-
-    use axum::{body::Body, http::Request};
-    use chisel_core::{BoxError, DesignRepository, PhotoRepository, ProjectRepository, Purpose};
-    use chisel_database::{DbConfig, Env, create_pool, repositories::SqlxProjects};
+    use chisel_core::BoxError;
     use image::{ImageFormat, ImageReader};
-
-    use crate::helpers::testing::{app, config, protected_app, send};
-
-    #[tokio::test]
-    async fn requires_authentication_and_takes_no_input() {
-        let request = |body| Request::post("/projects/sample").body(body).unwrap();
-        let denied = send(protected_app(config()).await, request(Body::empty())).await;
-        assert_eq!(denied.status, StatusCode::UNAUTHORIZED);
-        let override_owner = request(Body::from(r#"{"owner":"someone-else"}"#));
-        assert_eq!(
-            send(app(), override_owner).await.status,
-            StatusCode::BAD_REQUEST
-        );
-    }
+    use std::io::Cursor;
 
     #[test]
     fn bundled_plan_and_saved_cameras_agree() -> Result<(), BoxError> {
@@ -188,64 +141,6 @@ mod tests {
                 image.into_dimensions()?;
             }
         }
-        Ok(())
-    }
-
-    #[tokio::test]
-    #[ignore = "requires isolated migrated Postgres"]
-    async fn copy_is_atomic_private_and_independent() -> Result<(), BoxError> {
-        let pool = create_pool(&DbConfig::parse(&Env::load())?);
-        let local = SqlxProjects::for_caller(pool.clone(), "dev-user")?;
-        let other = SqlxProjects::for_caller(pool, "00000000-0000-4000-8000-000000000001")?;
-        let details = ProjectDetails::new("Sample rollback check", "")?;
-        // A bad photo fails the last insert. The project and options must roll back.
-        assert!(
-            local
-                .create_sample(details.clone(), options()?, &[])
-                .await
-                .is_err()
-        );
-        assert!(
-            !local
-                .list()
-                .await?
-                .iter()
-                .any(|p| p.details().name() == details.name())
-        );
-
-        let reference = photo::normalize(REFERENCE)?;
-        let first = local
-            .create_sample(details.clone(), options()?, &reference)
-            .await?
-            .id();
-        let second = local
-            .create_sample(details, options()?, &reference)
-            .await?
-            .id();
-        assert_ne!(first, second);
-        let saved = local.designs(first).await?;
-        assert_eq!(saved.len(), 2);
-        assert_eq!(saved[0].parent, Some(saved[1].id));
-        assert_eq!(saved[1].parent, None);
-        assert!(other.get(first).await?.is_none());
-        assert!(other.designs(first).await?.is_empty());
-        for (snapshot, option) in saved.iter().rev().zip(options()?) {
-            for (room, png) in option.north_views {
-                let view = local
-                    .room_view(snapshot.id, room, "north")
-                    .await?
-                    .ok_or("missing camera")?;
-                assert!(view.content == png);
-                assert!(other.room_view(snapshot.id, room, "north").await?.is_none());
-            }
-        }
-        let photos = local.photos(first).await?;
-        assert_eq!(photos.len(), 1);
-        assert_eq!(photos[0].purpose, Purpose::Reference);
-        assert!(other.content(first, photos[0].id).await?.is_none());
-        assert!(local.delete(first).await?);
-        assert_eq!(local.designs(second).await?.len(), 2);
-        assert!(local.delete(second).await?);
         Ok(())
     }
 }

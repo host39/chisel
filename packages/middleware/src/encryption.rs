@@ -1,71 +1,50 @@
-//! Which accounts are encrypted, and what the server may store for them.
+//! Check the live RSAuth vault for each request. Never infer enrollment from a client flag.
+use crate::{HttpError, UserId};
+use axum::http::StatusCode;
+use chisel_core::DomainError;
+use rsauth::{VaultService, VaultStatus};
 use std::sync::Arc;
-
-use axum::extract::{Request, State};
-use axum::http::{Method, StatusCode};
-use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
-use chisel_core::{DomainError, DomainResult};
-use rsauth::VaultService;
 use uuid::Uuid;
 
-use crate::{HttpError, UserId};
-
-/// The vaults of RSAuth, `None` while sign-in is bypassed.
-#[derive(Clone, Default)]
-pub struct Vaults(Option<Arc<VaultService>>);
+#[derive(Clone)]
+pub struct Vaults(Arc<VaultService>);
 
 impl Vaults {
-    pub fn new(service: Option<Arc<VaultService>>) -> Self {
+    pub fn new(service: Arc<VaultService>) -> Self {
         Self(service)
     }
 
-    pub fn service(&self) -> Option<&VaultService> {
-        self.0.as_deref()
+    pub fn service(&self) -> &VaultService {
+        &self.0
     }
 
-    /// Refuses a record this account must not store: `kid` is the key it is sealed with, `None`
-    /// for plaintext. The device reads its vault again and sends what the account requires.
+    async fn status(&self, user: &UserId) -> Result<Option<VaultStatus>, HttpError> {
+        let id = Uuid::parse_str(&user.0)
+            .map_err(|e| DomainError::internal("middleware.vault.caller.invalid", e))?;
+        Ok(self
+            .service()
+            .status(id.into())
+            .await
+            .map_err(|e| DomainError::internal("middleware.vault.status.failed", e))?)
+    }
+
+    /// Check the submitted record key before each write.
     pub async fn admit(&self, user: &UserId, kid: Option<&str>) -> Result<(), HttpError> {
-        let status = match (self.service(), Uuid::parse_str(&user.0)) {
-            (Some(vaults), Ok(id)) => vaults
-                .status(id.into())
-                .await
-                .map_err(|e| DomainError::internal("middleware.vault.status.failed", e))?,
-            _ => None,
-        };
+        let status = self.status(user).await?;
         rsauth::admit(status.as_ref(), kid).map_err(|refusal| {
             HttpError::status(StatusCode::CONFLICT, &refusal.to_string(), refusal.code())
         })
     }
 
-    /// Whether the account has a vault.
-    pub async fn on(&self, user: &UserId) -> DomainResult<bool> {
-        match self.admit(user, None).await {
-            Ok(()) => Ok(false),
-            Err(HttpError::Status { .. }) => Ok(true),
-            Err(HttpError::Domain(error)) => Err(error),
+    /// Reads can include earlier keys during rotation. Require an active vault even then.
+    pub async fn require(&self, user: &UserId) -> Result<(), HttpError> {
+        if self.status(user).await?.is_none() {
+            return Err(HttpError::status(
+                StatusCode::CONFLICT,
+                "Set up encryption first.",
+                "ENCRYPTION_NOT_SET_UP",
+            ));
         }
-    }
-}
-
-/// Lets an encrypted account read through the plaintext routes, which it needs to seal what it
-/// had before, and refuses every change. Runs behind the guard and [`crate::caller`].
-pub async fn plaintext_only(
-    State(vaults): State<Vaults>,
-    request: Request,
-    next: Next,
-) -> Response {
-    if matches!(*request.method(), Method::GET | Method::HEAD) {
-        return next.run(request).await;
-    }
-    let Some(user) = request.extensions().get::<UserId>() else {
-        let error =
-            DomainError::internal("middleware.vault.caller-missing", "no caller".to_owned());
-        return HttpError::Domain(error).into_response();
-    };
-    match vaults.admit(user, None).await {
-        Ok(()) => next.run(request).await,
-        Err(error) => error.into_response(),
+        Ok(())
     }
 }

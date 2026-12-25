@@ -4,15 +4,17 @@ use axum::{
     Router,
     body::Body,
     http::{Request, StatusCode},
+    response::IntoResponse,
     routing::post,
 };
-use chisel_middleware::extract::JsonBody;
+use chisel_core::DomainError;
+use chisel_middleware::{HttpError, extract::JsonBody};
 use http_body_util::BodyExt;
 use serde::Deserialize;
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn malformed_json_does_not_log_submitted_values() {
+async fn submitted_values_and_upstream_errors_stay_private() {
     use std::{io::Write, sync::Mutex};
 
     struct Capture(std::sync::Arc<Mutex<Vec<u8>>>);
@@ -55,7 +57,17 @@ async fn malformed_json_does_not_log_submitted_values() {
     let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(body["code"], "VALIDATION_ERROR");
     assert!(!body.to_string().contains("private-test-value"));
+    let response = HttpError::from(DomainError::internal(
+        "provider.response.failed",
+        "private-image-description",
+    ))
+    .into_response();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    assert!(!String::from_utf8_lossy(&bytes).contains("private-image-description"));
     let lines = String::from_utf8(log.lock().unwrap().clone()).unwrap();
     assert!(lines.contains("middleware.error.client"));
+    assert!(lines.contains("provider.response.failed"));
+    assert!(!lines.contains("private-image-description"));
     assert!(!lines.contains("private-test-value"));
 }

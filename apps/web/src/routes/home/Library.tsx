@@ -1,6 +1,6 @@
 import type { ProjectResponse } from "@chisel/contracts";
-import type { Cover } from "@web/api/routes/covers";
 import { Connections } from "@web/components/Recipients";
+import type { Cover } from "@web/homes";
 import { homeApi } from "@web/homes";
 import { useAccent } from "@web/routes/home/accent";
 import { type Editor, HomeEditor } from "@web/routes/home/HomeEditor";

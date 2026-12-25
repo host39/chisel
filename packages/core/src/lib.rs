@@ -12,16 +12,9 @@ pub mod shared;
 // Ports (interfaces implemented by adapters in other crates)
 pub use crate::ports::logger::LogLevel;
 // Shared errors and types
-pub use crate::domains::design::{Camera, Change, Pattern};
-pub use crate::domains::design::{
-    Design, DesignRepository, Layout, Opening, PlanReview, Room, Snapshot,
-};
-pub use crate::domains::encrypted::{
-    Ending, HomePart, Kind, OptionPart, RecordHead, SealedRecord, ViewPart,
-};
-pub use crate::domains::project::{Photo, PhotoRepository, Purpose};
-pub use crate::domains::project::{Project, ProjectDetails, ProjectRepository, ProjectService};
-pub use crate::domains::project::{ProjectCover, SavedCamera};
+pub use crate::domains::design::{Change, Design, Layout, Opening, Pattern, PlanReview, Room};
+pub use crate::domains::encrypted::{Kind, RecordHead, SealedRecord};
+pub use crate::domains::project::ProjectDetails;
 pub use crate::shared::constants::DEFAULT_PAGE_SIZE;
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};
 pub use crate::shared::types::{Environment, PaginatedResult, PaginationOptions};

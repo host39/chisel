@@ -1,5 +1,5 @@
 meta {
-  name: 01-00 Not Found
+  name: 01-00 Unauthorized
   type: http
   seq: 1
 }
@@ -15,14 +15,13 @@ headers {
 }
 
 assert {
-  res.status: eq 404
-  res.body.error: eq Not found
-  res.body.code: eq NOT_FOUND
+  res.status: eq 401
+  res.body.code: eq UNAUTHORIZED
   res.body.requestId: eq bruno-not-found
 }
 
 docs {
   **Endpoint:** any unknown path
 
-  **This test verifies:** unknown routes return the shared error envelope with the request id.
+  **This test verifies:** unknown routes require sign-in and return the shared error envelope with the request id.
 }

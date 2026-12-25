@@ -4,7 +4,6 @@ mod geometry;
 mod provider;
 
 use chisel_core::{Design, DomainError, DomainResult};
-use chisel_database::repositories::RoomView;
 use chisel_render::preview;
 use image::{GrayImage, RgbImage, imageops::FilterType};
 
@@ -172,4 +171,12 @@ impl View {
             served_model: output.served,
         })
     }
+}
+
+/// A transient generated photograph, sealed by the device before persistence.
+pub struct RoomView {
+    pub provider: String,
+    pub requested_model: String,
+    pub served_model: Option<String>,
+    pub content: Vec<u8>,
 }

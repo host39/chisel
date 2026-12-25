@@ -16,7 +16,11 @@ use crate::error_handler::HttpError;
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub async fn deadline(request: Request, next: Next) -> Response {
-    match tokio::time::timeout(REQUEST_TIMEOUT, next.run(request)).await {
+    within(request, next, REQUEST_TIMEOUT).await
+}
+
+pub async fn within(request: Request, next: Next, limit: Duration) -> Response {
+    match tokio::time::timeout(limit, next.run(request)).await {
         Ok(response) => response,
         Err(_) => HttpError::status(
             StatusCode::REQUEST_TIMEOUT,

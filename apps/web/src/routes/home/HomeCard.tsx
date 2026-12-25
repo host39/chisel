@@ -1,7 +1,7 @@
 import type { ChangeDto, ProjectResponse, Side } from "@chisel/contracts";
-import type { Cover } from "@web/api/routes/covers";
 import { Photo } from "@web/components/Photo";
 import { Icon } from "@web/components/Studio";
+import type { Cover } from "@web/homes";
 import { ago, plural } from "@web/routes/home/options";
 import path from "@web/routes/path";
 import { useEffect, useRef, useState } from "react";

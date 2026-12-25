@@ -1,8 +1,8 @@
 import type { Camera, HomeOption, PhotoResponse, ProjectResponse } from "@chisel/contracts";
 import { ApiError } from "@web/api/client";
-import type { Purpose } from "@web/api/routes/photos";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
+import type { Purpose } from "@web/homes";
 import { homeApi } from "@web/homes";
 import { HomeContext } from "@web/routes/home/home";
 import { useLibrary } from "@web/routes/home/Library";

@@ -1,5 +1,4 @@
 use crate::{DomainError, DomainResult};
-use uuid::Uuid;
 
 #[derive(Debug, Clone)]
 pub struct ProjectDetails {
@@ -26,88 +25,12 @@ impl ProjectDetails {
             context: context.trim().to_owned(),
         })
     }
-    /// Keeps a separately saved field and refuses conflicting edits to the same field.
-    pub fn reconcile(&self, submitted: Self, original: &Self) -> DomainResult<Self> {
-        Ok(Self {
-            name: reconcile_field(&self.name, submitted.name, &original.name)?,
-            context: reconcile_field(&self.context, submitted.context, &original.context)?,
-        })
-    }
-
     pub fn name(&self) -> &str {
         &self.name
     }
     pub fn context(&self) -> &str {
         &self.context
     }
-}
-
-fn reconcile_field(current: &str, submitted: String, original: &str) -> DomainResult<String> {
-    if submitted == original {
-        return Ok(current.to_owned());
-    }
-    if current == original || current == submitted {
-        return Ok(submitted);
-    }
-    Err(DomainError::business_rule(
-        "These details changed in another window. Copy your edits, then reload to see the saved details.",
-        "PROJECT_CHANGED",
-    ))
-}
-
-#[derive(Debug)]
-pub struct Project {
-    id: Uuid,
-    details: ProjectDetails,
-    archived: bool,
-}
-impl Project {
-    pub fn restore(id: Uuid, details: ProjectDetails, archived: bool) -> Self {
-        Self {
-            id,
-            details,
-            archived,
-        }
-    }
-    pub fn archived(&self) -> bool {
-        self.archived
-    }
-    pub fn id(&self) -> Uuid {
-        self.id
-    }
-    pub fn details(&self) -> &ProjectDetails {
-        &self.details
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Purpose {
-    Plan,
-    Reference,
-}
-impl Purpose {
-    pub fn parse(value: &str) -> DomainResult<Self> {
-        match value {
-            "plan" => Ok(Self::Plan),
-            "reference" => Ok(Self::Reference),
-            _ => {
-                Err(DomainError::validation("Choose a plan or reference photo.")
-                    .with_field("purpose"))
-            }
-        }
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Plan => "plan",
-            Self::Reference => "reference",
-        }
-    }
-}
-
-#[derive(Debug)]
-pub struct Photo {
-    pub id: Uuid,
-    pub purpose: Purpose,
 }
 
 #[cfg(test)]
