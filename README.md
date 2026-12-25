@@ -65,4 +65,4 @@ The starter comes from [RustInit](https://github.com/atb00ker/template-rust-init
 
 ## License
 
-[MIT](LICENSE). The Chisel™ name and logo are trademarks of this project and are not covered by the license. See [TRADEMARKS.md](TRADEMARKS.md) before using them anywhere else.
+[MIT](LICENSE). See [BRANDING.md](BRANDING.md) for logo and icon reuse, including in forks.
