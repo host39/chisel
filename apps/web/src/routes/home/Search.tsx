@@ -1,4 +1,5 @@
 import { Photo } from "@web/components/Photo";
+import { useRecipients } from "@web/components/Recipients";
 import { Icon, Panel } from "@web/components/Studio";
 import { homeStatus, MiniPlan } from "@web/routes/home/HomeCard";
 import { HomeContext } from "@web/routes/home/home";
@@ -13,7 +14,9 @@ type Result = { id: string; name: string; detail: string; picture: ReactNode; op
 
 export function Search({ close }: { close: () => void }) {
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<"Search" | "Ask AI">("Search");
+  const [selected, setTab] = useState<"Search" | "Ask AI">("Search");
+  const chat = useRecipients()?.chat;
+  const tab = chat ? selected : "Search";
   const groups = useResults(query.trim().toLocaleLowerCase());
   const found = groups.flatMap(({ results }) => results);
   function open(result?: Result) {
@@ -42,20 +45,22 @@ export function Search({ close }: { close: () => void }) {
             <kbd>Esc</kbd>
           </button>
         </label>
-        <div role="tablist" className="tabs">
-          {(["Search", "Ask AI"] as const).map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={tab === name}
-              onClick={() => setTab(name)}
-            >
-              {name === "Ask AI" && <Icon name="spark" size={14} />}
-              {name}
-            </button>
-          ))}
-        </div>
+        {chat && (
+          <div role="tablist" className="tabs">
+            {(["Search", "Ask AI"] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="tab"
+                aria-selected={tab === name}
+                onClick={() => setTab(name)}
+              >
+                {name === "Ask AI" && <Icon name="spark" size={14} />}
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
       </form>
       {tab === "Ask AI" ? (
         <Ask text={query.trim()} close={close} />

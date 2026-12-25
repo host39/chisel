@@ -315,6 +315,31 @@ impl Account {
         Ok(result.rows_affected() == 1)
     }
 
+    /// Replaces a photo while preserving the previous one if any part of the write fails.
+    pub async fn replace_photo(
+        &mut self,
+        record: &SealedRecord,
+        previous: Uuid,
+        version: i32,
+    ) -> DomainResult<bool> {
+        let removed = sqlx::query(
+            "DELETE FROM encrypted_records WHERE owner_id=$1 AND id=$2 AND home_id=$3
+             AND kind='photo' AND version=$4 AND kid=$5",
+        )
+        .bind(self.owner)
+        .bind(previous)
+        .bind(record.home())
+        .bind(version)
+        .bind(record.kid())
+        .execute(&mut *self.tx)
+        .await
+        .map_err(failed)?;
+        if removed.rows_affected() != 1 {
+            return Ok(false);
+        }
+        self.put(record, 0).await
+    }
+
     /// Deletes a record, and with a home everything in it.
     pub async fn delete(&mut self, id: Uuid) -> DomainResult<()> {
         sqlx::query("DELETE FROM encrypted_records WHERE owner_id=$1 AND id=$2")

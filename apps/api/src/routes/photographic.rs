@@ -244,7 +244,7 @@ mod tests {
         let pool = create_pool(&db);
         let projects = ProjectService(SqlxProjects::for_caller(pool.clone(), "dev-user")?);
         let other = SqlxProjects::for_caller(pool, "00000000-0000-4000-8000-000000000001")?;
-        let home = projects.create("Photo test", "Private notes").await?;
+        let home = projects.create(None, "Photo test", "Private notes").await?;
         let id = home.id().to_string();
         let mut jpeg = Cursor::new(Vec::new());
         RgbImage::new(100, 80).write_to(&mut jpeg, ImageFormat::Jpeg)?;

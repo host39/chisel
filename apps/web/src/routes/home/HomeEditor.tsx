@@ -29,6 +29,7 @@ export function HomeEditor({
 }: EditorProps) {
   const vision = useRecipients()?.vision;
   const ref = useRef<HTMLDialogElement>(null);
+  const createId = useRef<string | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [step, setStep] = useState("Saving…");
@@ -67,13 +68,27 @@ export function HomeEditor({
       return;
     }
     if (home) {
-      changed((await homeApi().updateProject(home.id, { name, context })).data);
+      changed(
+        (
+          await homeApi().updateProject(home.id, {
+            name,
+            context: context === home.context.replace(/\r\n?/g, "\n") ? home.context : context,
+            original: { name: home.name, context: home.context },
+          })
+        ).data
+      );
       return;
     }
     const plan = file && (isSvg(file) ? await readSvg(file) : await prepare(file, "plan"));
-    const created = (await homeApi().createProject({ name, context })).data;
+    createId.current ??= crypto.randomUUID();
+    const created = (await homeApi().createProject({ id: createId.current, name, context })).data;
     setStep(reads ? "Reading Your Plan…" : "Uploading…");
-    opened(created, await addPlan(created.id, plan, !!vision));
+    const planNotice = await addPlan(created.id, plan, !!vision);
+    const detailsNotice =
+      created.name !== name || created.context !== context
+        ? "This home was already created. Open Home Details to change its name or notes."
+        : undefined;
+    opened(created, [detailsNotice, planNotice].filter(Boolean).join(" "));
   }
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -245,6 +260,7 @@ function PlanField({
 }
 
 function saveError(reason: unknown, file?: File) {
+  if (reason instanceof ApiError && reason.code === "PROJECT_CHANGED") return reason.message;
   if (!file) return "Couldn’t save your changes. Check your connection and try again.";
   if (isSvg(file) && reason instanceof Error && !(reason instanceof ApiError))
     return reason.message;

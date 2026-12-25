@@ -193,7 +193,24 @@ async fn put(
     if account.ending().await?.is_some() {
         return Err(frozen());
     }
-    if !account.put(&record, input.version).await? {
+    let saved = if let Some(previous) = input.replaces {
+        let previous_id = uuid(&previous.id)?;
+        if record.kind() != Kind::Photo
+            || input.version != 0
+            || previous_id == record.id()
+            || previous.version < 1
+        {
+            return Err(
+                DomainError::validation("Replace an existing photo with a new one.").into(),
+            );
+        }
+        account
+            .replace_photo(&record, previous_id, previous.version)
+            .await?
+    } else {
+        account.put(&record, input.version).await?
+    };
+    if !saved {
         return Err(changed());
     }
     account.commit().await?;
@@ -770,7 +787,7 @@ mod tests {
         let pool = create_pool(&conf.db);
         let (app, token, user) = stored_account(conf).await?;
         let projects = ProjectService(SqlxProjects::for_caller(pool.clone(), &user)?);
-        let home = projects.create("Secret home", "Secret notes").await?;
+        let home = projects.create(None, "Secret home", "Secret notes").await?;
         let id = home.id().to_string();
         let first = projects
             .0

@@ -210,7 +210,7 @@ mod tests {
         let pool = create_pool(&DbConfig::parse(&Env::load())?);
         let local = ProjectService(SqlxProjects::for_caller(pool.clone(), "dev-user")?);
         let other = SqlxProjects::for_caller(pool.clone(), "00000000-0000-4000-8000-000000000001")?;
-        let home = local.create("Design tests", "").await?;
+        let home = local.create(None, "Design tests", "").await?;
         let mut design = Design {
             review: None,
             changes: Vec::new(),

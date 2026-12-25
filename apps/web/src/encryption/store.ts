@@ -8,7 +8,9 @@ import {
   layoutSchema,
   type PlanCorrection,
   type PlanDecision,
-  type ProjectInput,
+  type ProjectCreate,
+  type ProjectUpdate,
+  type RecordInput,
   type RecordKind,
 } from "@chisel/contracts";
 import {
@@ -89,6 +91,16 @@ function editedDesign(design: Design, answer: Design, room: number, reference: s
 /** Another device changed the record first. */
 function outrun(error: unknown) {
   return error instanceof ApiError && error.code === "RECORD_CHANGED";
+}
+
+function reconcileField(current: string, submitted: string, original: string) {
+  if (submitted === original) return current;
+  if (current === original || current === submitted) return submitted;
+  throw new ApiError(
+    "These details changed in another window. Copy your edits, then reload to see the saved details.",
+    422,
+    "PROJECT_CHANGED"
+  );
 }
 
 function gone(what: string) {
@@ -174,7 +186,13 @@ export class Store implements HomesApi {
   }
 
   /** Stores a record in place of the version this page knows. */
-  private async save(id: string, home: string, part: HomePart, picture?: Blob) {
+  private async save(
+    id: string,
+    home: string,
+    part: HomePart,
+    picture?: Blob,
+    replaces?: RecordInput["replaces"]
+  ) {
     const version = this.entries.get(id)?.version ?? 0;
     const head = { id, home, kind: part.kind, version: version + 1 };
     await putRecord(id, {
@@ -183,7 +201,9 @@ export class Store implements HomesApi {
       version,
       envelope: sealPart(this.keys, head, part),
       file: picture ? await sealPicture(this.keys, id, picture) : null,
+      replaces,
     });
+    if (replaces) this.entries.delete(replaces.id);
     this.put(head, part);
   }
 
@@ -302,19 +322,34 @@ export class Store implements HomesApi {
     return { items, total: items.length };
   };
 
-  createProject = async (input: ProjectInput) => {
+  createProject = async (input: ProjectCreate) => {
     const details = rule(() => checkDetails(input.name, input.context));
-    const id = crypto.randomUUID();
+    const id = input.id ?? crypto.randomUUID();
     const value = { ...details, archived: false, updated: time() };
-    await this.add(id, { kind: "home", value }, undefined, id);
-    return { data: { id, ...details, archived: false } };
+    return this.take(async () => {
+      if (!this.entries.has(id) && !this.broken.has(id)) {
+        try {
+          await this.save(id, id, { kind: "home", value });
+        } catch (error) {
+          if (!outrun(error)) throw error;
+          await this.load();
+        }
+      }
+      const saved = this.entries.get(id);
+      if (saved?.kind !== "home") throw gone("Home");
+      return { data: this.project(saved as Entry<"home">) };
+    });
   };
 
-  updateProject = async (id: string, input: ProjectInput) => {
+  updateProject = async (id: string, input: ProjectUpdate) => {
     const details = rule(() => checkDetails(input.name, input.context));
+    const original = input.original;
     const changed = await this.change("home", id, (value) => ({
       ...value,
-      ...details,
+      name: original ? reconcileField(value.name, details.name, original.name) : details.name,
+      context: original
+        ? reconcileField(value.context, details.context, original.context)
+        : details.context,
       updated: time(),
     }));
     return { data: this.project(changed) };
@@ -401,14 +436,27 @@ export class Store implements HomesApi {
       .map(({ id, value }) => ({ id, purpose: value.purpose }));
   };
 
-  addPhoto = async (home: string, purpose: Purpose, body: Blob) => {
-    if (purpose === "plan" && this.all("photo", home).some((p) => p.value.purpose === "plan"))
-      throw new ApiError("Remove the current floor plan first.", 422, "PLAN_EXISTS");
+  addPhoto = async (home: string, purpose: Purpose, body: Blob, previous?: string) => {
     const upload = await toBytes(body);
     await pause();
     const photo = new Blob([rule(() => cleanPhoto(upload))], { type: "image/jpeg" });
-    const value = { purpose, created: time() };
-    return { id: await this.add(home, { kind: "photo", value }, photo), purpose };
+    return this.take(async () => {
+      await this.load();
+      const plan = this.all("photo", home).find(({ value }) => value.purpose === "plan");
+      if (previous && (purpose !== "plan" || plan?.id !== previous))
+        throw new ApiError("The floor plan changed. Reload and try again.", 409, "RECORD_CHANGED");
+      if (purpose === "plan" && plan && !previous)
+        throw new ApiError("Remove the current floor plan first.", 422, "PLAN_EXISTS");
+      const id = crypto.randomUUID();
+      await this.save(
+        id,
+        home,
+        { kind: "photo", value: { purpose, created: time() } },
+        photo,
+        previous && plan ? { id: plan.id, version: plan.version } : undefined
+      );
+      return { id, purpose };
+    });
   };
 
   fetchPhoto = (_home: string, id: string, signal: AbortSignal) => this.picture(id, signal);

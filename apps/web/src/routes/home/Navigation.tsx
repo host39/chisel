@@ -7,12 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 const shortcuts = [
-  [
-    "General",
-    ["Search And Ask AI", "Ctrl", "K"],
-    ["Keyboard Shortcuts", "Shift", "?"],
-    ["Close", "Esc"],
-  ],
+  ["General", ["Search", "Ctrl", "K"], ["Keyboard Shortcuts", "Shift", "?"], ["Close", "Esc"]],
   ["Conversation", ["Type A Change", "/"], ["Add A Photo", "Ctrl", "U"]],
   [
     "The Home",
@@ -58,6 +53,10 @@ export function Navigation({ back, to = path.homes }: NavigationProps) {
     if (menu.current) menu.current.open = false;
     show(next);
   }
+  function go(destination: string) {
+    open(undefined);
+    navigate(destination);
+  }
   return (
     <>
       <header className="row topbar">
@@ -95,16 +94,16 @@ export function Navigation({ back, to = path.homes }: NavigationProps) {
               <Icon name="menu" />
             </summary>
             <div className="tool-menu">
-              <button type="button" onClick={() => navigate(path.settings)}>
+              <button type="button" onClick={() => go(path.settings)}>
                 <Icon name="settings" /> Settings
               </button>
               <button type="button" onClick={() => open("shortcuts")}>
                 <Icon name="help" /> Help
               </button>
-              <button type="button" onClick={() => navigate(path.homes)}>
+              <button type="button" onClick={() => go(path.homes)}>
                 <Icon name="home" /> Your Homes
               </button>
-              <button type="button" onClick={() => navigate(path.archived)}>
+              <button type="button" onClick={() => go(path.archived)}>
                 <Icon name="archive" /> Archived
               </button>
               {name && (

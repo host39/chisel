@@ -507,7 +507,7 @@ function Correction({ busy, send }: { busy: boolean; send: (text: string) => Pro
   );
 }
 
-/** The server holds one plan per home, so the old one is removed first. */
+/** A failed replacement leaves the previous source upload available. */
 function Replace({ busy, work }: { busy: boolean; work: Answers["work"] }) {
   const { home, plan, upload, save } = useHome();
   const vision = useRecipients()?.vision;

@@ -107,13 +107,78 @@ impl ProjectRepository for SqlxProjects {
         .map(Row::project)
         .transpose()
     }
-    async fn create(&self, details: ProjectDetails) -> DomainResult<Project> {
-        sqlx::query_as::<_,Row>("INSERT INTO projects(owner_id,name,context) VALUES ($1,$2,$3) RETURNING id,name,context,archived")
-.bind(self.owner).bind(details.name()).bind(details.context()).fetch_one(&self.pool).await.map_err(|e|DomainError::internal("database.projects.create.failed",e))?.project()
+    async fn create(&self, id: Option<Uuid>, details: ProjectDetails) -> DomainResult<Project> {
+        let inserted = sqlx::query_as::<_, Row>(
+            "INSERT INTO projects(id,owner_id,name,context)
+             VALUES (COALESCE($1,gen_random_uuid()),$2,$3,$4)
+             ON CONFLICT (id) DO NOTHING RETURNING id,name,context,archived",
+        )
+        .bind(id)
+        .bind(self.owner)
+        .bind(details.name())
+        .bind(details.context())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| DomainError::internal("database.projects.create.failed", error))?;
+        if let Some(row) = inserted {
+            return row.project();
+        }
+        if let Some(id) = id
+            && let Some(project) = self.get(id).await?
+        {
+            return Ok(project);
+        }
+        Err(DomainError::business_rule(
+            "Couldn’t assign this home ID.",
+            "PROJECT_ID_UNAVAILABLE",
+        ))
     }
-    async fn update(&self, id: Uuid, details: ProjectDetails) -> DomainResult<Option<Project>> {
-        sqlx::query_as::<_,Row>("UPDATE projects SET name=$3,context=$4,updated_at=now() WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2 RETURNING id,name,context,archived")
-.bind(self.owner).bind(id).bind(details.name()).bind(details.context()).fetch_optional(&self.pool).await.map_err(|e|DomainError::internal("database.projects.update.failed",e))?.map(Row::project).transpose()
+
+    async fn update(
+        &self,
+        id: Uuid,
+        submitted: ProjectDetails,
+        original: Option<ProjectDetails>,
+    ) -> DomainResult<Option<Project>> {
+        let mut transaction = self.pool.begin().await.map_err(|error| {
+            DomainError::internal("database.projects.update.begin.failed", error)
+        })?;
+        let details = if let Some(original) = original {
+            let row = sqlx::query_as::<_, Row>(
+                "SELECT id,name,context,archived FROM projects
+                 WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2 FOR UPDATE",
+            )
+            .bind(self.owner)
+            .bind(id)
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(|error| {
+                DomainError::internal("database.projects.update.read.failed", error)
+            })?;
+            let Some(row) = row else {
+                return Ok(None);
+            };
+            ProjectDetails::new(&row.name, &row.context)?.reconcile(submitted, &original)?
+        } else {
+            submitted
+        };
+        let row = sqlx::query_as::<_, Row>(
+            "UPDATE projects SET name=$3,context=$4,updated_at=now()
+             WHERE owner_id IS NOT DISTINCT FROM $1 AND id=$2 RETURNING id,name,context,archived",
+        )
+        .bind(self.owner)
+        .bind(id)
+        .bind(details.name())
+        .bind(details.context())
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(|error| DomainError::internal("database.projects.update.failed", error))?
+        .map(Row::project)
+        .transpose()?;
+        transaction.commit().await.map_err(|error| {
+            DomainError::internal("database.projects.update.commit.failed", error)
+        })?;
+        Ok(row)
     }
     async fn set_archived(&self, id: Uuid, archived: bool) -> DomainResult<Option<Project>> {
         sqlx::query_as::<_, Row>(
@@ -146,6 +211,46 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires isolated migrated Postgres"]
+    async fn retry_and_concurrent_home_edits_preserve_data() -> Result<(), BoxError> {
+        let pool = create_pool(&DbConfig::parse(&Env::load())?);
+        let local = ProjectService(SqlxProjects::for_caller(pool.clone(), "dev-user")?);
+        let id: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
+            .fetch_one(&pool)
+            .await?;
+        let (first, retry) = tokio::join!(
+            local.create(Some(&id), "Original", "Original notes"),
+            local.create(Some(&id), "Original", "Original notes")
+        );
+        assert_eq!(first?.id(), retry?.id());
+        let original = Some(("Original", "Original notes"));
+        let (name, notes) = tokio::join!(
+            local.update(&id, "Renamed", "Original notes", original),
+            local.update(&id, "Original", "Updated notes", original)
+        );
+        name?;
+        notes?;
+        let merged = local.get(&id).await?;
+        assert_eq!(merged.details().name(), "Renamed");
+        assert_eq!(merged.details().context(), "Updated notes");
+        let stale = local
+            .update(&id, "Another name", "Original notes", original)
+            .await;
+        assert!(matches!(stale, Err(error) if error.code() == "PROJECT_CHANGED"));
+        let repeat = local
+            .create(Some(&id), "Original", "Original notes")
+            .await?;
+        assert_eq!(repeat.details().name(), "Renamed");
+        let outsider = ProjectService(SqlxProjects::for_caller(
+            pool,
+            "00000000-0000-4000-8000-000000000001",
+        )?);
+        assert!(outsider.create(Some(&id), "Other", "").await.is_err());
+        local.delete(&id).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires isolated migrated Postgres"]
     async fn project_lifecycle_is_scoped_to_the_owner() -> Result<(), BoxError> {
         let pool = create_pool(&DbConfig::parse(&Env::load())?);
         assert!(SqlxProjects::for_caller(pool.clone(), "").is_err());
@@ -154,7 +259,7 @@ mod tests {
             pool,
             "00000000-0000-4000-8000-000000000001",
         )?);
-        let project = local.create("Flat", "East facing").await?;
+        let project = local.create(None, "Flat", "East facing").await?;
         let id = project.id().to_string();
         assert!(!other.list().await?.iter().any(|p| p.id() == project.id()));
         assert!(!other.0.covers().await?.iter().any(|c| c.id == project.id()));
@@ -166,7 +271,10 @@ mod tests {
         assert!(!cover.has_plan && cover.cover_photo.is_none() && cover.rooms.is_empty());
         assert_eq!(cover.option_count, 0);
         assert!(cover.saved_view.is_none());
-        for result in [other.get(&id).await, other.update(&id, "Changed", "").await] {
+        for result in [
+            other.get(&id).await,
+            other.update(&id, "Changed", "", None).await,
+        ] {
             assert!(matches!(result, Err(DomainError::EntityNotFound { .. })));
         }
         assert!(matches!(
@@ -197,7 +305,12 @@ mod tests {
                 .iter()
                 .any(|home| home.id() == project.id() && home.archived())
         );
-        assert!(local.update(&id, "Home", "West facing").await?.archived());
+        assert!(
+            local
+                .update(&id, "Home", "West facing", None)
+                .await?
+                .archived()
+        );
         assert!(local.get(&id).await?.archived());
         assert!(!local.set_archived(&id, false).await?.archived());
         assert_eq!(

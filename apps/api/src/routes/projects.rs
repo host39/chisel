@@ -1,7 +1,7 @@
 use crate::config::AppState;
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use chisel_contracts::{
-    DetailsResponse, ErrorResponse, ListResponse, ProjectInput, ProjectResponse,
+    DetailsResponse, ErrorResponse, ListResponse, ProjectCreate, ProjectResponse, ProjectUpdate,
 };
 use chisel_core::{Project, ProjectService};
 use chisel_database::repositories::SqlxProjects;
@@ -43,14 +43,14 @@ async fn list(
         items: projects.into_iter().map(response).collect(),
     }))
 }
-#[utoipa::path(post,path="/projects",tag="projects",request_body=ProjectInput,responses((status=201,body=DetailsResponse<ProjectResponse>),(status=400,body=ErrorResponse),(status=401,body=ErrorResponse)))]
+#[utoipa::path(post,path="/projects",tag="projects",request_body=ProjectCreate,responses((status=201,body=DetailsResponse<ProjectResponse>),(status=400,body=ErrorResponse),(status=401,body=ErrorResponse)))]
 async fn create(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
-    JsonBody(input): JsonBody<ProjectInput>,
+    JsonBody(input): JsonBody<ProjectCreate>,
 ) -> Result<(StatusCode, Details), HttpError> {
     let project = service(state, user)?
-        .create(&input.name, &input.context)
+        .create(input.id.as_deref(), &input.name, &input.context)
         .await?;
     Ok((
         StatusCode::CREATED,
@@ -70,15 +70,23 @@ async fn get(
         data: response(project),
     }))
 }
-#[utoipa::path(put,path="/projects/{id}",tag="projects",params(("id"=String,Path)),request_body=ProjectInput,responses((status=200,body=DetailsResponse<ProjectResponse>),(status=400,body=ErrorResponse),(status=404,body=ErrorResponse),(status=401,body=ErrorResponse)))]
+#[utoipa::path(put,path="/projects/{id}",tag="projects",params(("id"=String,Path)),request_body=ProjectUpdate,responses((status=200,body=DetailsResponse<ProjectResponse>),(status=400,body=ErrorResponse),(status=404,body=ErrorResponse),(status=401,body=ErrorResponse),(status=422,body=ErrorResponse)))]
 async fn update(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
     PathParams(id): PathParams<String>,
-    JsonBody(input): JsonBody<ProjectInput>,
+    JsonBody(input): JsonBody<ProjectUpdate>,
 ) -> Result<Details, HttpError> {
     let project = service(state, user)?
-        .update(&id, &input.name, &input.context)
+        .update(
+            &id,
+            &input.name,
+            &input.context,
+            input
+                .original
+                .as_ref()
+                .map(|original| (original.name.as_str(), original.context.as_str())),
+        )
         .await?;
     Ok(Json(DetailsResponse {
         data: response(project),

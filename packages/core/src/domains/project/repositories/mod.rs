@@ -8,8 +8,13 @@ pub trait ProjectRepository: Send + Sync {
     async fn covers(&self) -> DomainResult<Vec<ProjectCover>>;
     async fn list(&self) -> DomainResult<Vec<Project>>;
     async fn get(&self, id: Uuid) -> DomainResult<Option<Project>>;
-    async fn create(&self, details: ProjectDetails) -> DomainResult<Project>;
-    async fn update(&self, id: Uuid, details: ProjectDetails) -> DomainResult<Option<Project>>;
+    async fn create(&self, id: Option<Uuid>, details: ProjectDetails) -> DomainResult<Project>;
+    async fn update(
+        &self,
+        id: Uuid,
+        details: ProjectDetails,
+        original: Option<ProjectDetails>,
+    ) -> DomainResult<Option<Project>>;
     async fn set_archived(&self, id: Uuid, archived: bool) -> DomainResult<Option<Project>>;
     async fn delete(&self, id: Uuid) -> DomainResult<bool>;
 }
@@ -22,6 +27,12 @@ pub trait PhotoRepository: Send + Sync {
         &self,
         project: Uuid,
         purpose: Purpose,
+        content: Vec<u8>,
+    ) -> DomainResult<Option<Photo>>;
+    async fn replace_plan(
+        &self,
+        project: Uuid,
+        previous: Uuid,
         content: Vec<u8>,
     ) -> DomainResult<Option<Photo>>;
     async fn content(&self, project: Uuid, photo: Uuid) -> DomainResult<Option<Vec<u8>>>;
