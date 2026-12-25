@@ -20,6 +20,12 @@ export function serverOrigin(value: string) {
   }
 }
 
+const configuredApi = import.meta.env.PUBLIC_API_URL || undefined;
+const localApi = "http://localhost:3000";
+
 export const API_URL = isAndroidClient
   ? serverOrigin(new URLSearchParams(window.location.search).get("server") ?? "")
-  : (import.meta.env.PUBLIC_API_URL ?? "http://localhost:3000");
+  : (configuredApi ?? (import.meta.env.DEV ? localApi : "/api"));
+
+// Keep the default namespace so this upgrade retains remembered encryption state.
+export const API_STORAGE_SCOPE = isAndroidClient ? API_URL : (configuredApi ?? localApi);

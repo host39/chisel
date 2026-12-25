@@ -1,7 +1,7 @@
 // The highest vault epoch this browser has read for an account. It shows when a server presents
 // an older vault, or none, for an account that has one. Accounts go by the name that the person
 // typed, because the server chooses the id.
-import { API_URL } from "@web/config";
+import { API_STORAGE_SCOPE } from "@web/config";
 
 const memory = new Map<string, string>();
 
@@ -25,12 +25,12 @@ function save(key: string, value?: string) {
 }
 
 const place = (what: string, account: string) =>
-  `chisel.${what}.${API_URL}.${account.toLowerCase()}`;
+  `chisel.${what}.${API_STORAGE_SCOPE}.${account.toLowerCase()}`;
 const epochKey = (account: string) => place("vault", account);
 const sealedKey = (account: string) => place("sealed", account);
 const consentKey = (account: string) => place("ai-notice", account);
 /** Set once any account of this server was encrypted. */
-const serverKey = `chisel.encrypted.${API_URL}`;
+const serverKey = `chisel.encrypted.${API_STORAGE_SCOPE}`;
 
 /** Below zero once encryption was turned off with proof, so that no vault is an answer to believe. */
 export function seenEpoch(account: string) {

@@ -1,6 +1,7 @@
 //! Request extractors that fail with the shared error body instead of axum's plain text.
 
 use axum::body::Bytes;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
@@ -24,7 +25,17 @@ where
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         match axum::Json::<T>::from_request(request, state).await {
             Ok(axum::Json(value)) => Ok(Self(value)),
-            Err(rejection) => Err(reject(rejection.status(), rejection.body_text())),
+            Err(rejection) => {
+                // Serde diagnostics can contain the submitted value and user-defined keys.
+                let message = match rejection {
+                    JsonRejection::JsonDataError(_) => {
+                        "The JSON body does not match the expected fields or types."
+                    }
+                    JsonRejection::JsonSyntaxError(_) => "Request body contains invalid JSON.",
+                    _ => "Could not read the JSON body.",
+                };
+                Err(reject(rejection.status(), message))
+            }
         }
     }
 }
@@ -40,7 +51,10 @@ impl<S: Send + Sync> FromRequest<S> for RawBody {
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         match Bytes::from_request(request, state).await {
             Ok(bytes) => Ok(Self(bytes)),
-            Err(rejection) => Err(reject(rejection.status(), rejection.body_text())),
+            Err(rejection) => Err(reject(
+                rejection.status(),
+                "Could not read the request body.",
+            )),
         }
     }
 }
@@ -60,11 +74,14 @@ where
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         match Path::<T>::from_request_parts(parts, state).await {
             Ok(Path(value)) => Ok(Self(value)),
-            Err(rejection) if rejection.status().is_server_error() => Err(HttpError::Domain(
-                DomainError::internal("middleware.path.mismatched", rejection.body_text()),
-            )),
-            Err(rejection) => Err(HttpError::Domain(DomainError::validation(
-                rejection.body_text(),
+            Err(rejection) if rejection.status().is_server_error() => {
+                Err(HttpError::Domain(DomainError::internal(
+                    "middleware.path.mismatched",
+                    "Path extractor configuration is invalid",
+                )))
+            }
+            Err(_) => Err(HttpError::Domain(DomainError::validation(
+                "Invalid path parameter.",
             ))),
         }
     }
@@ -85,14 +102,14 @@ where
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         match Query::<T>::from_request_parts(parts, state).await {
             Ok(Query(value)) => Ok(Self(value)),
-            Err(rejection) => Err(HttpError::Domain(DomainError::validation(
-                rejection.body_text(),
+            Err(_) => Err(HttpError::Domain(DomainError::validation(
+                "Invalid query parameter.",
             ))),
         }
     }
 }
 
-fn reject(status: StatusCode, reason: String) -> HttpError {
+fn reject(status: StatusCode, reason: &'static str) -> HttpError {
     match status {
         StatusCode::PAYLOAD_TOO_LARGE => HttpError::status(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -117,6 +134,7 @@ mod tests {
     use http_body_util::BodyExt;
     use serde::Deserialize;
     use tower::ServiceExt;
+    use tracing::instrument::WithSubscriber;
 
     use super::*;
 
@@ -240,6 +258,58 @@ mod tests {
         let (status, body) = send("application/json", "{}").await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["code"], "VALIDATION_ERROR");
+    }
+
+    #[tokio::test]
+    async fn malformed_json_does_not_log_submitted_values() {
+        use std::{io::Write, sync::Mutex};
+
+        struct Capture(std::sync::Arc<Mutex<Vec<u8>>>);
+        impl Write for Capture {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().write(bytes)
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let log = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let captured = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_writer(move || Capture(captured.clone()))
+            .finish();
+
+        #[derive(Deserialize)]
+        struct Invoice {
+            count: u32,
+        }
+        let app = Router::new().route(
+            "/",
+            post(|JsonBody(input): JsonBody<Invoice>| async move { input.count.to_string() }),
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri("/")
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"count":"private-test-value"}"#))
+            .unwrap();
+        let response = app
+            .oneshot(request)
+            .with_subscriber(subscriber)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["code"], "VALIDATION_ERROR");
+        assert!(!body.to_string().contains("private-test-value"));
+        let lines = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+        assert!(lines.contains("middleware.error.client"));
+        assert!(!lines.contains("private-test-value"));
     }
 
     #[tokio::test]

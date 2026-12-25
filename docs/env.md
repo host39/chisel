@@ -154,7 +154,7 @@ Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `PUBLIC_API_URL` | No | `http://localhost:3000` | Base URL for API requests from the browser (inlined at build time) |
+| `PUBLIC_API_URL` | No | `/api` in production, `http://localhost:3000` in development | Base URL for API requests from the browser (inlined at build time) |
 
 ### First Sign-In
 
@@ -180,7 +180,7 @@ Budget database and backup space for these images. Removing a home deletes its i
 
 Open a successful **Code quality** run in GitHub Actions. Jobs retain their build outputs for 14 days. Choose a run that built the component you need, or run the workflow manually to build both components from one commit.
 
-- Extract **chisel-web** and serve the directory containing `index.html` at the site root. The default bundle contacts `http://localhost:3000` on the browsing device. Use the web build setting above for a different API.
+- Extract **chisel-web** and serve the directory containing `index.html` at the site root. The default bundle uses `/api` on the same origin. Forward that prefix to the API and strip `/api` before passing each request upstream. To host the API on a separate origin, set `PUBLIC_API_URL` when you build the web client and allow the web origin in `CORS_ALLOWED_ORIGINS`.
 - Unzip **chisel-linux-x86_64** and unpack its tarball to preserve executable permissions. Run `./server migrate` with the database environment configured, then `./server`. These binaries target the Linux runner environment.
 
 These downloads contain no server configuration, passwords or database contents. The workflow does not publish releases or deploy applications.

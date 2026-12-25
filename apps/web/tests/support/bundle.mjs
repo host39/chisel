@@ -18,7 +18,7 @@ export async function loadEncryption() {
           target: "node22",
           entry: "./encryption.ts",
           devtool: false,
-          plugins: [new rspack.DefinePlugin({ "import.meta.env": {} })],
+          plugins: [new rspack.DefinePlugin({ "import.meta.env": { DEV: true } })],
           experiments: { outputModule: true },
           resolve: { extensions: [".ts", ".js"], alias: { "@web": join(root, "src") } },
           module: {
