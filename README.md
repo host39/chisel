@@ -62,3 +62,7 @@ make dev
 | `packages/contracts` | `chisel-contracts` + `@chisel/contracts` | Shared DTOs: OpenAPI schemas, TypeScript bindings, Zod schemas |
 
 The starter comes from [RustInit](https://github.com/atb00ker/template-rust-init/tree/d6311ffaa2dc4f1e46340d722030b6bace021ab8). Its [license and required notice](LICENSE) accompany the imported code.
+
+## License
+
+[MIT](LICENSE). The Chisel™ name and logo are trademarks of this project and are not covered by the license. See [TRADEMARKS.md](TRADEMARKS.md) before using them anywhere else.
