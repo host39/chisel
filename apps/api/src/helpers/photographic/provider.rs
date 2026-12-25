@@ -7,7 +7,7 @@ use crate::{
     config::ai::{Connection, Protocol},
     helpers::{
         photographic::rejected,
-        provider::{receive, request},
+        provider::{IMAGE_PROVIDER_TIMEOUT, receive, request},
     },
 };
 
@@ -101,7 +101,7 @@ fn extract(connection: &Connection, body: &Value) -> DomainResult<Output> {
 }
 
 pub(super) async fn generate(connection: &Connection, input: Inputs) -> DomainResult<Output> {
-    let post = request(connection)?;
+    let post = request(connection, IMAGE_PROVIDER_TIMEOUT)?;
     let model = &connection.recipient.model;
     let post = match connection.protocol {
         Protocol::OpenaiChat => post.json(&chat(input, model)),

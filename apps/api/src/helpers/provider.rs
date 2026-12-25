@@ -12,11 +12,14 @@ fn unavailable() -> DomainError {
         "PROVIDER_FAILED",
     )
 }
-pub fn request(connection: &Connection) -> DomainResult<RequestBuilder> {
+pub const TEXT_PROVIDER_TIMEOUT: Duration = Duration::from_secs(60);
+pub const IMAGE_PROVIDER_TIMEOUT: Duration = Duration::from_secs(120);
+
+pub fn request(connection: &Connection, timeout: Duration) -> DomainResult<RequestBuilder> {
     let client = Client::builder()
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(25))
+        .timeout(timeout)
         .build()
         .map_err(|_| unavailable())?;
     let mut post = client.post(connection.endpoint.clone());
@@ -58,22 +61,88 @@ pub async fn complete(
  Protocol::OpenaiImages=>return Err(unavailable())
  });
     }
-    let body = json!({"model":connection.recipient.model,"max_tokens":4096,"messages":[{"role":"user","content":content}]});
-    let response = receive(request(connection)?.json(&body), 512 * 1024).await?;
-    let path = match connection.protocol {
-        Protocol::OpenaiChat => "/choices/0/message/content",
-        Protocol::AnthropicMessages => "/content/0/text",
+    let body = completion_body(connection.protocol, &connection.recipient.model, content)?;
+    let response = receive(
+        request(connection, TEXT_PROVIDER_TIMEOUT)?.json(&body),
+        512 * 1024,
+    )
+    .await?;
+    reply_text(connection.protocol, &response)
+}
+
+fn completion_body(protocol: Protocol, model: &str, content: Vec<Value>) -> DomainResult<Value> {
+    let token_field = match protocol {
+        Protocol::OpenaiChat => "max_completion_tokens",
+        Protocol::AnthropicMessages => "max_tokens",
         Protocol::OpenaiImages => return Err(unavailable()),
     };
-    let text = response
-        .pointer(path)
-        .and_then(Value::as_str)
-        .ok_or_else(unavailable)?
-        .trim();
-    let clean = text
+    Ok(json!({
+        "model": model,
+        (token_field): 8192,
+        "messages": [{"role": "user", "content": content}],
+    }))
+}
+
+fn reply_text(protocol: Protocol, response: &Value) -> DomainResult<String> {
+    let text = match protocol {
+        Protocol::OpenaiChat => response
+            .pointer("/choices/0/message/content")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        Protocol::AnthropicMessages => response["content"].as_array().map(|blocks| {
+            blocks
+                .iter()
+                .filter(|block| block["type"] == "text")
+                .filter_map(|block| block["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("")
+        }),
+        Protocol::OpenaiImages => return Err(unavailable()),
+    }
+    .filter(|text| !text.trim().is_empty())
+    .ok_or_else(unavailable)?;
+    let trimmed = text.trim();
+    let clean = trimmed
         .strip_prefix("```json")
-        .or_else(|| text.strip_prefix("```"))
+        .or_else(|| trimmed.strip_prefix("```"))
         .and_then(|v| v.strip_suffix("```"))
-        .unwrap_or(text);
+        .unwrap_or(trimmed);
     Ok(clean.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_text_blocks_after_thinking() {
+        let response = json!({"content":[
+            {"type":"thinking","thinking":"not a design"},
+            {"type":"text","text":r#"{"room":"#},
+            {"type":"text","text":"1}"}
+        ]});
+        assert_eq!(
+            reply_text(Protocol::AnthropicMessages, &response).unwrap(),
+            r#"{"room":1}"#
+        );
+        assert!(
+            reply_text(
+                Protocol::AnthropicMessages,
+                &json!({"content":[
+                    {"type":"thinking","thinking":"no answer"}
+                ]})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn uses_each_protocols_completion_limit() {
+        let openai = completion_body(Protocol::OpenaiChat, "reasoning", vec![]).unwrap();
+        assert_eq!(openai["max_completion_tokens"], 8192);
+        assert!(openai.get("max_tokens").is_none());
+        let anthropic = completion_body(Protocol::AnthropicMessages, "reasoning", vec![]).unwrap();
+        assert_eq!(anthropic["max_tokens"], 8192);
+        assert!(anthropic.get("max_completion_tokens").is_none());
+    }
 }
