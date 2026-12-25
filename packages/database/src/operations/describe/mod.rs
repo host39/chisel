@@ -1,9 +1,9 @@
-//! Registry of application tables and what the `readonly` role may read from them.
+//! Registry of application tables and what the reporting login may read from them.
 //!
 //! Register each table as domains are added so readonly grants stay in sync. `migrate` revokes
 //! `SELECT` on every table, then grants it back only for tables listed here.
 
-/// A column the readonly role must not read, with the reason (for example a secret or token).
+/// A column the reporting login must not read, with the reason (for example a secret or token).
 #[derive(Clone, Copy, Debug)]
 pub struct OmittedColumn {
     pub name: &'static str,

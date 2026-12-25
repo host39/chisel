@@ -35,7 +35,7 @@ To use an API account without schema privileges, run a one-off command with sepa
 docker run --rm --read-only --env-file /etc/chisel/migrate.env chisel-api migrate
 ```
 
-This invokes `/server migrate` and exits. Supply the same database and environment settings as the API with a user allowed to apply SQL. Only set `DB_READONLY_USER` and `DB_READONLY_PASSWORD` on this command if you also want to manage the readonly role.
+This invokes `/server migrate` and exits. Supply the same database and environment settings as the API with a user allowed to apply SQL. For a [reporting login](./env.md#reporting-login), supply `DB_READONLY_PASSWORD` only to this command. Grant a separate API login explicit `CONNECT` first because enabling reporting revokes public connection access on the configured database.
 
 Set `AUTO_MIGRATE=false` in the API environment and grant the runtime user `SELECT` on `_sqlx_migrations` alongside its application permissions. This mode requires an exact match between successful migration records and the embedded versions and checksums. Even an empty starter needs the history table created by the manual command. Missing history, a mismatch or a database failure stops startup before the server listens.
 

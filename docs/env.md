@@ -30,8 +30,8 @@ Invalid or missing variables stop the process with a dotted key and every offend
 | `DB_PASSWORD` | Yes | none | Postgres password (inject from your secret store outside `local`) |
 | `DB_SSL` | No | off for `local`, on elsewhere | `true` or `false`; overrides the default |
 | `DB_SSL_ROOT_CERT` | No | bundled Mozilla roots | PEM file with the CA that signed the server certificate (for example a cloud provider bundle) |
-| `DB_READONLY_USER` | No | none | Set to `readonly` for `make migrate` or `server migrate` to manage the role |
-| `DB_READONLY_PASSWORD` | No | none | Set together with `DB_READONLY_USER`. Omit both to skip role management |
+| `DB_READONLY_USER` | No | `<DB_NAME>_readonly` | Optional [reporting login](#reporting-login) override for manual migrations. Requires `DB_READONLY_PASSWORD` |
+| `DB_READONLY_PASSWORD` | No | none | Enables reporting grants and removes public connection access on this database. Omit both settings to skip |
 
 With SSL on, connections use `verify-full`: the certificate must chain to a trusted root and match `DB_HOST`.
 
@@ -114,7 +114,7 @@ Each approved option, room and direction has one saved PNG in PostgreSQL, alongs
 
 Startup applies the RSAuth schema before Chisel migrations. With `AUTO_MIGRATE=false`, startup checks both migration histories without changing either schema. Resolve missing migrations with `server migrate`. Investigate changed checksums or a newer schema before starting an older binary.
 
-The local `migrate` binary and `server migrate` apply migrations even when `AUTO_MIGRATE=false`. Only these manual commands use the optional `DB_READONLY_*` pair. Avoid passing those credentials to the running API.
+The local `migrate` binary and `server migrate` apply migrations even when `AUTO_MIGRATE=false`. Only these manual commands read the optional `DB_READONLY_*` settings. Avoid passing those credentials to the running API.
 
 The manual commands and `seed` use the database connection settings above. Only `seed` reads `SEED_*` variables.
 
@@ -184,3 +184,15 @@ Open a successful **Code quality** run in GitHub Actions. Jobs retain their buil
 - Unzip **chisel-linux-x86_64** and unpack its tarball to preserve executable permissions. Run `./server migrate` with the database environment configured, then `./server`. These binaries target the Linux runner environment.
 
 These downloads contain no server configuration, passwords or database contents. The workflow does not publish releases or deploy applications.
+
+## Reporting Login
+
+Omit both reporting settings to leave roles and connection permissions unchanged. To enable the reporting login for a manual migration, set `DB_READONLY_PASSWORD` to a unique secret. With `DB_NAME=chisel`, the default login is `chisel_readonly`. To override it, set `DB_READONLY_USER` to an unused name dedicated to this database. Names are case-sensitive. For this operation, use database and login names of up to 63 ASCII letters, digits or underscores, starting with a letter or underscore. Avoid the reserved names `public`, `none`, the `pg_` prefix and the migration login. The default suffix needs nine bytes. For a database name longer than 54 bytes, choose a shorter explicit login.
+
+**Before the first run**, check which accounts rely on `PUBLIC` for `CONNECT`. Grant each separate runtime, maintenance or monitoring login explicit access first. For example, a database owner can run `GRANT CONNECT ON DATABASE chisel TO chisel_api` for an existing API account. The migration keeps named grants, explicitly grants the migration and reporting logins access, then revokes `CONNECT` from `PUBLIC` on the configured database. Existing sessions stay connected. Verify with a new connection. Run the command with an account that can administer the database, roles and registered objects. PostgreSQL may separately warn that a database owner lacks permission to revoke access to `pg_sleep` or `pg_terminate_backend`. Ask the cluster administrator to review those function grants.
+
+Cross-database isolation requires every application database in the cluster to restrict connections to named roles. Apply that policy separately on each database. PostgreSQL generally lets everyone connect to a new database through `PUBLIC`. Chisel does not change other databases. Review their connection policies separately, including the maintenance database.
+
+**Upgrading from `readonly`**. Remove the old username override, supply a fresh password and migrate each application database separately. Point reporting clients at their new accounts. Once the clients for this database have switched, a database administrator can run `REVOKE CONNECT ON DATABASE chisel FROM readonly` for the legacy login. Review direct and inherited grants across every application using that shared login. Coordinate retirement of the remaining grants and the shared credential after all consumers have moved. Migration never cleans up legacy grants or drops the old role automatically.
+
+A database-specific role comment identifies the login Chisel created. Keep it intact. If migration reports `database.readonly.unsafe-role`, inspect existing privileges and choose a fresh login. The command refuses to adopt unrelated logins or rotate a role with ownership, elevated attributes, unsafe memberships or privileges in another database. The grants and password change share a transaction. Schema migrations may already have completed if this step fails.
