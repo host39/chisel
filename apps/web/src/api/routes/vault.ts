@@ -39,7 +39,13 @@ export async function rotateVault(body: Rotation) {
   await request(authRoutes.rotateVault, undefined, { method: "POST", body });
 }
 
-/** Chisel's own route: it refuses until every home is written back. */
+// Chisel's own routes for the end: both refuse until every home is written back.
+
+/** Whether the server would accept `disableVault`. Ask before the end is signed. */
+export async function checkDisable() {
+  await request("/encrypted/disable");
+}
+
 export async function disableVault(body: Disable) {
   await request("/encrypted/disable", undefined, { method: "POST", body });
 }

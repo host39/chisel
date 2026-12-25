@@ -80,7 +80,7 @@ fn auth_config(vars: &HashMap<String, String>) -> Result<AuthConfig, BoxError> {
     let mut vars = vars.clone();
     vars.entry("AUTH_VAULT".to_owned())
         .or_insert_with(|| "true".to_owned());
-    let settings = AuthConfig::parse(&vars)?;
+    let settings = AuthConfig::parse_with(&vars, &["AUTH_DISABLED"])?;
     // Without vaults the server cannot tell which accounts are encrypted, and would take their
     // plaintext.
     if !settings.vault() {
@@ -112,6 +112,10 @@ mod tests {
                 "AUTH_SETUP_TOKEN".to_owned(),
                 "test-admin-setup-token".to_owned(),
             ),
+            (
+                "AUTH_PUBLIC_URL".to_owned(),
+                "https://chisel.example.com".to_owned(),
+            ),
         ]);
         assert_eq!(
             auth_config(&settings).unwrap_err().to_string(),
@@ -121,10 +125,17 @@ mod tests {
 
     #[test]
     fn refuses_implicit_setup_tokens() {
-        let mut settings = HashMap::from([(
-            "AUTH_OPAQUE_SETUP".to_owned(),
-            rsauth::opaque::generate_setup(),
-        )]);
+        let mut settings = HashMap::from([
+            (
+                "AUTH_OPAQUE_SETUP".to_owned(),
+                rsauth::opaque::generate_setup(),
+            ),
+            (
+                "AUTH_PUBLIC_URL".to_owned(),
+                "https://chisel.example.com".to_owned(),
+            ),
+            ("AUTH_DISABLED".to_owned(), "false".to_owned()),
+        ]);
         assert_eq!(
             auth_config(&settings).unwrap_err().to_string(),
             "api.config.env.invalid AUTH_SETUP_TOKEN"

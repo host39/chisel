@@ -12,13 +12,15 @@ Chisel needs a verified account identity for each person's homes, plans and phot
 
 Use [RSAuth](https://github.com/atb00ker/rsauth) for authentication and account administration. Chisel enables OPAQUE password sign-in and bearer sessions. The client handles the password locally. The server stores hashes of session tokens. RSAuth owns lockout, rate limits, roles, registration and revocation. Chisel checks which records the authenticated caller may access.
 
-Pin the Rust facade to a release tag, or to a commit (`rev`) until there is a release. Use the same revision for the web contracts. Follow the [integration guide](https://github.com/atb00ker/rsauth/blob/b80c6272c04650b304233bba5216b028e7eca7e2/docs/integration.md) for the pinned revision and see [server configuration](../env.md#authentication) for setup.
+Pin the Rust facade to a release tag, or to a commit (`rev`) until there is a release. Use the same revision for the web contracts. Follow the [integration guide](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/integration.md) for the pinned revision and see [server configuration](../env.md#authentication) for setup.
 
 ### Integration Rules
 
 - **Migrations.** Startup and manual migration commands run `rsauth::migrate` before application migrations. With `AUTO_MIGRATE=false`, startup verifies both schemas without changing them ([ADR-002](./002-database-migrations-and-seed.md)).
 - **Users.** Application tables reference `auth.users (id)`. RSAuth owns the account records.
 - **Routes and guard.** The API mounts the provider's router for `/auth` and `/admin`. Its guard protects Chisel's application routes and reloads the account on every request. Disabled accounts and revoked sessions lose access immediately. Health checks remain public.
+- **Request bodies.** The guard reads the whole body and checks the session again before a handler runs. A route that takes more than 2 MB needs its own guard with `DefaultBodyLimit` outside it (`apps/api/src/routes/mod.rs`).
+- **Clients.** Every client makes its sign-in for the address it sends requests to, from its own configuration and never from an answer of the server. The web app keeps the device token of a sign-in for each server and username, also after signing out.
 - **Caller.** The adapter in `packages/middleware` maps the verified caller to `Extension<UserId>` for handlers. The guard returns provider errors directly. Core and domain code stay independent of RSAuth ([ADR-001](./001-domain-driven-design.md)).
 - **Local development.** Only `ENVIRONMENT=local` allows `AUTH_DISABLED=true`. In this mode the API omits provider routes and injects `dev-user`. The database still receives the auth schema.
 - **Web app.** Use `@rsauth/contracts` for types, Zod schemas, paths and error codes ([ADR-004](./004-contracts-and-type-sharing.md)). Keep provider DTOs out of Chisel's contracts.

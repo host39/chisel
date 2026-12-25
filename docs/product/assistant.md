@@ -34,11 +34,13 @@ CHISEL_MCP_PASSWORD = "op://Private/Chisel/password"
 
 Run `codex mcp get chisel` to check the configuration. Restart Codex, authorize the 1Password request and use `/mcp` to verify that Chisel offers five tools. Try `list_homes` first. Use `codex mcp remove chisel` to remove this entry when finished.
 
-For another trusted stdio client, launch `node` with the absolute program path as its only argument. Have its secret manager inject the same three variables into that child process. Keep passwords out of command arguments, configuration files, shell history, debug traces and prompts. Use the API origin alone, without a path such as `/mcp`. HTTPS is required except for HTTP on `127.0.0.1`, `[::1]` or `localhost` (mapped to IPv4 loopback). Redirects are rejected.
+For another trusted stdio client, launch `node` with the absolute program path as its only argument. Have its secret manager inject the same variables into that child process. Keep passwords out of command arguments, configuration files, shell history, debug traces and prompts. Use the API origin alone, without a path such as `/mcp`. HTTPS is required except for HTTP on `127.0.0.1`, `[::1]` or `localhost` (mapped to IPv4 loopback). Redirects are rejected.
+
+A sign-in is made for the `AUTH_PUBLIC_URL` of the server. When the bridge reaches the API at another address, such as `http://127.0.0.1:3000` on the server itself, set `CHISEL_MCP_PUBLIC_URL` to the public one.
 
 ## Session lifetime
 
-Each process signs in separately. The session has the account's full API permissions. The bridge forwards only MCP messages to `POST /mcp` and keeps the session out of standard output and logs. It attempts sign-out on input closure, SIGINT, SIGTERM and SIGHUP. If the process is killed or sign-out fails, revoke the session through [RSAuth session management](https://github.com/atb00ker/rsauth/blob/b80c6272c04650b304233bba5216b028e7eca7e2/docs/reference.md). Restart the connection after expiration. Chisel leaves RSAuth's scoped access tokens off, and the bridge does not take one.
+Each process signs in separately. The session has the account's full API permissions. The bridge forwards only MCP messages to `POST /mcp` and keeps the session out of standard output and logs. It attempts sign-out on input closure, SIGINT, SIGTERM and SIGHUP. If the process is killed or sign-out fails, revoke the session through [RSAuth session management](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/reference.md). Restart the connection after expiration. Chisel leaves RSAuth's scoped access tokens off, and the bridge does not take one.
 
 Chisel also serves stateless Streamable HTTP directly to trusted clients supporting JSON responses and an Authorization header. The local development bypass applies to that endpoint. Never expose a bypass server to the network. A request carrying an Origin header must match an explicit entry in `CORS_ALLOWED_ORIGINS`.
 

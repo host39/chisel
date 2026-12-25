@@ -16,6 +16,7 @@ pub mod projects;
 mod sample;
 
 use axum::Extension;
+use axum::extract::DefaultBodyLimit;
 use axum::middleware::{from_fn, from_fn_with_state};
 use chisel_contracts::ErrorResponse;
 use chisel_middleware::{UserId, Vaults, caller, method_not_allowed, not_found, plaintext_only};
@@ -40,39 +41,46 @@ pub struct ApiDoc;
 
 /// Every documented route, collected into one router plus the OpenAPI document.
 pub(crate) fn router(auth: Option<&RsAuth>, vaults: Vaults) -> OpenApiRouter<AppState> {
-    // All application routes, including the fallback, go behind the same guard.
-    let plaintext = projects::router()
+    let plaintext = from_fn_with_state(vaults, plaintext_only);
+    let usual = projects::router()
         .merge(sample::router())
-        .merge(photos::router())
         .merge(photographic::router())
         .merge(plan_review::router())
         .merge(preview::router())
         .merge(designs::router())
         .merge(edits::router())
-        .layer(from_fn_with_state(vaults, plaintext_only));
-    let (routes, openapi) = ai::router()
-        .merge(plaintext)
-        .merge(encrypted::router())
+        .layer(plaintext.clone())
+        .merge(ai::router())
         .merge(mcp::router())
-        .split_for_parts();
-    let routes = routes
-        .method_not_allowed_fallback(method_not_allowed)
         .fallback(not_found);
-    let mut protected = OpenApiRouter::with_openapi(openapi).merge(routes.into());
-    let application = match auth {
-        Some(provider) => {
-            document_guard(&mut protected);
-            protected
-                .layer(from_fn(caller))
-                .layer(provider.guard())
-                .merge(provider.router().layer(from_fn(encrypted::disable_here)))
-        }
-        None => protected.layer(Extension(UserId("dev-user".to_owned()))),
-    };
+    // The guard reads the body, so a larger limit goes outside it.
+    let photos = protected(auth, photos::router().layer(plaintext))
+        .layer(DefaultBodyLimit::max(photos::MAX_BYTES));
+    let sealed =
+        protected(auth, encrypted::router()).layer(DefaultBodyLimit::max(encrypted::MAX_BYTES));
+    let provider = auth.map_or_else(OpenApiRouter::new, |auth| {
+        auth.router().layer(from_fn(encrypted::disable_here))
+    });
 
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::router())
-        .merge(application)
+        .merge(protected(auth, usual))
+        .merge(photos)
+        .merge(sealed)
+        .merge(provider)
+}
+
+/// `routes` behind the guard of `auth`, or open to `dev-user` without it. Unknown methods and
+/// paths need a sign-in too.
+fn protected(auth: Option<&RsAuth>, routes: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    let (routes, openapi) = routes.split_for_parts();
+    let routes = routes.method_not_allowed_fallback(method_not_allowed);
+    let mut routes = OpenApiRouter::with_openapi(openapi).merge(routes.into());
+    let Some(auth) = auth else {
+        return routes.layer(Extension(UserId("dev-user".to_owned())));
+    };
+    document_guard(&mut routes);
+    routes.layer(from_fn(caller)).layer(auth.guard())
 }
 
 /// Advertise the provider's bearer scheme only where its guard is mounted.

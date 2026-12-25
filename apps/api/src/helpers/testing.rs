@@ -1,5 +1,7 @@
 //! Helpers for colocated route tests.
 
+use std::convert::Infallible;
+use std::future::ready;
 use std::time::Duration;
 
 use axum::Router;
@@ -7,6 +9,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
 use chisel_core::{BoxError, Environment, LogLevel};
 use chisel_database::{DbConfig, DbSsl};
+use futures_util::{StreamExt, stream};
 use http_body_util::BodyExt;
 use rsauth::base64url::encode;
 use rsauth::testing::{FakeOpaque, Fakes};
@@ -81,11 +84,35 @@ pub async fn get(app: Router, uri: &str) -> TestResponse {
     send(app, request).await
 }
 
+/// Sends `request` and signs its account out while half of the body is on the way. The server has to
+/// refuse it.
+pub async fn sign_out_during(app: &Router, request: Request<Body>) {
+    let logout = Request::post("/auth/logout")
+        .header("Authorization", request.headers()["Authorization"].clone())
+        .body(Body::empty())
+        .expect("request");
+    let (parts, body) = request.into_parts();
+    let mut first = body.collect().await.expect("body").to_bytes();
+    let rest = first.split_off(first.len() / 2);
+    let signing_out = app.clone();
+    let rest = async move {
+        let reply = send(signing_out, logout).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+        Ok::<_, Infallible>(rest)
+    };
+    let body = stream::once(ready(Ok(first))).chain(stream::once(rest));
+    let held = Request::from_parts(parts, Body::from_stream(body));
+    let reply = send(app.clone(), held).await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{}", reply.body);
+}
+
 const TEST_SETUP: &str = "local-test-setup-token";
+const PUBLIC_URL: &str = "https://chisel.example.com";
 
 pub async fn protected_app(mut config: AppConfig) -> Router {
     config.auth_disabled = false;
     let settings = AuthConfig::builder()
+        .public_url(PUBLIC_URL)
         .setup_token(TEST_SETUP)
         .opaque_setup(Fakes::SETUP)
         .vault(true)
@@ -144,6 +171,7 @@ pub async fn signed_in(app: &Router, path: &str, token: &str) -> TestResponse {
 pub async fn stored_account(mut config: AppConfig) -> Result<(Router, String, String), BoxError> {
     config.auth_disabled = false;
     let settings = AuthConfig::builder()
+        .public_url(PUBLIC_URL)
         .setup_token(TEST_SETUP)
         .opaque_setup(rsauth::opaque::generate_setup())
         .registration(Signups::Open)

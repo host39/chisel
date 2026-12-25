@@ -22,6 +22,7 @@ export async function loadEncryption() {
           experiments: { outputModule: true },
           resolve: { extensions: [".ts", ".js"], alias: { "@web": join(root, "src") } },
           module: {
+            parser: { javascript: { dynamicImportMode: "eager" } },
             rules: [
               {
                 test: /\.ts$/,
@@ -41,6 +42,7 @@ export async function loadEncryption() {
     });
     globalThis.window ??= Object.assign(new EventTarget(), {
       location: new URL("http://web.test"),
+      crypto: globalThis.crypto,
     });
     const web = await import(pathToFileURL(join(out, "encryption.mjs")).href);
     await web.loadVault(

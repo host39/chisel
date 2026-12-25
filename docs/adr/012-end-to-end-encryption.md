@@ -12,24 +12,24 @@ The server also does work with this content. It checks designs, cleans photos, d
 
 ## Decision
 
-Encryption is a switch for a whole account, off by default. It uses the vault of [RSAuth](https://github.com/atb00ker/rsauth/blob/b80c6272c04650b304233bba5216b028e7eca7e2/docs/adr/023-shared-record-encryption.md) for keys, records and files. Chisel adds no cryptography of its own.
+Encryption is a switch for a whole account, off by default. It uses the vault of [RSAuth](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/adr/023-shared-record-encryption.md) for keys, records and files. Chisel adds no cryptography of its own.
 
 - **Records.** Every home, option, photo and room picture becomes one sealed record in `encrypted_records`. Its home and version are sealed inside as well, so a record that the server moves or renumbers does not open. Pictures use RSAuth's chunked file format. The app leaves out a record that does not open and says so.
 - **One kind of storage per account.** An encrypted account has no rows in the plaintext tables. The server answers `409` to every request that would write plaintext for it, and to MCP. The plaintext routes stay readable, because a device needs them to seal what the account had before.
 - **Work on the device.** `packages/render` holds the room drawing, the photo cleaning and the change masks. The server uses it directly. `packages/wasm` compiles it and the rules of `packages/core` for the web app, so both kinds of account follow the same rules. The browser loads the modules only for encrypted accounts.
 - **AI requests.** The device opens the plan, photo or layout that one request needs and sends it along. The server passes it to the configured provider, returns the answer and stores and logs nothing. The device seals the answer. The app explains this before the first request, and declining sends nothing. An answer that arrives after the page closes is lost.
 - **Unlocking.** The sign-in password or a separate passphrase opens the homes, and security keys can be added. A recovery key is required. The app shows it once and asks for its last group. The keys stay in memory, so a reload asks for sign-in again.
-- **Changes in steps.** Turning encryption on or off and replacing the key move one record at a time. The old copy stays until the server has checked that every new one arrived. After an interruption the next sign-in continues, on any device.
+- **Changes in steps.** Turning encryption on or off and replacing the key move one record at a time. The old copy stays until the server has checked that every new one arrived. After an interruption the next sign-in continues, on any device. The device signs the end of the key only after the server said that it would accept it.
 
 - **A server that lies.** A device does not take the server's word for these:
-  - Encryption is off, or nobody has to sign in, although an account here was encrypted. Unless this device successfully disabled encryption, Chisel keeps the last known vault and asks for confirmation before opening homes in plaintext. A vault library result of `off` alone cannot grant permission.
+  - Encryption is off, or nobody has to sign in, although an account here was encrypted. Unless this device successfully disabled encryption, Chisel keeps the last known vault and asks for confirmation before opening homes in plaintext. A signed end of the key is no proof either: a server can refuse to end encryption, keep the signed request and show it later. A vault library result of `off` or `ended` alone cannot grant permission.
   - The key changed or encryption ended, although the server still has the vault from before. The device refuses that vault.
   - There are homes in plaintext or records with an earlier key, although everything was sealed with the current one before. It asks the person whether to leave them out.
   - An AI edit used another photo than the person chose. The next room picture would send that photo, so the edit is refused.
 
 ## Consequences
 
-- A person who turned off encryption on another device must confirm that choice here. This check is independent of the pending [RSAuth update](https://github.com/host39/chisel/issues/70). After the dependency waiting period, update the pinned RSAuth packages together and verify the vault flows again.
+- A person who turned off encryption on another device must confirm that choice here.
 - Losing every way to unlock loses the homes. Neither the server nor its administrator can help.
 - The server still sees the account, how many records it has, which home each belongs to, their kinds, sizes and times, and everything in an AI request while it passes through. The AI provider sees it too.
 - The server delivers the web app, so a person who controls it could deliver a changed one. The Android app contains its own copy.
@@ -51,7 +51,7 @@ Encryption is a switch for a whole account, off by default. It uses the vault of
 
 ## References
 
-- [RSAuth vault](https://github.com/atb00ker/rsauth/blob/b80c6272c04650b304233bba5216b028e7eca7e2/docs/adr/007-e2ee-vault.md)
+- [RSAuth vault](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/adr/007-e2ee-vault.md)
 - [ADR-005: Authentication With rsauth](./005-authentication-with-rsauth.md)
 - [ADR-007: Rendering and Room Consistency](./007-rendering-and-room-consistency.md)
 - [ADR-009: AI Edit Loop, Options, and Model Providers](./009-ai-edit-loop-and-providers.md)

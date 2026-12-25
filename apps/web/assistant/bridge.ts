@@ -1,5 +1,10 @@
 import { once } from "node:events";
-import { authRoutes, opaqueLoginStartBodySchema, signInBodySchema } from "@rsauth/contracts";
+import {
+  authRoutes,
+  bindToServer,
+  opaqueLoginStartBodySchema,
+  signInBodySchema,
+} from "@rsauth/contracts";
 import * as opaque from "@serenity-kit/opaque";
 
 function apiOrigin(value: string) {
@@ -61,7 +66,8 @@ async function post(
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-async function login(origin: string) {
+/** `server` is the address people open Chisel's API at. The sign-in is made for it. */
+async function login(origin: string, server: string) {
   const { CHISEL_MCP_USERNAME: username, CHISEL_MCP_PASSWORD: password } = process.env;
   delete process.env.CHISEL_MCP_PASSWORD;
   delete process.env.CHISEL_MCP_USERNAME;
@@ -82,6 +88,7 @@ async function login(origin: string) {
   const finish = await post(origin, authRoutes.opaqueLoginFinish, {
     login: data.login,
     credentialFinalization: proof.finishLoginRequest,
+    serverProof: await bindToServer(server, proof.sessionKey),
   });
   const {
     data: { token },
@@ -141,10 +148,11 @@ function failure(message: string) {
 async function main() {
   if (process.argv.length !== 2 || process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")
     throw new Error();
-  const origin = apiOrigin(process.env.CHISEL_MCP_URL ?? "");
+  const url = process.env.CHISEL_MCP_URL ?? "";
+  const origin = apiOrigin(url);
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
   process.stdout.on("error", stop);
-  const token = await login(origin);
+  const token = await login(origin, process.env.CHISEL_MCP_PUBLIC_URL || url);
   try {
     if (!shutdown.signal.aborted) await relay(origin, token);
   } catch {

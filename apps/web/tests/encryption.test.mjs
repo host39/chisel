@@ -242,6 +242,42 @@ test("only a successful local disable allows plaintext without another prompt", 
   assert.equal(await new web.Session(owner).check(), "off");
 });
 
+test("an end that the server refused proves nothing later", async () => {
+  const state = await sealedServer();
+  const recovery = web.newRecoveryKey();
+  const vault = vaultOf(old, recovery);
+  state.vault = vault;
+  const owner = account("refused");
+  const session = new web.Session(owner);
+  await session.check();
+  await session.unlock({ kind: "recovery_key", recovery });
+  await web.restoreHomes(new web.Store(old, async () => true), quiet);
+
+  state.refuses = "early";
+  await assert.rejects(session.disable(), { code: "ENCRYPTION_INCOMPLETE" });
+  assert.equal(state.end, null);
+  state.refuses = "late";
+  await assert.rejects(session.disable(), { code: "ENCRYPTION_INCOMPLETE" });
+  assert.equal(await session.check(), "unlocked");
+
+  // The server hides the vault and shows the end that it refused.
+  const ended = { kid: vault.kid, epoch: vault.epoch, seal: state.end.retiredSeal };
+  assert.equal(web.standing(old, vault.epoch, null, [ended], true), "off");
+  state.vault = null;
+  state.retired = [ended];
+  const { writes } = state;
+  for (const each of [session, new web.Session(owner)])
+    await assert.rejects(each.check(), web.ConfirmEncryptionOff);
+  assert.equal(state.writes, writes);
+
+  // The person did not turn it off. The homes are still there once the server shows the vault.
+  state.vault = vault;
+  assert.equal(await session.check(), "unlocked");
+  await web.cancelEnding();
+  assert.equal(state.plain.size, 0);
+  await assertSealed(state, session.keys);
+});
+
 test("an older tab notices when another tab has seen encryption", async () => {
   const state = server();
   const owner = account("tabs");

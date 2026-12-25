@@ -40,6 +40,7 @@ utoipa-axum = { workspace = true }
 utoipa-swagger-ui = { workspace = true, optional = true }
 
 [dev-dependencies]
+futures-util = { workspace = true }
 rsauth = { workspace = true, features = ["testing", "vault-os"] }
 http-body-util = { workspace = true }
 sqlx = { workspace = true, features = ["postgres"] }

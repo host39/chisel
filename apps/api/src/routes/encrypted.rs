@@ -4,7 +4,7 @@
 //! and design along. Those routes answer from the request alone and store nothing.
 use axum::{
     Extension, Json,
-    extract::{DefaultBodyLimit, Request, State},
+    extract::{Request, State},
     http::{StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -23,7 +23,7 @@ use chisel_core::{
     Design, DomainError, DomainResult, Ending, HomePart, Kind, OptionPart, ProjectDetails, Purpose,
     SealedRecord, ViewPart,
 };
-use chisel_database::repositories::{RoomView, SqlxEncrypted};
+use chisel_database::repositories::{Account, RoomView, SqlxEncrypted};
 use chisel_middleware::{HttpError, JsonBody, PathParams, UserId};
 use rsauth::{AuthUser, contracts::DisableVaultRequest};
 use serde::{Serialize, de::DeserializeOwned};
@@ -36,8 +36,9 @@ use crate::{
     routes::{designs, edits::Ask, photographic, photos::clean, plan_review::corrected, sample},
 };
 
-/// The largest photo as base64, a saved view and the design around them.
-const MAX_BYTES: usize = 24 * 1024 * 1024;
+/// The body limit of [`router`], for its mount outside the guard: the largest photo as base64, a
+/// saved view and the design around them.
+pub(super) const MAX_BYTES: usize = 24 * 1024 * 1024;
 const MAX_READ: usize = 50;
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -49,14 +50,13 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(export, sealed))
         .routes(routes!(restore))
         .routes(routes!(ending, keep))
-        .routes(routes!(disable))
+        .routes(routes!(disable, check_disable))
         .routes(routes!(clear))
         .routes(routes!(bundled))
         .routes(routes!(read_plan))
         .routes(routes!(correct_plan))
         .routes(routes!(edit))
         .routes(routes!(photograph))
-        .layer(DefaultBodyLimit::max(MAX_BYTES))
 }
 
 fn conflict(message: &str, code: &str) -> HttpError {
@@ -441,6 +441,40 @@ async fn keep(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Refuses until every home is back in plaintext.
+async fn written_back(
+    state: &AppState,
+    user: &UserId,
+    account: &mut Account,
+) -> Result<(), HttpError> {
+    encrypted(state, user).await?;
+    if account.ending().await? != Some(Ending::Copied) {
+        return Err(conflict(
+            "Some homes are not converted yet. Continue that first.",
+            "ENCRYPTION_INCOMPLETE",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether [`disable`] would be accepted. The device asks before it signs the end of its key,
+/// which it cannot take back.
+#[utoipa::path(get, path = "/encrypted/disable", tag = "encrypted", responses((status = 204), (status = 403, body = ErrorResponse), (status = 409, body = ErrorResponse)))]
+async fn check_disable(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserId>,
+    caller: AuthUser,
+) -> Result<Response, HttpError> {
+    let mut account = records(&state, &user)?.lock().await?;
+    written_back(&state, &user, &mut account).await?;
+    if let Some(vaults) = state.vaults.service()
+        && let Err(error) = vaults.check_disable(&caller).await
+    {
+        return Ok(rsauth::HttpError::from(error).into_response());
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 /// Deletes the vault once every home is back in plaintext, and the sealed records after it.
 #[utoipa::path(post, path = "/encrypted/disable", tag = "encrypted", request_body = DisableVaultRequest, responses((status = 204), (status = 403, body = ErrorResponse), (status = 409, body = ErrorResponse)))]
 async fn disable(
@@ -450,13 +484,7 @@ async fn disable(
     JsonBody(input): JsonBody<DisableVaultRequest>,
 ) -> Result<Response, HttpError> {
     let mut account = records(&state, &user)?.lock().await?;
-    encrypted(&state, &user).await?;
-    if account.ending().await? != Some(Ending::Copied) {
-        return Err(conflict(
-            "Some homes are not converted yet. Continue that first.",
-            "ENCRYPTION_INCOMPLETE",
-        ));
-    }
+    written_back(&state, &user, &mut account).await?;
     if let Some(vaults) = state.vaults.service()
         && let Err(error) = vaults
             .disable(&caller, input.epoch, &input.proof, &input.retired_seal)
@@ -657,7 +685,9 @@ mod tests {
 
     use crate::{
         config::ai::{Connection, Protocol},
-        helpers::testing::{TestResponse, call, config, protected_app, stored_account},
+        helpers::testing::{
+            TestResponse, call, config, protected_app, sign_out_during, stored_account,
+        },
     };
 
     const LABEL: &str = "chisel/record/v1";
@@ -950,7 +980,17 @@ mod tests {
             )
             .await;
 
-        // Turning off: neither route deletes the vault before every home is back.
+        // Turning off: the device is told to wait before it signs, and neither route deletes the
+        // vault before every home is back.
+        let early = device
+            .expect(
+                "GET",
+                "/encrypted/disable",
+                Value::Null,
+                StatusCode::CONFLICT,
+            )
+            .await;
+        assert_eq!(early["code"], "ENCRYPTION_INCOMPLETE");
         let off = json!(device.keys.disable(&device.header, None)?);
         for path in ["/auth/vault/disable", "/encrypted/disable"] {
             let refused = device
@@ -1034,6 +1074,14 @@ mod tests {
             )
             .await;
         device
+            .expect(
+                "GET",
+                "/encrypted/disable",
+                Value::Null,
+                StatusCode::NO_CONTENT,
+            )
+            .await;
+        device
             .expect("POST", "/encrypted/disable", off, StatusCode::NO_CONTENT)
             .await;
         let after = device
@@ -1050,6 +1098,37 @@ mod tests {
             .await;
         assert_eq!(state["data"]["records"], json!([]));
         projects.delete(&id).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires isolated migrated Postgres"]
+    async fn a_large_picture_is_sealed_unless_the_session_ends_first() -> Result<(), BoxError> {
+        let mut conf = config();
+        conf.db = DbConfig::parse(&Env::load())?;
+        let (app, token, user) = stored_account(conf.clone()).await?;
+        let device = encrypt(app.clone(), token).await;
+        let [home, photo, late] = [1, 2, 3].map(|n| format!("00000000-0000-4000-9000-{n:012}"));
+        let body = device.record(&home, "home", &home, 0, &json!({}));
+        let path = format!("/encrypted/records/{home}");
+        device
+            .expect("PUT", &path, body, StatusCode::NO_CONTENT)
+            .await;
+        let mut body = device.record(&home, "photo", &photo, 0, &json!({}));
+        body["file"] = json!(STANDARD.encode(vec![7; 3 * 1024 * 1024]));
+        let path = format!("/encrypted/records/{photo}");
+        device
+            .expect("PUT", &path, body, StatusCode::NO_CONTENT)
+            .await;
+
+        let body = device.record(&home, "photo", &late, 0, &json!({}));
+        let held = Request::put(format!("/encrypted/records/{late}"))
+            .header("Authorization", format!("Bearer {}", device.token))
+            .header("Content-Type", "application/json")
+            .body(body.to_string().into())?;
+        sign_out_during(&app, held).await;
+        let records = SqlxEncrypted::new(create_pool(&conf.db), Uuid::parse_str(&user)?);
+        assert_eq!(records.heads().await?.len(), 2);
         Ok(())
     }
 
