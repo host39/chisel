@@ -1,10 +1,8 @@
-//! Encrypted accounts. The server keeps sealed records it cannot read, and moves whole homes
-//! between plaintext and sealed only while an account turns encryption on or off.
-use std::fmt;
+//! Envelope metadata for all homes and their attachments.
 
 use uuid::Uuid;
 
-use crate::{Design, DomainError, DomainResult, ProjectDetails, Purpose};
+use crate::{DomainError, DomainResult};
 
 const MAX_SEALED: usize = 1024 * 1024;
 /// The largest photo and the chunk tags around it.
@@ -116,110 +114,6 @@ pub struct RecordHead {
     pub kid: String,
 }
 
-/// Turning encryption off. The sealed records do not change from its start until its end.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Ending {
-    /// Homes are being written back in plaintext.
-    Copying,
-    /// Every record has its plaintext copy, so the vault may go.
-    Copied,
-}
-
-/// One part of a home in plaintext, on its way to or from the device.
-pub enum HomePart {
-    Home {
-        details: ProjectDetails,
-        archived: bool,
-        updated: String,
-    },
-    Option(Box<OptionPart>),
-    Photo {
-        purpose: Purpose,
-        created: String,
-    },
-    View(ViewPart),
-}
-
-pub struct OptionPart {
-    pub parent: Option<Uuid>,
-    pub author: String,
-    pub summary: String,
-    pub request: Option<String>,
-    pub created: String,
-    pub pending: bool,
-    pub kept: bool,
-    pub design: Design,
-}
-
-pub struct ViewPart {
-    pub option: Uuid,
-    pub room: i32,
-    pub side: String,
-    pub provider: String,
-    pub requested_model: String,
-    pub served_model: Option<String>,
-    pub created: String,
-}
-
-/// Names only the kind: what is inside is private.
-impl fmt::Debug for HomePart {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.kind().label())
-    }
-}
-
-impl HomePart {
-    pub fn kind(&self) -> Kind {
-        match self {
-            Self::Home { .. } => Kind::Home,
-            Self::Option(_) => Kind::Option,
-            Self::Photo { .. } => Kind::Photo,
-            Self::View(_) => Kind::View,
-        }
-    }
-
-    /// The rules a new home follows, for one that comes back from a device. The database checks
-    /// the rest: authors, sides, lengths and that each part belongs to the home.
-    pub fn validate(&self, file: Option<&[u8]>) -> DomainResult<()> {
-        let refused = || DomainError::validation("Check the home that is written back.");
-        if file.is_some() != matches!(self.kind(), Kind::Photo | Kind::View) {
-            return Err(refused());
-        }
-        let (created, texts) = match self {
-            Self::Home { updated, .. } => (updated, vec![]),
-            Self::Option(option) => {
-                option.design.validate()?;
-                (
-                    &option.created,
-                    vec![Some(&option.summary), option.request.as_ref()],
-                )
-            }
-            Self::Photo { created, .. } => (created, vec![]),
-            Self::View(view) => (
-                &view.created,
-                vec![
-                    Some(&view.provider),
-                    Some(&view.requested_model),
-                    view.served_model.as_ref(),
-                ],
-            ),
-        };
-        // Postgres would also read words such as `now` and `infinity`.
-        let utc = created.len() <= 40
-            && created.starts_with(|c: char| c.is_ascii_digit())
-            && created.ends_with('Z');
-        if !utc
-            || texts
-                .into_iter()
-                .flatten()
-                .any(|text| text.chars().count() > 2000 || text.contains('\0'))
-        {
-            return Err(refused());
-        }
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,17 +134,5 @@ mod tests {
         assert!(!record(other, Kind::View, None));
         assert!(!record(other, Kind::View, Some(vec![])));
         assert!(!record(other, Kind::Photo, Some(vec![0; MAX_FILE + 1])));
-    }
-
-    #[test]
-    fn a_copy_needs_a_real_time_and_its_picture() {
-        let photo = |created: &str| HomePart::Photo {
-            purpose: Purpose::Plan,
-            created: created.into(),
-        };
-        let time = "2026-12-22T10:00:00.000001Z";
-        assert!(photo(time).validate(Some(&[1])).is_ok());
-        assert!(photo(time).validate(None).is_err());
-        assert!(photo("infinity").validate(Some(&[1])).is_err());
     }
 }

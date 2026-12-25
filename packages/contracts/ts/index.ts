@@ -223,16 +223,12 @@ export const projectCoverSchema = z.object({
 }) satisfies z.ZodType<ProjectCoverResponse>;
 
 // Encrypted accounts.
-import type { ClearInput } from "@contracts/generated/ClearInput";
 import type { CopyDto } from "@contracts/generated/CopyDto";
-import type { CopyEntry } from "@contracts/generated/CopyEntry";
-import type { CopyInput } from "@contracts/generated/CopyInput";
 import type { CorrectPlanInput } from "@contracts/generated/CorrectPlanInput";
 import type { DesignDto } from "@contracts/generated/DesignDto";
 import type { EditInput } from "@contracts/generated/EditInput";
 import type { EditResponse } from "@contracts/generated/EditResponse";
 import type { EncryptedResponse } from "@contracts/generated/EncryptedResponse";
-import type { EndingInput } from "@contracts/generated/EndingInput";
 import type { EnvelopeDto } from "@contracts/generated/EnvelopeDto";
 import type { HomeCopy } from "@contracts/generated/HomeCopy";
 import type { OptionCopy } from "@contracts/generated/OptionCopy";
@@ -251,16 +247,12 @@ import type { ViewCopy } from "@contracts/generated/ViewCopy";
 import type { ViewImage } from "@contracts/generated/ViewImage";
 
 export type {
-  ClearInput,
   CopyDto,
-  CopyEntry,
-  CopyInput,
   CorrectPlanInput,
   DesignDto,
   EditInput,
   EditResponse,
   EncryptedResponse,
-  EndingInput,
   EnvelopeDto,
   HomeCopy,
   OptionCopy,
@@ -295,10 +287,8 @@ export const recordEntrySchema = z.object({
   kid: z.string(),
 }) satisfies z.ZodType<RecordEntry>;
 
-export const encryptedSchema = z.object({
+export const encryptedSchema = z.strictObject({
   records: z.array(recordEntrySchema),
-  homes: z.array(z.uuid()),
-  ending: z.enum(["copying", "copied"]).nullable(),
 }) satisfies z.ZodType<EncryptedResponse>;
 export type EncryptedState = z.infer<typeof encryptedSchema>;
 
@@ -352,10 +342,6 @@ export const copySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("view"), value: viewCopySchema }),
 ]) satisfies z.ZodType<CopyDto>;
 export type HomePart = z.infer<typeof copySchema>;
-export const copyEntrySchema = z.object({
-  id: z.uuid(),
-  copy: copySchema,
-}) satisfies z.ZodType<CopyEntry>;
 
 export const editResponseSchema = z.object({
   summary: z.string(),

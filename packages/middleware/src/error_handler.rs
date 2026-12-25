@@ -10,9 +10,7 @@
 //! | `Forbidden` | 403 |
 //! | `EntityNotFound` | 404 |
 //! | `BusinessRule` | 422 |
-//! | `Internal` | 500 (generic message; details only in logs) |
-
-use std::error::Error as _;
+//! | `Internal` | 500 (generic message, stable event key in logs) |
 
 use axum::Json;
 use axum::http::StatusCode;
@@ -111,17 +109,16 @@ fn log(error: &HttpError, status: StatusCode, body: &ErrorResponse) {
     let request_id = body.request_id.as_deref();
 
     if status.is_server_error() {
-        let (reason, source) = match error {
-            HttpError::Domain(error) => {
-                (error.to_string(), error.source().map(ToString::to_string))
-            }
-            HttpError::Status { body, .. } => (body.error.clone(), None),
+        // Response text and upstream source errors can contain private content. Log only the
+        // application's stable event key, code and correlation ID.
+        let reason = match error {
+            HttpError::Domain(DomainError::Internal { key, .. }) => Some(key.as_str()),
+            _ => None,
         };
         tracing::error!(
             status = status_code,
             code,
             reason,
-            source,
             request_id,
             "middleware.error.internal"
         );
@@ -129,7 +126,6 @@ fn log(error: &HttpError, status: StatusCode, body: &ErrorResponse) {
         tracing::warn!(
             status = status_code,
             code,
-            reason = body.error,
             request_id,
             "middleware.error.client"
         );

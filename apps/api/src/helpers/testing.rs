@@ -28,7 +28,6 @@ pub fn config() -> AppConfig {
         host: "127.0.0.1".to_owned(),
         port: 3000,
         log_level: LogLevel::Error,
-        auth_disabled: true,
         auto_migrate: false,
         cors_allowed_origins: Vec::new(),
         db: DbConfig {
@@ -44,13 +43,13 @@ pub fn config() -> AppConfig {
     }
 }
 
-pub fn app_with(config: AppConfig, auth: Option<RsAuth>) -> Router {
+pub fn app_with(config: AppConfig, auth: RsAuth) -> Router {
     let db = chisel_database::create_pool(&config.db);
     create_app(AppDependencies { config, db, auth })
 }
 
-pub fn app() -> Router {
-    app_with(config(), None)
+pub async fn app() -> Router {
+    protected_app(config()).await
 }
 
 pub struct TestResponse {
@@ -109,13 +108,11 @@ pub async fn sign_out_during(app: &Router, request: Request<Body>) {
 const TEST_SETUP: &str = "local-test-setup-token";
 const PUBLIC_URL: &str = "https://chisel.example.com";
 
-pub async fn protected_app(mut config: AppConfig) -> Router {
-    config.auth_disabled = false;
+pub async fn protected_app(config: AppConfig) -> Router {
     let settings = AuthConfig::builder()
         .public_url(PUBLIC_URL)
         .setup_token(TEST_SETUP)
         .opaque_setup(Fakes::SETUP)
-        .vault(true)
         .build()
         .unwrap();
     let auth = RsAuth::builder()
@@ -124,7 +121,7 @@ pub async fn protected_app(mut config: AppConfig) -> Router {
         .build()
         .await
         .unwrap();
-    app_with(config, Some(auth))
+    app_with(config, auth)
 }
 
 /// Exercise the provider's registration endpoints using its in-memory test client.
@@ -168,8 +165,7 @@ pub async fn signed_in(app: &Router, path: &str, token: &str) -> TestResponse {
 }
 
 /// An account in the real database: the whole app, its session token and its id.
-pub async fn stored_account(mut config: AppConfig) -> Result<(Router, String, String), BoxError> {
-    config.auth_disabled = false;
+pub async fn stored_account(config: AppConfig) -> Result<(Router, String, String), BoxError> {
     let settings = AuthConfig::builder()
         .public_url(PUBLIC_URL)
         .setup_token(TEST_SETUP)
@@ -178,14 +174,13 @@ pub async fn stored_account(mut config: AppConfig) -> Result<(Router, String, St
         .encryption(EncryptionConfig::new(
             "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
         )?)
-        .vault(true)
         .build()?;
     let auth = RsAuth::builder()
         .pool(chisel_database::create_pool(&config.db))
         .config(settings)
         .build()
         .await?;
-    let app = app_with(config, Some(auth));
+    let app = app_with(config, auth);
     let password = "correct horse battery staple";
     let (registration, request) = opaque::Registration::start(password)?;
     let random = rsauth::UserId::generate().to_string();

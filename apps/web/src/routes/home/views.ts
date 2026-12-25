@@ -44,6 +44,7 @@ export function useViews(shown: HomeOption[], { room, side }: Camera, plain: boo
         homeApi().listMarks(home.id, id, camera, signal),
       ]);
       if (!blob) throw new Error("web.photo.missing");
+      signal.throwIfAborted();
       const url = URL.createObjectURL(blob);
       urls.push(url);
       return { url, marks };

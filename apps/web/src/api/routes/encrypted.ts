@@ -1,8 +1,6 @@
 // What an encrypted account sends and reads. Only `@web/encryption` calls these.
 import {
-  type CopyDto,
   type CorrectPlanInput,
-  copyEntrySchema,
   detailsResponseSchema,
   type EditInput,
   editResponseSchema,
@@ -18,15 +16,14 @@ import {
 import { apiFetch, request } from "@web/api/client";
 
 const record = (id: string) => `/encrypted/records/${encodeURIComponent(id)}`;
-const plain = (home: string) => `/encrypted/plain/${encodeURIComponent(home)}`;
 
-export async function encryptedState() {
-  return (await apiFetch("/encrypted", detailsResponseSchema(encryptedSchema))).data;
+export async function encryptedState(signal?: AbortSignal) {
+  return (await apiFetch("/encrypted", detailsResponseSchema(encryptedSchema), signal)).data;
 }
 /** Up to 50 at once. */
-export async function readRecords(ids: string[]) {
+export async function readRecords(ids: string[], signal?: AbortSignal) {
   return (
-    await apiFetch("/encrypted/read", listResponseSchema(recordSchema), undefined, {
+    await apiFetch("/encrypted/read", listResponseSchema(recordSchema), signal, {
       method: "POST",
       body: { ids },
     })
@@ -35,34 +32,14 @@ export async function readRecords(ids: string[]) {
 export async function putRecord(id: string, body: RecordInput) {
   await request(record(id), undefined, { method: "PUT", body });
 }
-export async function deleteRecord(id: string) {
-  await request(record(id), undefined, { method: "DELETE" });
+export async function deleteRecord(id: string, expected?: { version: number; kid: string }) {
+  const query = expected
+    ? `?${new URLSearchParams({ version: String(expected.version), kid: expected.kid })}`
+    : "";
+  await request(record(id) + query, undefined, { method: "DELETE" });
 }
 export async function recordFile(id: string, signal?: AbortSignal) {
   return (await request(`${record(id)}/file`, signal)).blob();
-}
-
-export async function plainHome(home: string) {
-  return (await apiFetch(plain(home), listResponseSchema(copyEntrySchema))).items;
-}
-export async function finishPlainHome(home: string) {
-  await request(plain(home), undefined, { method: "DELETE" });
-}
-export async function restorePart(home: string, id: string, copy: CopyDto, file: string | null) {
-  await request(`${plain(home)}/${encodeURIComponent(id)}`, undefined, {
-    method: "PUT",
-    body: { copy, file },
-  });
-}
-export async function setEnding(copied: boolean) {
-  await request("/encrypted/ending", undefined, { method: "PUT", body: { copied } });
-}
-export async function cancelEnding() {
-  await request("/encrypted/ending", undefined, { method: "DELETE" });
-}
-/** Deletes sealed records that no vault opens any more. */
-export async function clearRecords(forget: boolean) {
-  await request("/encrypted/clear", undefined, { method: "POST", body: { forget } });
 }
 
 export async function bundledSample() {

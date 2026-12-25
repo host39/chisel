@@ -45,7 +45,7 @@ mod tests {
 
     #[tokio::test]
     async fn serves_the_openapi_document() {
-        let response = get(app(), "/doc").await;
+        let response = get(app().await, "/doc").await;
         assert_eq!(response.status, StatusCode::OK);
         assert_eq!(response.body["info"]["title"], "Chisel API");
         assert_eq!(
@@ -57,9 +57,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn documents_the_guard_only_when_enabled() {
-        let local = get(app(), "/doc").await;
-        assert!(local.body["paths"]["/ai/capabilities"]["get"]["security"].is_null());
+    async fn documents_the_guard_including_local() {
         let signed = get(protected_app(config()).await, "/doc").await;
         assert_eq!(
             signed.body["components"]["securitySchemes"]["bearerAuth"]["scheme"],
@@ -75,7 +73,7 @@ mod tests {
     #[tokio::test]
     async fn serves_swagger_ui_from_the_binary() {
         for path in ["/ui/", "/ui/swagger-ui-bundle.js", "/ui/swagger-ui.css"] {
-            let response = get(app(), path).await;
+            let response = get(app().await, path).await;
             assert_eq!(response.status, StatusCode::OK, "{path}");
             assert_eq!(response.headers[CONTENT_SECURITY_POLICY], SWAGGER_UI_POLICY);
         }

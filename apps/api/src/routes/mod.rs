@@ -12,14 +12,12 @@ pub mod photographic;
 pub mod photos;
 pub mod plan_review;
 pub mod preview;
-pub mod projects;
 mod sample;
 
-use axum::Extension;
 use axum::extract::DefaultBodyLimit;
-use axum::middleware::{from_fn, from_fn_with_state};
+use axum::middleware::from_fn;
 use chisel_contracts::ErrorResponse;
-use chisel_middleware::{UserId, Vaults, caller, method_not_allowed, not_found, plaintext_only};
+use chisel_middleware::{caller, method_not_allowed, not_found};
 use rsauth::RsAuth;
 use utoipa::OpenApi;
 use utoipa::openapi::security::SecurityRequirement;
@@ -40,45 +38,23 @@ use crate::config::AppState;
 pub struct ApiDoc;
 
 /// Every documented route, collected into one router plus the OpenAPI document.
-pub(crate) fn router(auth: Option<&RsAuth>, vaults: Vaults) -> OpenApiRouter<AppState> {
-    let plaintext = from_fn_with_state(vaults, plaintext_only);
-    let usual = projects::router()
-        .merge(sample::router())
-        .merge(photographic::router())
-        .merge(plan_review::router())
-        .merge(preview::router())
-        .merge(designs::router())
-        .merge(edits::router())
-        .layer(plaintext.clone())
-        .merge(ai::router())
-        .merge(mcp::router())
-        .fallback(not_found);
-    // The guard reads the body, so a larger limit goes outside it.
-    let photos = protected(auth, photos::router().layer(plaintext))
-        .layer(DefaultBodyLimit::max(photos::MAX_BYTES));
+pub(crate) fn router(auth: &RsAuth) -> OpenApiRouter<AppState> {
+    let usual = ai::router().merge(mcp::router()).fallback(not_found);
+    // The guard reads and authenticates the complete body before handing it to a handler.
     let sealed =
-        protected(auth, encrypted::router()).layer(DefaultBodyLimit::max(encrypted::MAX_BYTES));
-    let provider = auth.map_or_else(OpenApiRouter::new, |auth| {
-        auth.router().layer(from_fn(encrypted::disable_here))
-    });
-
+        protected(auth, encrypted::router(auth)).layer(DefaultBodyLimit::max(encrypted::MAX_BYTES));
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::router())
         .merge(protected(auth, usual))
-        .merge(photos)
         .merge(sealed)
-        .merge(provider)
+        .merge(auth.router())
 }
 
-/// `routes` behind the guard of `auth`, or open to `dev-user` without it. Unknown methods and
-/// paths need a sign-in too.
-fn protected(auth: Option<&RsAuth>, routes: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+/// Unknown methods and paths require a sign-in too.
+fn protected(auth: &RsAuth, routes: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     let (routes, openapi) = routes.split_for_parts();
     let routes = routes.method_not_allowed_fallback(method_not_allowed);
     let mut routes = OpenApiRouter::with_openapi(openapi).merge(routes.into());
-    let Some(auth) = auth else {
-        return routes.layer(Extension(UserId("dev-user".to_owned())));
-    };
     document_guard(&mut routes);
     routes.layer(from_fn(caller)).layer(auth.guard())
 }

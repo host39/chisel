@@ -6,21 +6,26 @@ import {
   setupStatusBodySchema,
   signInBodySchema,
 } from "@rsauth/contracts";
-import { ApiError, apiFetch, currentBearer, setBearer } from "@web/api/client";
-import { fetchCapabilities } from "@web/api/routes/ai";
-import { API_ORIGIN } from "@web/config";
+import { forgetKept } from "@rsauth/vault/kept";
+import { apiFetch, currentBearer, setBearer } from "@web/api/client";
+
+import { API_ADDRESS, API_ORIGIN } from "@web/config";
 import { deviceToken, saveDevice } from "@web/encryption/seen";
 import { z } from "zod";
 
 export async function connection(signal: AbortSignal) {
+  const { data } = await apiFetch(authRoutes.setup, setupStatusBodySchema, signal);
+  return data.needsSetup ? ("setup" as const) : ("login" as const);
+}
+
+/** Bearers stay in memory, so a reload is also a start without a session. */
+export async function endSession() {
+  setBearer();
   try {
-    const { data } = await apiFetch(authRoutes.setup, setupStatusBodySchema, signal);
-    return data.needsSetup ? ("setup" as const) : ("login" as const);
-  } catch (error) {
-    if (!(error instanceof ApiError && error.status === 404)) throw error;
-    // Local bypass deliberately omits the entire provider router.
-    await fetchCapabilities(signal);
-    return "local" as const;
+    await forgetKept(API_ADDRESS);
+    return "";
+  } catch {
+    return "This browser may still hold a key. Clear site data before sharing this device.";
   }
 }
 
@@ -106,7 +111,7 @@ export async function authenticate(
   return signedIn(result.data.user, login.exportKey);
 }
 
-/** Signs in again, which RSAuth asks for before it creates a vault, and ends the older session. */
+/** Confirms the current password and ends the older session. */
 export async function confirmPassword(username: string, password: string) {
   const token = currentBearer();
   const account = await authenticate(username, password);
@@ -116,9 +121,8 @@ export async function confirmPassword(username: string, password: string) {
   return account;
 }
 export async function signOut() {
-  try {
-    await apiFetch(authRoutes.logout, z.undefined(), undefined, { method: "POST" });
-  } finally {
-    setBearer();
-  }
+  const request = apiFetch(authRoutes.logout, z.undefined(), undefined, { method: "POST" })
+    .then(() => "")
+    .catch(() => "Signed out here. Couldn’t confirm server revocation.");
+  return [await endSession(), await request].filter(Boolean).join(" ");
 }

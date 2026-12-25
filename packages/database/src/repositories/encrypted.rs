@@ -1,33 +1,11 @@
-//! Encrypted accounts. Changes go through [`Account`], which holds the account's lock, so two
-//! devices never turn encryption on and off at once.
-use chisel_core::{
-    Design, DomainError, DomainResult, Ending, HomePart, Kind, OptionPart, ProjectDetails, Purpose,
-    RecordHead, SealedRecord, ViewPart,
-};
-use sqlx::{PgConnection, Postgres, Transaction, types::Json};
-use tokio::sync::{Semaphore, SemaphorePermit};
-use uuid::Uuid;
-
+//! Changes to the sealed records of one account run under its vault row lock.
 use crate::DbPool;
-
-/// While one request holds a lock it reads the vault on a second connection. Waiting requests must
-/// leave some in the pool.
-static CHANGES: Semaphore = Semaphore::const_new(2);
+use chisel_core::{DomainError, DomainResult, Kind, RecordHead, SealedRecord};
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
 
 fn failed(error: sqlx::Error) -> DomainError {
     DomainError::internal("database.encrypted.query.failed", error)
-}
-
-/// Bad values and broken references (classes 22 and 23) come from the device.
-fn refused(error: sqlx::Error) -> DomainError {
-    let device = error
-        .as_database_error()
-        .and_then(|e| e.code())
-        .is_some_and(|code| code.starts_with("22") || code.starts_with("23"));
-    if device {
-        return DomainError::validation("Check the home that is written back.");
-    }
-    failed(error)
 }
 
 pub struct SqlxEncrypted {
@@ -53,32 +31,41 @@ pub struct Sealed {
     pub sealed: String,
 }
 
-async fn ending(connection: &mut PgConnection, owner: Uuid) -> DomainResult<Option<Ending>> {
-    let copied =
-        sqlx::query_scalar::<_, bool>("SELECT copied FROM encryption_endings WHERE owner_id=$1")
-            .bind(owner)
-            .fetch_optional(connection)
-            .await
-            .map_err(failed)?;
-    Ok(copied.map(|copied| {
-        if copied {
-            Ending::Copied
-        } else {
-            Ending::Copying
-        }
-    }))
-}
-
 impl SqlxEncrypted {
     pub fn new(pool: DbPool, owner: Uuid) -> Self {
         Self { pool, owner }
     }
 
+    /// Match the client-facing timestamp used for a server job's proposal.
+    pub async fn job_timestamp(&self) -> DomainResult<String> {
+        sqlx::query_scalar(
+            r#"SELECT to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')"#,
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(failed)
+    }
+
     pub async fn heads(&self) -> DomainResult<Vec<RecordHead>> {
+        self.job_heads(None, false, i64::MAX).await
+    }
+
+    /// Limit a server job to the requested home or to the caller's home index.
+    pub async fn job_heads(
+        &self,
+        home: Option<Uuid>,
+        homes_only: bool,
+        max: i64,
+    ) -> DomainResult<Vec<RecordHead>> {
         sqlx::query_as::<_, Head>(
-            "SELECT id,home_id,kind,version,kid FROM encrypted_records WHERE owner_id=$1 ORDER BY id",
+            "SELECT id,home_id,kind,version,kid FROM encrypted_records
+             WHERE owner_id=$1 AND ($2::uuid IS NULL OR home_id=$2)
+             AND (NOT $3 OR kind='home') ORDER BY id LIMIT $4",
         )
         .bind(self.owner)
+        .bind(home)
+        .bind(homes_only)
+        .bind(max.max(0))
         .fetch_all(&self.pool)
         .await
         .map_err(failed)?
@@ -95,19 +82,6 @@ impl SqlxEncrypted {
         .collect()
     }
 
-    /// Homes stored in plaintext.
-    pub async fn homes(&self) -> DomainResult<Vec<Uuid>> {
-        sqlx::query_scalar("SELECT id FROM projects WHERE owner_id=$1 ORDER BY updated_at DESC,id")
-            .bind(self.owner)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(failed)
-    }
-
-    pub async fn ending(&self) -> DomainResult<Option<Ending>> {
-        ending(&mut *self.pool.acquire().await.map_err(failed)?, self.owner).await
-    }
-
     pub async fn read(&self, ids: &[Uuid]) -> DomainResult<Vec<Sealed>> {
         sqlx::query_as(
             "SELECT id,version,kid,sealed FROM encrypted_records WHERE owner_id=$1 AND id=ANY($2)",
@@ -117,6 +91,41 @@ impl SqlxEncrypted {
         .fetch_all(&self.pool)
         .await
         .map_err(failed)
+    }
+
+    /// Compute the aggregate in the same snapshot as the read. PostgreSQL sends no sealed
+    /// content to the job if the total would exceed its budget.
+    pub async fn job_read(&self, ids: &[Uuid], max_bytes: i64) -> DomainResult<Vec<Sealed>> {
+        #[derive(sqlx::FromRow)]
+        struct Limited {
+            id: Uuid,
+            version: i32,
+            kid: String,
+            sealed: Option<String>,
+        }
+        sqlx::query_as::<_, Limited>(
+            "SELECT id,version,kid,
+             CASE WHEN sum(octet_length(sealed)) OVER () <= $3 THEN sealed END AS sealed
+             FROM encrypted_records WHERE owner_id=$1 AND id=ANY($2)",
+        )
+        .bind(self.owner)
+        .bind(ids)
+        .bind(max_bytes)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(failed)?
+        .into_iter()
+        .map(|row| {
+            Ok(Sealed {
+                id: row.id,
+                version: row.version,
+                kid: row.kid,
+                sealed: row
+                    .sealed
+                    .ok_or_else(|| DomainError::validation("Choose a smaller set of records."))?,
+            })
+        })
+        .collect()
     }
 
     pub async fn file(&self, id: Uuid) -> DomainResult<Option<Vec<u8>>> {
@@ -130,149 +139,30 @@ impl SqlxEncrypted {
         .map_err(failed)
     }
 
-    /// Everything a plaintext home holds except its pictures, options after the ones they follow.
-    pub async fn export(&self, home: Uuid) -> DomainResult<Vec<(Uuid, HomePart)>> {
+    /// Serialize edits with key changes and vault resets. No second pool connection is needed.
+    pub async fn lock(&self) -> DomainResult<Account> {
         let mut tx = self.pool.begin().await.map_err(failed)?;
-        // One snapshot for the four reads.
-        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            .execute(&mut *tx)
-            .await
-            .map_err(failed)?;
-        let (name, context, archived, updated) =
-            sqlx::query_as::<_, (String, String, bool, String)>(
-                "SELECT name,context,archived,
-             to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')
-             FROM projects WHERE id=$1 AND owner_id=$2",
-            )
-            .bind(home)
+        let kid = sqlx::query_scalar("SELECT kid FROM auth.vaults WHERE user_id=$1 FOR UPDATE")
             .bind(self.owner)
             .fetch_optional(&mut *tx)
             .await
             .map_err(failed)?
-            .ok_or_else(|| DomainError::not_found("Home", home.to_string()))?;
-        let details = ProjectDetails::new(&name, &context)?;
-        let mut parts = vec![(
-            home,
-            HomePart::Home {
-                details,
-                archived,
-                updated,
-            },
-        )];
-
-        #[derive(sqlx::FromRow)]
-        struct Stored {
-            id: Uuid,
-            parent_id: Option<Uuid>,
-            author: String,
-            summary: String,
-            request: Option<String>,
-            created: String,
-            pending: bool,
-            kept: bool,
-            model: Json<Design>,
-        }
-        let options = sqlx::query_as::<_, Stored>(
-            "SELECT d.id,d.parent_id,d.author,d.summary,d.request,d.pending,d.model,
-             to_char(d.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created,
-             p.kept_option IS NOT DISTINCT FROM d.id AS kept
-             FROM design_options d JOIN projects p ON p.id=d.project_id
-             WHERE p.id=$1 ORDER BY d.created_at,d.id",
-        )
-        .bind(home)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(failed)?;
-        parts.extend(options.into_iter().map(|row| {
-            let part = OptionPart {
-                parent: row.parent_id,
-                author: row.author,
-                summary: row.summary,
-                request: row.request,
-                created: row.created,
-                pending: row.pending,
-                kept: row.kept,
-                design: row.model.0,
-            };
-            (row.id, HomePart::Option(Box::new(part)))
-        }));
-
-        let photos = sqlx::query_as::<_, (Uuid, String, String)>(
-            "SELECT id,purpose,
-             to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')
-             FROM photos WHERE project_id=$1 ORDER BY created_at,id",
-        )
-        .bind(home)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(failed)?;
-        for (id, purpose, created) in photos {
-            let purpose = Purpose::parse(&purpose)?;
-            parts.push((id, HomePart::Photo { purpose, created }));
-        }
-
-        #[derive(sqlx::FromRow)]
-        struct View {
-            id: Uuid,
-            option_id: Uuid,
-            room: i32,
-            side: String,
-            provider: String,
-            requested_model: String,
-            served_model: Option<String>,
-            created: String,
-        }
-        let views = sqlx::query_as::<_, View>(
-            "SELECT v.id,v.option_id,v.room,v.side,v.provider,v.requested_model,v.served_model,
-             to_char(v.created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS created
-             FROM room_views v JOIN design_options d ON d.id=v.option_id
-             WHERE d.project_id=$1 ORDER BY v.created_at,v.id",
-        )
-        .bind(home)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(failed)?;
-        parts.extend(views.into_iter().map(|row| {
-            let part = ViewPart {
-                option: row.option_id,
-                room: row.room,
-                side: row.side,
-                provider: row.provider,
-                requested_model: row.requested_model,
-                served_model: row.served_model,
-                created: row.created,
-            };
-            (row.id, HomePart::View(part))
-        }));
-        Ok(parts)
-    }
-
-    /// Takes the account's lock. Read the vault's state after this, so it still holds for what
-    /// follows, and [`Account::commit`] at the end.
-    pub async fn lock(&self) -> DomainResult<Account> {
-        let permit = CHANGES
-            .acquire()
-            .await
-            .map_err(|e| DomainError::internal("database.encrypted.lock.failed", e))?;
-        let mut tx = self.pool.begin().await.map_err(failed)?;
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('encrypted:'||$1::text,0))")
-            .bind(self.owner)
-            .execute(&mut *tx)
-            .await
-            .map_err(failed)?;
+            .ok_or_else(|| {
+                DomainError::business_rule("Reload the account first.", "ENCRYPTION_NOT_SET_UP")
+            })?;
         Ok(Account {
             tx,
             owner: self.owner,
-            _permit: permit,
+            kid,
         })
     }
 }
 
-/// An account no other request changes until this one ends. Dropping it changes nothing.
+/// Dropping this transaction before commit discards its changes.
 pub struct Account {
     tx: Transaction<'static, Postgres>,
     owner: Uuid,
-    _permit: SemaphorePermit<'static>,
+    kid: String,
 }
 
 impl Account {
@@ -280,13 +170,13 @@ impl Account {
         self.tx.commit().await.map_err(failed)
     }
 
-    pub async fn ending(&mut self) -> DomainResult<Option<Ending>> {
-        ending(&mut self.tx, self.owner).await
-    }
-
     /// Stores a record in place of `version`, or a new one for 0. `false` when another device
     /// changed it first or its home is gone.
     pub async fn put(&mut self, record: &SealedRecord, version: i32) -> DomainResult<bool> {
+        // Recheck the admitted key after acquiring the lock. A rotation may have won the race.
+        if self.kid != record.kid() {
+            return Ok(false);
+        }
         let query = if version == 0 {
             sqlx::query(
                 "INSERT INTO encrypted_records(owner_id,id,home_id,kind,kid,sealed,file)
@@ -340,205 +230,20 @@ impl Account {
         self.put(record, 0).await
     }
 
-    /// Deletes a record, and with a home everything in it.
-    pub async fn delete(&mut self, id: Uuid) -> DomainResult<()> {
-        sqlx::query("DELETE FROM encrypted_records WHERE owner_id=$1 AND id=$2")
-            .bind(self.owner)
-            .bind(id)
-            .execute(&mut *self.tx)
-            .await
-            .map_err(failed)?;
-        Ok(())
-    }
-
-    /// Deletes a plaintext home once every part of it has its sealed record.
-    pub async fn sealed(&mut self, home: Uuid) -> DomainResult<bool> {
-        let project = sqlx::query("SELECT FROM projects WHERE id=$1 AND owner_id=$2 FOR UPDATE")
-            .bind(home)
-            .bind(self.owner)
-            .fetch_optional(&mut *self.tx)
-            .await
-            .map_err(failed)?;
-        // Another device was faster.
-        if project.is_none() {
-            return Ok(true);
-        }
-        let result = sqlx::query(
-            "DELETE FROM projects p WHERE p.id=$1 AND p.owner_id=$2 AND NOT EXISTS (
-                 SELECT part.id FROM (
-                     SELECT p.id
-                     UNION ALL SELECT id FROM design_options WHERE project_id=p.id
-                     UNION ALL SELECT id FROM photos WHERE project_id=p.id
-                     UNION ALL SELECT v.id FROM room_views v JOIN design_options d ON d.id=v.option_id
-                         WHERE d.project_id=p.id
-                 ) part
-                 WHERE NOT EXISTS (SELECT FROM encrypted_records r
-                     WHERE r.owner_id=$2 AND r.id=part.id AND r.home_id=p.id))",
+    /// Damaged record cleanup supplies its version and key. A home must be removed explicitly.
+    pub async fn delete(&mut self, id: Uuid, only: Option<(i32, &str)>) -> DomainResult<bool> {
+        let (version, kid) = only.unzip();
+        let removed = sqlx::query(
+            "DELETE FROM encrypted_records WHERE owner_id=$1 AND id=$2
+             AND ($3::integer IS NULL OR (version=$3 AND kid=$4 AND kind <> 'home'))",
         )
-        .bind(home)
         .bind(self.owner)
+        .bind(id)
+        .bind(version)
+        .bind(kid)
         .execute(&mut *self.tx)
         .await
         .map_err(failed)?;
-        Ok(result.rows_affected() == 1)
-    }
-
-    /// Starts turning encryption off. `false` while plaintext homes still wait to be sealed.
-    pub async fn begin_ending(&mut self) -> DomainResult<bool> {
-        if self.ending().await?.is_some() {
-            return Ok(true);
-        }
-        let result = sqlx::query(
-            "INSERT INTO encryption_endings(owner_id)
-             SELECT $1 WHERE NOT EXISTS (SELECT FROM projects WHERE owner_id=$1)",
-        )
-        .bind(self.owner)
-        .execute(&mut *self.tx)
-        .await
-        .map_err(failed)?;
-        Ok(result.rows_affected() == 1)
-    }
-
-    /// Marks the copies complete. `false` while a sealed record has none.
-    pub async fn finish_copies(&mut self) -> DomainResult<bool> {
-        let result = sqlx::query(
-            "UPDATE encryption_endings SET copied=true WHERE owner_id=$1 AND NOT EXISTS (
-                 SELECT FROM encrypted_records r WHERE r.owner_id=$1 AND NOT CASE r.kind
-                     WHEN 'home' THEN EXISTS (
-                         SELECT FROM projects WHERE id=r.id AND owner_id=$1)
-                     WHEN 'option' THEN EXISTS (
-                         SELECT FROM design_options WHERE id=r.id AND project_id=r.home_id)
-                     WHEN 'photo' THEN EXISTS (
-                         SELECT FROM photos WHERE id=r.id AND project_id=r.home_id)
-                     ELSE EXISTS (
-                         SELECT FROM room_views v JOIN design_options d ON d.id=v.option_id
-                         WHERE v.id=r.id AND d.project_id=r.home_id)
-                 END)",
-        )
-        .bind(self.owner)
-        .execute(&mut *self.tx)
-        .await
-        .map_err(failed)?;
-        Ok(result.rows_affected() == 1)
-    }
-
-    /// Keeps encryption: deletes the plaintext copies and lets the sealed records change again.
-    pub async fn cancel_ending(&mut self) -> DomainResult<()> {
-        if self.ending().await?.is_none() {
-            return Ok(());
-        }
-        for statement in [
-            "DELETE FROM projects WHERE owner_id=$1",
-            "DELETE FROM encryption_endings WHERE owner_id=$1",
-        ] {
-            sqlx::query(statement)
-                .bind(self.owner)
-                .execute(&mut *self.tx)
-                .await
-                .map_err(failed)?;
-        }
-        Ok(())
-    }
-
-    /// Deletes every sealed record, for an account without a vault.
-    pub async fn clear(&mut self) -> DomainResult<()> {
-        for statement in [
-            "DELETE FROM encrypted_records WHERE owner_id=$1",
-            "DELETE FROM encryption_endings WHERE owner_id=$1",
-        ] {
-            sqlx::query(statement)
-                .bind(self.owner)
-                .execute(&mut *self.tx)
-                .await
-                .map_err(failed)?;
-        }
-        Ok(())
-    }
-
-    /// Writes one part of a home back in plaintext. The home comes first and an option after the
-    /// one it follows. Writing a part again replaces it, and pictures never change.
-    pub async fn restore(
-        &mut self,
-        home: Uuid,
-        id: Uuid,
-        part: HomePart,
-        file: Option<Vec<u8>>,
-    ) -> DomainResult<bool> {
-        let query = match part {
-            HomePart::Home { details, archived, updated } => sqlx::query(
-                "INSERT INTO projects(id,owner_id,name,context,archived,updated_at)
-                 SELECT $1,$3,$4,$5,$6,$7::timestamptz WHERE $1=$2
-                 ON CONFLICT (id) DO UPDATE SET name=excluded.name,context=excluded.context,
-                     archived=excluded.archived,updated_at=excluded.updated_at
-                 WHERE projects.owner_id=$3",
-            )
-            .bind(id)
-            .bind(home)
-            .bind(self.owner)
-            .bind(details.name().to_owned())
-            .bind(details.context().to_owned())
-            .bind(archived)
-            .bind(updated),
-            HomePart::Option(option) => {
-                let query = sqlx::query(
-                    "WITH home AS (SELECT id FROM projects WHERE id=$2 AND owner_id=$3),
-                     saved AS (INSERT INTO design_options(
-                         id,project_id,parent_id,author,summary,request,created_at,pending,model)
-                     SELECT $1,home.id,$4,$5,$6,$7,$8::timestamptz,$9,$11 FROM home
-                     ON CONFLICT (id) DO UPDATE SET parent_id=excluded.parent_id,
-                         author=excluded.author,summary=excluded.summary,request=excluded.request,
-                         created_at=excluded.created_at,pending=excluded.pending,model=excluded.model
-                     WHERE design_options.project_id=excluded.project_id RETURNING id)
-                     UPDATE projects SET kept_option=CASE WHEN $10 THEN saved.id
-                         WHEN kept_option=saved.id THEN NULL ELSE kept_option END
-                     FROM saved WHERE projects.id=$2",
-                );
-                query
-                    .bind(id)
-                    .bind(home)
-                    .bind(self.owner)
-                    .bind(option.parent)
-                    .bind(option.author)
-                    .bind(option.summary)
-                    .bind(option.request)
-                    .bind(option.created)
-                    .bind(option.pending)
-                    .bind(option.kept)
-                    .bind(Json(option.design))
-            }
-            HomePart::Photo { purpose, created } => sqlx::query(
-                "INSERT INTO photos(id,project_id,purpose,created_at,content)
-                 SELECT $1,id,$4,$5::timestamptz,$6 FROM projects WHERE id=$2 AND owner_id=$3
-                 ON CONFLICT (id) DO UPDATE SET created_at=excluded.created_at
-                 WHERE photos.project_id=excluded.project_id",
-            )
-            .bind(id)
-            .bind(home)
-            .bind(self.owner)
-            .bind(purpose.label())
-            .bind(created)
-            .bind(file),
-            HomePart::View(view) => sqlx::query(
-                "INSERT INTO room_views(id,option_id,room,side,provider,requested_model,served_model,created_at,content)
-                 SELECT $1,d.id,$5,$6,$7,$8,$9,$10::timestamptz,$11
-                 FROM design_options d JOIN projects p ON p.id=d.project_id
-                 WHERE p.id=$2 AND p.owner_id=$3 AND d.id=$4
-                 ON CONFLICT (id) DO UPDATE SET created_at=excluded.created_at
-                 WHERE room_views.option_id=excluded.option_id",
-            )
-            .bind(id)
-            .bind(home)
-            .bind(self.owner)
-            .bind(view.option)
-            .bind(view.room)
-            .bind(view.side)
-            .bind(view.provider)
-            .bind(view.requested_model)
-            .bind(view.served_model)
-            .bind(view.created)
-            .bind(file),
-        };
-        let result = query.execute(&mut *self.tx).await.map_err(refused)?;
-        Ok(result.rows_affected() == 1)
+        Ok(only.is_none() || removed.rows_affected() == 1)
     }
 }

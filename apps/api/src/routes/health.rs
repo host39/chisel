@@ -73,25 +73,25 @@ mod tests {
     use chisel_middleware::REQUEST_ID_HEADER;
     use serde_json::json;
 
-    use crate::helpers::testing::{app, app_with, config, get, protected_app, send};
+    use crate::helpers::testing::{app, config, get, protected_app, register, send, signed_in};
 
     #[tokio::test]
     async fn root_returns_api_info() {
-        let response = get(app(), "/").await;
+        let response = get(app().await, "/").await;
         assert_eq!(response.status, StatusCode::OK);
         assert_eq!(response.body, json!({ "status": "ok" }));
     }
 
     #[tokio::test]
     async fn health_returns_healthy_status() {
-        let response = get(app(), "/health").await;
+        let response = get(app().await, "/health").await;
         assert_eq!(response.status, StatusCode::OK);
         assert_eq!(response.body, json!({ "status": "healthy" }));
     }
 
     #[tokio::test]
     async fn ready_returns_503_when_the_database_is_unreachable() {
-        let response = get(app(), "/health/ready").await;
+        let response = get(app().await, "/health/ready").await;
         assert_eq!(response.status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(
             response.body,
@@ -104,7 +104,7 @@ mod tests {
     async fn ready_returns_healthy_when_the_database_is_reachable() {
         let db = DbConfig::parse(&Env::load()).expect("DB_* variables are set");
         let response = get(
-            app_with(crate::AppConfig { db, ..config() }, None),
+            protected_app(crate::AppConfig { db, ..config() }).await,
             "/health/ready",
         )
         .await;
@@ -122,13 +122,14 @@ mod tests {
             .header(REQUEST_ID_HEADER, "ray-health")
             .body(Body::empty())
             .expect("request");
-        let response = send(app(), request).await;
+        let response = send(app().await, request).await;
         assert_eq!(response.headers[REQUEST_ID_HEADER], "ray-health");
     }
 
     #[tokio::test]
     async fn unknown_routes_return_the_error_envelope() {
-        let response = get(app(), "/missing").await;
+        let app = app().await;
+        let response = signed_in(&app, "/missing", &register(&app).await).await;
         assert_eq!(response.status, StatusCode::NOT_FOUND);
         assert_eq!(response.body["error"], "Not found");
         assert_eq!(response.body["code"], "NOT_FOUND");
@@ -140,7 +141,7 @@ mod tests {
         let request = Request::delete("/health")
             .body(Body::empty())
             .expect("request");
-        let response = send(app(), request).await;
+        let response = send(app().await, request).await;
         assert_eq!(response.status, StatusCode::METHOD_NOT_ALLOWED);
         assert_eq!(response.headers["allow"], "GET,HEAD");
         assert_eq!(response.body["code"], "METHOD_NOT_ALLOWED");
@@ -150,23 +151,21 @@ mod tests {
     #[tokio::test]
     async fn other_methods_on_protected_routes_stay_behind_the_guard() {
         let delete = || {
-            Request::delete("/projects")
+            Request::delete("/encrypted")
                 .body(Body::empty())
                 .expect("request")
         };
         let response = send(protected_app(config()).await, delete()).await;
         assert_eq!(response.status, StatusCode::UNAUTHORIZED);
-        let response = send(app(), delete()).await;
+        let app = app().await;
+        let mut request = delete();
+        request.headers_mut().insert(
+            "authorization",
+            format!("Bearer {}", register(&app).await).parse().unwrap(),
+        );
+        let response = send(app, request).await;
         assert_eq!(response.status, StatusCode::METHOD_NOT_ALLOWED);
         assert_eq!(response.body["code"], "METHOD_NOT_ALLOWED");
-    }
-
-    #[tokio::test]
-    async fn malformed_path_values_return_the_error_envelope() {
-        let response = get(app(), "/projects/home/options/plan/preview/first/north").await;
-        assert_eq!(response.status, StatusCode::BAD_REQUEST);
-        assert_eq!(response.body["code"], "VALIDATION_ERROR");
-        assert!(response.body["requestId"].is_string());
     }
 
     #[tokio::test]

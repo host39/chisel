@@ -1,20 +1,29 @@
-// The key vault of an encrypted account. RSAuth stores it and never sees what opens it.
+// RSAuth owns vault storage and the server slot.
 import {
   authRoutes,
+  openVaultBodySchema,
+  sharingBodySchema,
+  sharingGroupListBodySchema,
   vaultBodySchema,
   vaultNextBodySchema,
   vaultRetiredListBodySchema,
+  vaultServerBodySchema,
 } from "@rsauth/contracts";
-import type { Change, Disable, Header, NewVault, RetiredKey, Rotation } from "@rsauth/vault";
+import type { Change, Header, NewVault, RetiredKey, Rotation } from "@rsauth/vault";
 import { ApiError, apiFetch, request } from "@web/api/client";
 
-/** `null` without a vault, `undefined` when this server has encryption switched off. */
-export async function readVault(): Promise<Header | null | undefined> {
+export async function readVault(): Promise<Header | null> {
   try {
-    return (await apiFetch(authRoutes.vault, vaultBodySchema)).data;
+    const { data } = await apiFetch(authRoutes.vault, vaultBodySchema);
+    // The response omits an empty server wrap. The vault adapter expects an empty string.
+    const slots = data.slots.map((slot) => {
+      if (slot.kind !== "server" && !slot.wrap) throw new Error("Missing unlock method.");
+      return { ...slot, wrap: slot.wrap ?? "" };
+    });
+    return { ...data, slots };
   } catch (error) {
     if (error instanceof ApiError && error.code === "VAULT_MISSING") return null;
-    if (error instanceof ApiError && error.status === 404) return undefined;
+
     throw error;
   }
 }
@@ -39,15 +48,32 @@ export async function rotateVault(body: Rotation) {
   await request(authRoutes.rotateVault, undefined, { method: "POST", body });
 }
 
-// Chisel's own routes for the end: both refuse until every home is written back.
-
-/** Whether the server would accept `disableVault`. Ask before the end is signed. */
-export async function checkDisable() {
-  await request("/encrypted/disable");
+export async function serverKey() {
+  return (await apiFetch(authRoutes.vaultServer, vaultServerBodySchema)).data.publicKey;
 }
 
-export async function disableVault(body: Disable) {
-  await request("/encrypted/disable", undefined, { method: "POST", body });
+export async function openVault(deviceKey: string) {
+  return (
+    await apiFetch(authRoutes.openVault, openVaultBodySchema, undefined, {
+      method: "POST",
+      body: { deviceKey },
+    })
+  ).data;
+}
+
+export async function repairVault(body: { proof: string; serverKey: string }) {
+  await request(authRoutes.vaultServer, undefined, { method: "PUT", body });
+}
+
+export async function sharing() {
+  return (await apiFetch(authRoutes.sharing, sharingBodySchema)).data;
+}
+
+export async function ensureNoGroups() {
+  // Chisel does not yet create groups or renew their keys.
+  const groups = await apiFetch(authRoutes.sharingGroups, sharingGroupListBodySchema);
+  if (groups.items.length)
+    throw new Error("Leave shared groups before switching to device-only access.");
 }
 
 export async function slotUsed(id: string) {

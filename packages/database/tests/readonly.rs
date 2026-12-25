@@ -53,10 +53,10 @@ async fn check_reader(
     .fetch_one(&mut reader)
     .await?;
     assert_eq!(settings, ("on".into(), "30s".into()));
-    sqlx::query("SELECT id FROM projects LIMIT 1")
+    sqlx::query("SELECT id FROM encrypted_records LIMIT 1")
         .execute(&mut reader)
         .await?;
-    let denied = sqlx::query("SELECT name FROM projects LIMIT 1")
+    let denied = sqlx::query("SELECT sealed FROM encrypted_records LIMIT 1")
         .execute(&mut reader)
         .await
         .expect_err("private column");
@@ -134,13 +134,13 @@ async fn each_reader_opens_only_its_application_database() -> Result<(), BoxErro
     // A table grant in the other database is unsafe even without CONNECT there.
     let mut other = PgConnection::connect_with(&connect_options(&config).database(&second)).await?;
     sqlx::raw_sql(AssertSqlSafe(format!(
-        "GRANT SELECT (id) ON projects TO {first_role}"
+        "GRANT SELECT (id) ON encrypted_records TO {first_role}"
     )))
     .execute(&mut other)
     .await?;
     migrate(&first, "", "do-not-rotate", false)?;
     sqlx::raw_sql(AssertSqlSafe(format!(
-        "REVOKE SELECT (id) ON projects FROM {first_role}"
+        "REVOKE SELECT (id) ON encrypted_records FROM {first_role}"
     )))
     .execute(&mut other)
     .await?;

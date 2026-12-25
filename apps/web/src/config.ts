@@ -30,5 +30,4 @@ export const API_URL = isAndroidClient
 /** The origin of the server that requests go to. Every sign-in is made for it. */
 export const API_ORIGIN = new URL(API_URL, window.location.origin).origin;
 
-// Keep the default namespace so this upgrade retains remembered encryption state.
-export const API_STORAGE_SCOPE = isAndroidClient ? API_URL : (configuredApi ?? localApi);
+export const API_ADDRESS = new URL(API_URL, window.location.origin).href;

@@ -5,6 +5,6 @@ import type { PhotoCopy } from "./PhotoCopy";
 import type { ViewCopy } from "./ViewCopy";
 
 /**
- * One part of a home in plaintext.
+ * The data inside the sealed envelope.
  */
 export type CopyDto = { "kind": "home", "value": HomeCopy } | { "kind": "option", "value": OptionCopy } | { "kind": "photo", "value": PhotoCopy } | { "kind": "view", "value": ViewCopy };

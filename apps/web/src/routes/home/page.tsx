@@ -1,6 +1,6 @@
 import { opaqueRegisterStartRequestSchema } from "@rsauth/contracts";
-import { ApiError } from "@web/api/client";
-import { type Account, authenticate, connection, signOut } from "@web/api/routes/auth";
+import { ApiError, setBearer } from "@web/api/client";
+import { type Account, authenticate, connection, endSession, signOut } from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { API_URL, isAndroidClient } from "@web/config";
@@ -9,7 +9,7 @@ import { Library } from "@web/routes/home/Library";
 import { type SubmitEvent, useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 
-type Status = "checking" | "unavailable" | "setup" | "login" | "local" | "connected";
+type Status = "checking" | "unavailable" | "setup" | "login" | "connected";
 /** Shows the pages to a signed-in person and the sign-in form to everyone else. */
 export default function SignInGate() {
   const [status, setStatus] = useState<Status>("checking");
@@ -17,13 +17,24 @@ export default function SignInGate() {
   const [busy, setBusy] = useState(false);
   const [account, setAccount] = useState<Account>();
   useEffect(() => {
-    const expired = () => {
+    const locked = () => {
+      setBearer();
       setStatus("login");
       setAccount(undefined);
       setMessage("Your session ended. Sign in again.");
     };
+    const expired = () => {
+      locked();
+      void endSession().then((warning) => {
+        if (warning) setMessage(warning);
+      });
+    };
+    window.addEventListener("chisel:locked", locked);
     window.addEventListener("chisel:expired", expired);
-    return () => window.removeEventListener("chisel:expired", expired);
+    return () => {
+      window.removeEventListener("chisel:expired", expired);
+      window.removeEventListener("chisel:locked", locked);
+    };
   }, []);
   useEffect(() => {
     if (status !== "checking") return;
@@ -32,7 +43,11 @@ export default function SignInGate() {
       controller.abort();
       setStatus("unavailable");
     }, 10000);
-    connection(controller.signal)
+    endSession()
+      .then((warning) => {
+        if (warning) setMessage(warning);
+        return connection(controller.signal);
+      })
       .then((result) => {
         if (!controller.signal.aborted) setStatus(result);
       })
@@ -77,7 +92,7 @@ export default function SignInGate() {
     setMessage("");
     setBusy(true);
     try {
-      await signOut();
+      setMessage(await signOut());
     } catch {
       setMessage("Signed out here. Couldn’t confirm server revocation.");
     } finally {
@@ -86,10 +101,10 @@ export default function SignInGate() {
       setBusy(false);
     }
   }
-  if (status === "local" || status === "connected")
+  if (account && status === "connected")
     return (
       <EncryptionGate account={account} signOut={logout}>
-        <Library account={{ name: account?.name ?? "", logout, busy }}>
+        <Library account={{ name: account.name, logout, busy }}>
           <Outlet />
         </Library>
       </EncryptionGate>

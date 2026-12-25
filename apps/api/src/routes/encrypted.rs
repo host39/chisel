@@ -4,35 +4,29 @@
 //! and design along. Those routes answer from the request alone and store nothing.
 use axum::{
     Extension, Json,
-    extract::{Request, State},
+    extract::State,
     http::{StatusCode, header},
-    middleware::Next,
-    response::{IntoResponse, Response},
+    response::IntoResponse,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chisel_contracts::{
     DetailsResponse, ErrorResponse, LayoutDto, ListResponse,
     encrypted::{
-        ClearInput, CopyDto, CopyEntry, CopyInput, CorrectPlanInput, DesignDto, EditInput,
-        EditResponse, EncryptedResponse, EndingInput, EnvelopeDto, HomeCopy, OptionCopy, PhotoCopy,
+        CorrectPlanInput, DesignDto, EditInput, EditResponse, EncryptedResponse, EnvelopeDto,
         PhotographInput, ReadPlanInput, RecordEntry, RecordInput, RecordResponse, RecordsRequest,
-        SampleResponse, ViewCopy, ViewImage,
+        SampleResponse, ViewImage,
     },
 };
-use chisel_core::{
-    Design, DomainError, DomainResult, Ending, HomePart, Kind, OptionPart, ProjectDetails, Purpose,
-    SealedRecord, ViewPart,
-};
-use chisel_database::repositories::{Account, RoomView, SqlxEncrypted};
-use chisel_middleware::{HttpError, JsonBody, PathParams, UserId};
-use rsauth::{AuthUser, contracts::DisableVaultRequest};
-use serde::{Serialize, de::DeserializeOwned};
+use chisel_core::{Design, DomainError, DomainResult, Kind, ProjectDetails, SealedRecord};
+use chisel_database::repositories::SqlxEncrypted;
+use chisel_middleware::{HttpError, JsonBody, PathParams, QueryParams, UserId};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
     config::AppState,
-    helpers::photographic::{Reference, View},
+    helpers::photographic::{Reference, RoomView, View},
     routes::{designs, edits::Ask, photographic, photos::clean, plan_review::corrected, sample},
 };
 
@@ -41,22 +35,23 @@ use crate::{
 pub(super) const MAX_BYTES: usize = 24 * 1024 * 1024;
 const MAX_READ: usize = 50;
 
-pub fn router() -> OpenApiRouter<AppState> {
+pub fn router(auth: &rsauth::RsAuth) -> OpenApiRouter<AppState> {
+    let model = OpenApiRouter::new()
+        .routes(routes!(read_plan))
+        .routes(routes!(correct_plan))
+        .routes(routes!(edit))
+        .routes(routes!(photograph))
+        .layer(axum::middleware::from_fn_with_state(
+            auth.service().clone(),
+            chisel_middleware::auth::current_session,
+        ));
     OpenApiRouter::new()
         .routes(routes!(state_of))
         .routes(routes!(read))
         .routes(routes!(put, remove))
         .routes(routes!(file))
-        .routes(routes!(export, sealed))
-        .routes(routes!(restore))
-        .routes(routes!(ending, keep))
-        .routes(routes!(disable, check_disable))
-        .routes(routes!(clear))
         .routes(routes!(bundled))
-        .routes(routes!(read_plan))
-        .routes(routes!(correct_plan))
-        .routes(routes!(edit))
-        .routes(routes!(photograph))
+        .merge(model)
 }
 
 fn conflict(message: &str, code: &str) -> HttpError {
@@ -77,6 +72,24 @@ fn bytes(value: &str) -> DomainResult<Vec<u8>> {
         .map_err(|_| DomainError::validation("Send pictures as base64."))
 }
 
+/// Catch accidental plaintext uploads without opening anyone's vault. RSAuth ADR-023 specifies
+/// base64url records and the RSF1 file header. Only an unlocked device can authenticate contents.
+fn check_format(record: &SealedRecord) -> DomainResult<()> {
+    use rsauth::vault::{Kid, RECORD_PADDING, sealed_size};
+    let encoded = rsauth::base64url::decode(record.sealed());
+    if Kid::parse(record.kid()).is_err()
+        || !encoded.is_some_and(|body| body.len() > RECORD_PADDING)
+        || record
+            .file()
+            .is_some_and(|file| !file.starts_with(b"RSF1") || (file.len() as u64) < sealed_size(1))
+    {
+        return Err(DomainError::validation(
+            "Use a sealed record and encrypted picture.",
+        ));
+    }
+    Ok(())
+}
+
 /// Between a contract and the domain type of the same JSON shape.
 fn convert<T: Serialize, U: DeserializeOwned>(value: &T) -> DomainResult<U> {
     serde_json::to_value(value)
@@ -91,24 +104,8 @@ fn design(value: &DesignDto) -> DomainResult<Design> {
 }
 
 fn records(state: &AppState, user: &UserId) -> Result<SqlxEncrypted, HttpError> {
-    let owner = Uuid::parse_str(&user.0).map_err(|_| {
-        conflict(
-            "Encryption needs an account. Sign in first.",
-            "ENCRYPTION_OFF",
-        )
-    })?;
+    let owner = uuid(&user.0)?;
     Ok(SqlxEncrypted::new(state.db.clone(), owner))
-}
-
-/// Only an encrypted account may ask for work the server forgets.
-async fn encrypted(state: &AppState, user: &UserId) -> Result<(), HttpError> {
-    if state.vaults.on(user).await? {
-        return Ok(());
-    }
-    Err(conflict(
-        "Encryption is turned off for this account.",
-        "ENCRYPTION_OFF",
-    ))
 }
 
 #[utoipa::path(get, path = "/encrypted", tag = "encrypted", responses((status = 200, body = DetailsResponse<EncryptedResponse>), (status = 401, body = ErrorResponse)))]
@@ -116,13 +113,8 @@ async fn state_of(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
 ) -> Result<Json<DetailsResponse<EncryptedResponse>>, HttpError> {
+    state.vaults.require(&user).await?;
     let account = records(&state, &user)?;
-    // The ending first: a home that appears after it is not taken for one to seal.
-    let ending = account.ending().await?.map(|ending| match ending {
-        Ending::Copying => "copying".to_owned(),
-        Ending::Copied => "copied".to_owned(),
-    });
-    let homes = account.homes().await?;
     let records = account.heads().await?;
     Ok(Json(DetailsResponse {
         data: EncryptedResponse {
@@ -136,8 +128,6 @@ async fn state_of(
                     kid: row.kid,
                 })
                 .collect(),
-            homes: homes.iter().map(Uuid::to_string).collect(),
-            ending,
         },
     }))
 }
@@ -156,6 +146,7 @@ async fn read(
         .iter()
         .map(|id| uuid(id))
         .collect::<DomainResult<Vec<_>>>()?;
+    state.vaults.require(&user).await?;
     let rows = records(&state, &user)?.read(&ids).await?;
     Ok(Json(ListResponse {
         total: rows.len() as u64,
@@ -188,11 +179,9 @@ async fn put(
         input.envelope.sealed,
         input.file.as_deref().map(bytes).transpose()?,
     )?;
-    let mut account = records(&state, &user)?.lock().await?;
+    check_format(&record)?;
     state.vaults.admit(&user, Some(record.kid())).await?;
-    if account.ending().await?.is_some() {
-        return Err(frozen());
-    }
+    let mut account = records(&state, &user)?.lock().await?;
     let saved = if let Some(previous) = input.replaces {
         let previous_id = uuid(&previous.id)?;
         if record.kind() != Kind::Photo
@@ -217,26 +206,33 @@ async fn put(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn frozen() -> HttpError {
-    conflict(
-        "Encryption is being turned off. Finish that first.",
-        "ENCRYPTION_ENDING",
-    )
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeleteExpectation {
+    version: Option<i32>,
+    kid: Option<String>,
 }
 
-#[utoipa::path(delete, path = "/encrypted/records/{id}", tag = "encrypted", params(("id" = String, Path)), responses((status = 204), (status = 409, body = ErrorResponse)))]
+#[utoipa::path(delete, path = "/encrypted/records/{id}", tag = "encrypted", params(("id" = String, Path), ("version" = Option<i32>, Query, description = "Version required for damaged-record cleanup"), ("kid" = Option<String>, Query, description = "Key ID required with version")), responses((status = 204), (status = 409, body = ErrorResponse)))]
 async fn remove(
     State(state): State<AppState>,
     Extension(user): Extension<UserId>,
     PathParams(id): PathParams<String>,
+    QueryParams(expected): QueryParams<DeleteExpectation>,
 ) -> Result<StatusCode, HttpError> {
     let id = uuid(&id)?;
+    let only = match (expected.version, expected.kid.as_deref()) {
+        (None, None) => None,
+        (Some(version), Some(kid)) if version > 0 && rsauth::vault::Kid::parse(kid).is_ok() => {
+            Some((version, kid))
+        }
+        _ => return Err(DomainError::validation("Check the record version and key.").into()),
+    };
+    state.vaults.require(&user).await?;
     let mut account = records(&state, &user)?.lock().await?;
-    encrypted(&state, &user).await?;
-    if account.ending().await?.is_some() {
-        return Err(frozen());
+    if !account.delete(id, only).await? {
+        return Err(changed());
     }
-    account.delete(id).await?;
     account.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -247,6 +243,7 @@ async fn file(
     Extension(user): Extension<UserId>,
     PathParams(id): PathParams<String>,
 ) -> Result<impl IntoResponse, HttpError> {
+    state.vaults.require(&user).await?;
     let content = records(&state, &user)?
         .file(uuid(&id)?)
         .await?
@@ -260,279 +257,13 @@ async fn file(
     ))
 }
 
-fn entry(id: Uuid, part: HomePart) -> DomainResult<CopyEntry> {
-    let copy = match part {
-        HomePart::Home {
-            details,
-            archived,
-            updated,
-        } => CopyDto::Home(HomeCopy {
-            name: details.name().to_owned(),
-            context: details.context().to_owned(),
-            archived,
-            updated,
-        }),
-        HomePart::Option(option) => CopyDto::Option(OptionCopy {
-            parent: option.parent.map(|id| id.to_string()),
-            design: convert(&option.design)?,
-            author: option.author,
-            summary: option.summary,
-            request: option.request,
-            created: option.created,
-            pending: option.pending,
-            kept: option.kept,
-        }),
-        HomePart::Photo { purpose, created } => CopyDto::Photo(PhotoCopy {
-            purpose: purpose.label().to_owned(),
-            created,
-        }),
-        HomePart::View(view) => CopyDto::View(ViewCopy {
-            option: view.option.to_string(),
-            room: view.room,
-            side: view.side,
-            provider: view.provider,
-            requested_model: view.requested_model,
-            served_model: view.served_model,
-            created: view.created,
-        }),
-    };
-    Ok(CopyEntry {
-        id: id.to_string(),
-        copy,
-    })
-}
-
-fn part(copy: CopyDto) -> DomainResult<HomePart> {
-    Ok(match copy {
-        CopyDto::Home(home) => HomePart::Home {
-            details: ProjectDetails::new(&home.name, &home.context)?,
-            archived: home.archived,
-            updated: home.updated,
-        },
-        CopyDto::Option(option) => HomePart::Option(Box::new(OptionPart {
-            parent: option.parent.as_deref().map(uuid).transpose()?,
-            design: convert(&option.design)?,
-            author: option.author,
-            summary: option.summary,
-            request: option.request,
-            created: option.created,
-            pending: option.pending,
-            kept: option.kept,
-        })),
-        CopyDto::Photo(photo) => HomePart::Photo {
-            purpose: Purpose::parse(&photo.purpose)?,
-            created: photo.created,
-        },
-        CopyDto::View(view) => HomePart::View(ViewPart {
-            option: uuid(&view.option)?,
-            room: view.room,
-            side: view.side,
-            provider: view.provider,
-            requested_model: view.requested_model,
-            served_model: view.served_model,
-            created: view.created,
-        }),
-    })
-}
-
-/// A home that is still in plaintext, for the device to seal. Its pictures come from the routes
-/// of an ordinary home.
-#[utoipa::path(get, path = "/encrypted/plain/{home}", tag = "encrypted", params(("home" = String, Path)), responses((status = 200, body = ListResponse<CopyEntry>), (status = 404, body = ErrorResponse)))]
-async fn export(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-    PathParams(home): PathParams<String>,
-) -> Result<Json<ListResponse<CopyEntry>>, HttpError> {
-    let parts = records(&state, &user)?.export(uuid(&home)?).await?;
-    let items = parts
-        .into_iter()
-        .map(|(id, part)| entry(id, part))
-        .collect::<DomainResult<Vec<_>>>()?;
-    Ok(Json(ListResponse {
-        total: items.len() as u64,
-        items,
-    }))
-}
-
-/// Deletes the plaintext of a home that is sealed completely.
-#[utoipa::path(delete, path = "/encrypted/plain/{home}", tag = "encrypted", params(("home" = String, Path)), responses((status = 204), (status = 409, body = ErrorResponse)))]
-async fn sealed(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-    PathParams(home): PathParams<String>,
-) -> Result<StatusCode, HttpError> {
-    let home = uuid(&home)?;
-    let mut account = records(&state, &user)?.lock().await?;
-    encrypted(&state, &user).await?;
-    if account.ending().await?.is_some() {
-        return Err(frozen());
-    }
-    if !account.sealed(home).await? {
-        return Err(conflict(
-            "Part of this home is not encrypted yet.",
-            "ENCRYPTION_INCOMPLETE",
-        ));
-    }
-    account.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Writes one part of a home back while encryption is being turned off.
-#[utoipa::path(put, path = "/encrypted/plain/{home}/{id}", tag = "encrypted", params(("home" = String, Path), ("id" = String, Path)), request_body = CopyInput, responses((status = 204), (status = 400, body = ErrorResponse), (status = 409, body = ErrorResponse)))]
-async fn restore(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-    PathParams((home, id)): PathParams<(String, String)>,
-    JsonBody(input): JsonBody<CopyInput>,
-) -> Result<StatusCode, HttpError> {
-    let (home, id) = (uuid(&home)?, uuid(&id)?);
-    let file = input.file.as_deref().map(bytes).transpose()?;
-    let part = part(input.copy)?;
-    part.validate(file.as_deref())?;
-    let mut account = records(&state, &user)?.lock().await?;
-    encrypted(&state, &user).await?;
-    if account.ending().await?.is_none() {
-        return Err(conflict(
-            "Encryption is not being turned off.",
-            "ENCRYPTION_REQUIRED",
-        ));
-    }
-    if !account.restore(home, id, part, file).await? {
-        return Err(DomainError::validation("Check the home that is written back.").into());
-    }
-    account.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Starts turning encryption off, and with `copied` ends the writing back.
-#[utoipa::path(put, path = "/encrypted/ending", tag = "encrypted", request_body = EndingInput, responses((status = 204), (status = 409, body = ErrorResponse)))]
-async fn ending(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-    JsonBody(input): JsonBody<EndingInput>,
-) -> Result<StatusCode, HttpError> {
-    let mut account = records(&state, &user)?.lock().await?;
-    encrypted(&state, &user).await?;
-    let done = if input.copied {
-        account.finish_copies().await?
-    } else {
-        account.begin_ending().await?
-    };
-    if !done {
-        return Err(conflict(
-            "Some homes are not converted yet. Continue that first.",
-            "ENCRYPTION_INCOMPLETE",
-        ));
-    }
-    account.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Keeps encryption on and deletes the plaintext copies made so far.
-#[utoipa::path(delete, path = "/encrypted/ending", tag = "encrypted", responses((status = 204), (status = 409, body = ErrorResponse)))]
-async fn keep(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-) -> Result<StatusCode, HttpError> {
-    let mut account = records(&state, &user)?.lock().await?;
-    encrypted(&state, &user).await?;
-    account.cancel_ending().await?;
-    account.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Refuses until every home is back in plaintext.
-async fn written_back(
-    state: &AppState,
-    user: &UserId,
-    account: &mut Account,
-) -> Result<(), HttpError> {
-    encrypted(state, user).await?;
-    if account.ending().await? != Some(Ending::Copied) {
-        return Err(conflict(
-            "Some homes are not converted yet. Continue that first.",
-            "ENCRYPTION_INCOMPLETE",
-        ));
-    }
-    Ok(())
-}
-
-/// Whether [`disable`] would be accepted. The device asks before it signs the end of its key,
-/// which it cannot take back.
-#[utoipa::path(get, path = "/encrypted/disable", tag = "encrypted", responses((status = 204), (status = 403, body = ErrorResponse), (status = 409, body = ErrorResponse)))]
-async fn check_disable(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-    caller: AuthUser,
-) -> Result<Response, HttpError> {
-    let mut account = records(&state, &user)?.lock().await?;
-    written_back(&state, &user, &mut account).await?;
-    if let Some(vaults) = state.vaults.service()
-        && let Err(error) = vaults.check_disable(&caller).await
-    {
-        return Ok(rsauth::HttpError::from(error).into_response());
-    }
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-/// Deletes the vault once every home is back in plaintext, and the sealed records after it.
-#[utoipa::path(post, path = "/encrypted/disable", tag = "encrypted", request_body = DisableVaultRequest, responses((status = 204), (status = 403, body = ErrorResponse), (status = 409, body = ErrorResponse)))]
-async fn disable(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-    caller: AuthUser,
-    JsonBody(input): JsonBody<DisableVaultRequest>,
-) -> Result<Response, HttpError> {
-    let mut account = records(&state, &user)?.lock().await?;
-    written_back(&state, &user, &mut account).await?;
-    if let Some(vaults) = state.vaults.service()
-        && let Err(error) = vaults
-            .disable(&caller, input.epoch, &input.proof, &input.retired_seal)
-            .await
-    {
-        return Ok(rsauth::HttpError::from(error).into_response());
-    }
-    account.clear().await?;
-    account.commit().await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-/// RSAuth's own route deletes the vault without looking at the homes, which would leave them
-/// sealed for good. Chisel takes [`disable`] instead.
-pub(super) async fn disable_here(request: Request, next: Next) -> Response {
-    if request.uri().path().trim_end_matches('/') == "/auth/vault/disable" {
-        return conflict(
-            "Turn encryption off in Settings, so every home is written back first.",
-            "ENCRYPTION_INCOMPLETE",
-        )
-        .into_response();
-    }
-    next.run(request).await
-}
-
-/// Deletes sealed records left behind after the vault went.
-#[utoipa::path(post, path = "/encrypted/clear", tag = "encrypted", request_body = ClearInput, responses((status = 204), (status = 409, body = ErrorResponse)))]
-async fn clear(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserId>,
-    JsonBody(input): JsonBody<ClearInput>,
-) -> Result<StatusCode, HttpError> {
-    let mut account = records(&state, &user)?.lock().await?;
-    state.vaults.admit(&user, None).await?;
-    if !input.forget && account.ending().await? != Some(Ending::Copied) {
-        return Err(conflict(
-            "Some encrypted homes were never written back.",
-            "ENCRYPTION_INCOMPLETE",
-        ));
-    }
-    account.clear().await?;
-    account.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 /// The bundled example home, for the device to seal.
 #[utoipa::path(get, path = "/encrypted/sample", tag = "encrypted", responses((status = 200, body = DetailsResponse<SampleResponse>), (status = 401, body = ErrorResponse)))]
-async fn bundled() -> Result<Json<DetailsResponse<SampleResponse>>, HttpError> {
+async fn bundled(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserId>,
+) -> Result<Json<DetailsResponse<SampleResponse>>, HttpError> {
+    state.vaults.require(&user).await?;
     let data = sample::content(convert, |image| STANDARD.encode(image)).await?;
     Ok(Json(DetailsResponse { data }))
 }
@@ -543,7 +274,7 @@ async fn read_plan(
     Extension(user): Extension<UserId>,
     JsonBody(input): JsonBody<ReadPlanInput>,
 ) -> Result<Json<DetailsResponse<LayoutDto>>, HttpError> {
-    encrypted(&state, &user).await?;
+    state.vaults.require(&user).await?;
     let photo = clean(bytes(&input.photo)?).await?;
     let data = designs::read_layout(&state.config.ai, &photo).await?;
     Ok(Json(DetailsResponse { data }))
@@ -555,7 +286,7 @@ async fn correct_plan(
     Extension(user): Extension<UserId>,
     JsonBody(input): JsonBody<CorrectPlanInput>,
 ) -> Result<Json<DetailsResponse<LayoutDto>>, HttpError> {
-    encrypted(&state, &user).await?;
+    state.vaults.require(&user).await?;
     let plan = designs::model(input.layout, "vector");
     plan.layout.validate()?;
     if input.answers.is_empty() {
@@ -583,7 +314,7 @@ async fn edit(
     Extension(user): Extension<UserId>,
     JsonBody(input): JsonBody<EditInput>,
 ) -> Result<Json<DetailsResponse<EditResponse>>, HttpError> {
-    encrypted(&state, &user).await?;
+    state.vaults.require(&user).await?;
     // The length limits of project notes.
     let details = ProjectDetails::new("Home", &input.context)?;
     let design = design(&input.design)?;
@@ -617,7 +348,7 @@ async fn photograph(
     Extension(user): Extension<UserId>,
     JsonBody(input): JsonBody<PhotographInput>,
 ) -> Result<Json<DetailsResponse<ViewImage>>, HttpError> {
-    encrypted(&state, &user).await?;
+    state.vaults.require(&user).await?;
     let next = design(&input.design)?;
     let room = photographic::validate(next.layout.rooms.len(), input.room, &input.side)?;
     next.require_reviewed()?;
@@ -674,12 +405,12 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    use axum::{Router, routing::post};
+    use axum::{Router, http::Request, routing::post};
     use chisel_contracts::Recipient;
-    use chisel_core::{BoxError, DesignRepository, PhotoRepository, ProjectService};
-    use chisel_database::{DbConfig, DbPool, Env, create_pool, repositories::SqlxProjects};
+    use chisel_core::BoxError;
+    use chisel_database::{DbConfig, DbPool, Env, create_pool};
     use image::{ImageFormat, RgbImage};
-    use rsauth::vault::{Header, Keys, OsRandom, RecoveryKey, new_id};
+    use rsauth::vault::{Identity, Keys, OsRandom, RecoveryKey, new_id};
     use serde_json::{Value, json};
     use tokio::net::TcpListener;
 
@@ -697,7 +428,6 @@ mod tests {
         app: Router,
         token: String,
         keys: Keys,
-        header: Header,
     }
 
     impl Device {
@@ -716,40 +446,30 @@ mod tests {
                 .keys
                 .seal_value(&mut OsRandom, LABEL, kind, id, value)
                 .unwrap();
-            let file = matches!(kind, "photo" | "view").then(|| STANDARD.encode([1, 2, 3]));
+            let file = matches!(kind, "photo" | "view").then(|| {
+                STANDARD.encode(
+                    self.keys
+                        .seal_file(&mut OsRandom, "chisel/file/v1", id, &photo())
+                        .unwrap(),
+                )
+            });
             json!({"home":home,"kind":kind,"version":version,"envelope":envelope,"file":file})
-        }
-
-        /// Seals every part of a plaintext home, as the web app does.
-        async fn seal(&self, home: &str) {
-            let path = format!("/encrypted/plain/{home}");
-            let parts = self.expect("GET", &path, Value::Null, StatusCode::OK).await;
-            for part in parts["items"].as_array().unwrap() {
-                let id = part["id"].as_str().unwrap();
-                let kind = part["copy"]["kind"].as_str().unwrap();
-                let body = self.record(home, kind, id, 0, &part["copy"]["value"]);
-                let path = format!("/encrypted/records/{id}");
-                self.expect("PUT", &path, body, StatusCode::NO_CONTENT)
-                    .await;
-            }
         }
     }
 
-    async fn encrypt(app: Router, token: String) -> Device {
+    async fn encrypt(app: Router, token: String, user: &str) -> Device {
+        let identity = Identity::generate(&mut OsRandom, user).unwrap();
         let keys = Keys::generate(&mut OsRandom);
         let recovery = RecoveryKey::generate(&mut OsRandom);
         let slot = keys
             .recovery(&mut OsRandom, &new_id(&mut OsRandom), "Paper", &recovery)
             .unwrap();
-        let vault = keys.create(vec![slot], 1).unwrap();
+        let vault = keys
+            .create(&mut OsRandom, &identity, vec![slot], None, 1)
+            .unwrap();
         let reply = call(&app, &token, "POST", "/auth/vault", json!(vault)).await;
         assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
-        Device {
-            app,
-            token,
-            keys,
-            header: vault.header(),
-        }
+        Device { app, token, keys }
     }
 
     fn photo() -> Vec<u8> {
@@ -760,344 +480,175 @@ mod tests {
         bytes.into_inner()
     }
 
-    fn plan() -> Design {
-        serde_json::from_value(json!({"source":"vector","layout":{"estimated":false,"questions":[],
-            "rooms":[{"name":"Secret study","x":0,"y":0,"width":4000,"depth":3400,"confidence":95,"openings":[]}]}}))
-        .unwrap()
+    #[test]
+    fn only_accepts_the_sealed_picture_format() {
+        let keys = Keys::generate(&mut OsRandom);
+        let id = "00000000-0000-4000-8000-000000000002";
+        let home = "00000000-0000-4000-8000-000000000001";
+        let value = json!({"name":"Garden"});
+        let envelope = keys
+            .seal_value(&mut OsRandom, LABEL, "photo", id, &value)
+            .unwrap();
+        let image = photo();
+        let sealed = keys
+            .seal_file(&mut OsRandom, "chisel/file/v1", id, &image)
+            .unwrap();
+        let check = |data: String, file: Vec<u8>| {
+            let record = SealedRecord::new(
+                uuid(id).unwrap(),
+                uuid(home).unwrap(),
+                Kind::Photo,
+                envelope.kid.clone(),
+                data,
+                Some(file),
+            )
+            .unwrap();
+            check_format(&record)
+        };
+        assert!(check(envelope.sealed.clone(), sealed.clone()).is_ok());
+        assert!(check(value.to_string(), sealed).is_err());
+        assert!(check(envelope.sealed, image).is_err());
     }
 
-    /// Every table of the app as text, the way a dump would show it.
+    /// The complete application storage, including any encrypted images.
     async fn dump(pool: &DbPool) -> Result<String, BoxError> {
-        let text = sqlx::query_scalar::<_, String>(
-            "SELECT concat(
-                (SELECT string_agg(t::text,' ') FROM projects t),
-                (SELECT string_agg(t::text,' ') FROM design_options t),
-                (SELECT string_agg(t::text,' ') FROM photos t),
-                (SELECT string_agg(t::text,' ') FROM room_views t),
-                (SELECT string_agg(t::text,' ') FROM encrypted_records t),
-                (SELECT string_agg(t::text,' ') FROM encryption_endings t))",
-        );
-        Ok(text.fetch_one(pool).await?)
+        Ok(sqlx::query_scalar(
+            "SELECT coalesce(string_agg(t::text,' '),'') FROM encrypted_records t",
+        )
+        .fetch_one(pool)
+        .await?)
     }
 
     #[tokio::test]
-    async fn needs_an_encrypted_account() {
-        let signed_out = protected_app(config()).await;
-        for (method, path) in [
-            ("GET", "/encrypted"),
-            ("PUT", "/encrypted/ending"),
-            ("POST", "/encrypted/ai/edit"),
-            (
-                "DELETE",
-                "/encrypted/plain/00000000-0000-4000-8000-000000000001",
-            ),
-        ] {
-            let reply = call(&signed_out, "", method, path, Value::Null).await;
+    async fn only_authenticated_vault_routes_are_available() {
+        let app = protected_app(config()).await;
+        for path in ["/encrypted", "/encrypted/sample", "/encrypted/ai/edit"] {
+            let reply = call(&app, "", "GET", path, Value::Null).await;
             assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{path}");
         }
-        let local = crate::helpers::testing::app();
-        let reply = call(
-            &local,
-            "",
-            "POST",
-            "/encrypted/ai/read-plan",
-            json!({"photo":""}),
-        )
-        .await;
+        let token = crate::helpers::testing::register(&app).await;
+        let reply = call(&app, &token, "GET", "/encrypted", Value::Null).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.body["code"], "ENCRYPTION_OFF");
+        assert_eq!(reply.body["code"], "ENCRYPTION_NOT_SET_UP");
+        for path in [
+            "/projects",
+            "/encrypted/ending",
+            "/encrypted/restore",
+            "/encrypted/clear",
+        ] {
+            let reply = call(&app, &token, "GET", path, Value::Null).await;
+            assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+        }
     }
 
     #[tokio::test]
     #[ignore = "requires isolated migrated Postgres"]
-    async fn an_account_turns_encryption_on_and_off_without_losing_anything() -> Result<(), BoxError>
+    async fn sealed_homes_are_private_versioned_and_removed_with_the_vault() -> Result<(), BoxError>
     {
         let mut conf = config();
         conf.db = DbConfig::parse(&Env::load())?;
         let pool = create_pool(&conf.db);
-        let (app, token, user) = stored_account(conf).await?;
-        let projects = ProjectService(SqlxProjects::for_caller(pool.clone(), &user)?);
-        let home = projects.create(None, "Secret home", "Secret notes").await?;
-        let id = home.id().to_string();
-        let first = projects
-            .0
-            .save_design(home.id(), None, "Secret plan", &plan())
-            .await?;
-        projects
-            .0
-            .propose(home.id(), first.id, "Draft", &plan(), Some("Secret wish"))
-            .await?;
-        projects.0.keep(home.id(), &first.id.to_string()).await?;
-        let picture = projects.attach(&id, Purpose::Plan, photo()).await?;
-        let view = RoomView {
-            provider: "mock".into(),
-            requested_model: "image".into(),
-            served_model: None,
-            content: vec![7; 40],
+        let (app, token, user) = stored_account(conf.clone()).await?;
+        let device = encrypt(app, token, &user).await;
+        let (app, token, other) = stored_account(conf).await?;
+        let second = encrypt(app, token, &other).await;
+        let home = "00000000-0000-4000-8000-000000000001";
+        let image = "00000000-0000-4000-8000-000000000002";
+        let path = format!("/encrypted/records/{home}");
+        let picture = format!("/encrypted/records/{image}");
+        let save = |version| {
+            device.record(
+                home,
+                "home",
+                home,
+                version,
+                &json!({"name":"Quiet garden", "archived":version>0}),
+            )
         };
-        projects
-            .0
-            .save_room_view(first.id, 0, "north", view)
-            .await?;
-        let before = format!("/encrypted/plain/{id}");
-
-        // An ordinary account stores plaintext and nothing sealed.
-        let sealed_early = json!({"home":id,"kind":"home","version":0,"envelope":{"kid":"x","sealed":"AAAA"},"file":null});
-        let early = call(
-            &app,
-            &token,
-            "PUT",
-            &format!("/encrypted/records/{id}"),
-            sealed_early,
-        )
-        .await;
-        assert_eq!(early.body["code"], "ENCRYPTION_OFF");
-        let original = call(&app, &token, "GET", &before, Value::Null).await.body;
-        assert_eq!(original["total"], 5);
-
-        let device = encrypt(app.clone(), token.clone()).await;
-        // From here on plaintext is refused, while it can still be read for sealing.
-        for (method, path, body) in [
-            (
-                "POST",
-                "/projects".to_owned(),
-                json!({"name":"New","context":""}),
-            ),
-            (
-                "PUT",
-                format!("/projects/{id}"),
-                json!({"name":"New","context":""}),
-            ),
-            ("DELETE", format!("/projects/{id}"), Value::Null),
-            ("POST", "/projects/sample".to_owned(), Value::Null),
-            (
-                "POST",
-                format!("/projects/{id}/read-plan/{}", picture.id),
-                Value::Null,
-            ),
-            (
-                "PUT",
-                format!("{before}/{id}"),
-                json!({"copy":original["items"][0]["copy"],"file":null}),
-            ),
+        let mut old = save(0);
+        old["envelope"]["kid"] = json!(second.keys.kid().to_string());
+        let reply = device.expect("PUT", &path, old, StatusCode::CONFLICT).await;
+        assert_eq!(reply["code"], "ENCRYPTION_KEY_REPLACED");
+        device
+            .expect("PUT", &path, save(0), StatusCode::NO_CONTENT)
+            .await;
+        device
+            .expect("PUT", &path, save(1), StatusCode::NO_CONTENT)
+            .await;
+        device
+            .expect("PUT", &path, save(1), StatusCode::CONFLICT)
+            .await;
+        let body = device.record(home, "photo", image, 0, &json!({"notes":"Quiet garden"}));
+        device
+            .expect("PUT", &picture, body, StatusCode::NO_CONTENT)
+            .await;
+        let newer = device.record(home, "photo", image, 1, &json!({"notes":"Quiet garden"}));
+        device
+            .expect("PUT", &picture, newer, StatusCode::NO_CONTENT)
+            .await;
+        let kid = device.keys.kid();
+        for stale_or_parent in [
+            format!("{picture}?version=1&kid={kid}"),
+            format!("{path}?version=2&kid={kid}"),
         ] {
-            let refused = device
-                .expect(method, &path, body, StatusCode::CONFLICT)
+            let reply = device
+                .expect(
+                    "DELETE",
+                    &stale_or_parent,
+                    Value::Null,
+                    StatusCode::CONFLICT,
+                )
                 .await;
-            assert_eq!(refused["code"], "ENCRYPTION_REQUIRED", "{path}");
+            assert_eq!(reply["code"], "RECORD_CHANGED");
         }
-        let tool = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_homes","arguments":{}}});
-        let tool = device.expect("POST", "/mcp", tool, StatusCode::OK).await;
-        assert_eq!(tool["result"]["isError"], true);
-
-        // The plaintext stays until every part is sealed.
-        let foreign = Keys::generate(&mut OsRandom);
-        let mut wrong = device.record(&id, "home", &id, 0, &json!({}));
-        wrong["envelope"]["kid"] = json!(foreign.kid().to_string());
-        let path = format!("/encrypted/records/{id}");
-        let refused = device
-            .expect("PUT", &path, wrong, StatusCode::CONFLICT)
+        let request = json!({"ids":[home,image]});
+        let read = device
+            .expect("POST", "/encrypted/read", request.clone(), StatusCode::OK)
             .await;
-        assert_eq!(refused["code"], "ENCRYPTION_KEY_REPLACED");
-        let record = device.record(&id, "home", &id, 0, &json!({}));
-        device
-            .expect("PUT", &path, record.clone(), StatusCode::NO_CONTENT)
+        assert_eq!(read["total"], 2);
+        let other_read = second
+            .expect("POST", "/encrypted/read", request, StatusCode::OK)
             .await;
-        let incomplete = device
-            .expect("DELETE", &before, Value::Null, StatusCode::CONFLICT)
-            .await;
-        assert_eq!(incomplete["code"], "ENCRYPTION_INCOMPLETE");
-        let early = device
-            .expect(
-                "PUT",
-                "/encrypted/ending",
-                json!({"copied":false}),
-                StatusCode::CONFLICT,
-            )
-            .await;
-        assert_eq!(early["code"], "ENCRYPTION_INCOMPLETE");
-        // A record moved on by another device is not overwritten, and only then replaced.
-        let stale = device
-            .expect("PUT", &path, record, StatusCode::CONFLICT)
-            .await;
-        assert_eq!(stale["code"], "RECORD_CHANGED");
-        device
-            .expect("DELETE", &path, Value::Null, StatusCode::NO_CONTENT)
-            .await;
-        device.seal(&id).await;
-        device
-            .expect("DELETE", &before, Value::Null, StatusCode::NO_CONTENT)
-            .await;
-
-        let text = dump(&pool).await?;
-        assert!(text.contains(&id));
-        for private in [
-            "Secret home",
-            "Secret notes",
-            "Secret plan",
-            "Secret study",
-            "Secret wish",
-        ] {
-            assert!(!text.contains(private), "{private}");
-        }
-
-        // Another account sees none of it.
-        let mut conf = config();
-        conf.db = DbConfig::parse(&Env::load())?;
-        let (other_app, other_token, _) = stored_account(conf).await?;
-        let other = encrypt(other_app, other_token).await;
-        let theirs = other
-            .expect("GET", "/encrypted", Value::Null, StatusCode::OK)
-            .await;
-        assert_eq!(theirs["data"]["records"], json!([]));
-        let read = other
-            .expect(
-                "POST",
-                "/encrypted/read",
-                json!({"ids":[id]}),
-                StatusCode::OK,
-            )
-            .await;
-        assert_eq!(read["total"], 0);
-        let file = format!("/encrypted/records/{}/file", picture.id);
-        other
-            .expect("GET", &file, Value::Null, StatusCode::NOT_FOUND)
-            .await;
-        // Nor can it add to this home.
-        let record = other.record(
-            &id,
-            "option",
-            "00000000-0000-4000-8000-000000000009",
-            0,
-            &json!({}),
+        assert_eq!(other_read["total"], 0);
+        let stored = SqlxEncrypted::new(pool.clone(), Uuid::parse_str(&user)?);
+        let ids = [Uuid::parse_str(home)?, Uuid::parse_str(image)?];
+        assert_eq!(stored.job_heads(None, true, 10).await?.len(), 1);
+        assert_eq!(stored.job_heads(Some(ids[0]), false, 1).await?.len(), 1);
+        assert!(stored.job_heads(Some(ids[1]), false, 10).await?.is_empty());
+        let total = stored
+            .read(&ids)
+            .await?
+            .iter()
+            .map(|row| row.sealed.len() as i64)
+            .sum::<i64>();
+        assert_eq!(stored.job_read(&ids, total).await?.len(), 2);
+        assert!(stored.job_read(&ids, total - 1).await.is_err());
+        let file = stored.file(ids[1]).await?.unwrap();
+        assert_ne!(file, photo());
+        assert_eq!(
+            *device.keys.open_file("chisel/file/v1", image, &file)?,
+            photo()
         );
-        other
-            .expect(
-                "PUT",
-                "/encrypted/records/00000000-0000-4000-8000-000000000009",
-                record,
-                StatusCode::CONFLICT,
-            )
-            .await;
-
-        // Turning off: the device is told to wait before it signs, and neither route deletes the
-        // vault before every home is back.
-        let early = device
-            .expect(
-                "GET",
-                "/encrypted/disable",
-                Value::Null,
-                StatusCode::CONFLICT,
-            )
-            .await;
-        assert_eq!(early["code"], "ENCRYPTION_INCOMPLETE");
-        let off = json!(device.keys.disable(&device.header, None)?);
-        for path in ["/auth/vault/disable", "/encrypted/disable"] {
-            let refused = device
-                .expect("POST", path, off.clone(), StatusCode::CONFLICT)
-                .await;
-            assert_eq!(refused["code"], "ENCRYPTION_INCOMPLETE", "{path}");
-        }
-        let start = json!({"copied":false});
-        device
-            .expect(
-                "PUT",
-                "/encrypted/ending",
-                start.clone(),
-                StatusCode::NO_CONTENT,
-            )
-            .await;
-        // Sealed records no longer change, and a second attempt continues.
-        let refused = device
-            .expect("DELETE", &path, Value::Null, StatusCode::CONFLICT)
-            .await;
-        assert_eq!(refused["code"], "ENCRYPTION_ENDING");
-        let write_back = async |device: &Device, count: usize| {
-            for part in original["items"].as_array().unwrap().iter().take(count) {
-                let kind = part["copy"]["kind"].as_str().unwrap();
-                let picture = match kind {
-                    "photo" => Some(STANDARD.encode(photo())),
-                    "view" => Some(STANDARD.encode([7; 40])),
-                    _ => None,
-                };
-                let path = format!("{before}/{}", part["id"].as_str().unwrap());
-                let body = json!({"copy":part["copy"],"file":picture});
-                device
-                    .expect("PUT", &path, body, StatusCode::NO_CONTENT)
-                    .await;
-            }
-        };
-        write_back(&device, 3).await;
-        device
-            .expect(
-                "PUT",
-                "/encrypted/ending",
-                json!({"copied":true}),
-                StatusCode::CONFLICT,
-            )
-            .await;
-        // Changing one's mind deletes the copies.
+        assert!(!dump(&pool).await?.contains("Quiet garden"));
         device
             .expect(
                 "DELETE",
-                "/encrypted/ending",
+                &format!("{picture}?version=2&kid={kid}"),
                 Value::Null,
                 StatusCode::NO_CONTENT,
             )
             .await;
-        let state = device
-            .expect("GET", "/encrypted", Value::Null, StatusCode::OK)
-            .await;
-        assert_eq!(state["data"]["homes"], json!([]));
-        assert_eq!(state["data"]["ending"], Value::Null);
-        assert_eq!(state["data"]["records"].as_array().unwrap().len(), 5);
-
+        assert!(stored.file(ids[1]).await?.is_none());
+        let body = device.record(home, "photo", image, 0, &json!({"notes":"Quiet garden"}));
         device
-            .expect(
-                "PUT",
-                "/encrypted/ending",
-                start.clone(),
-                StatusCode::NO_CONTENT,
-            )
+            .expect("PUT", &picture, body, StatusCode::NO_CONTENT)
             .await;
-        write_back(&device, 2).await;
-        device
-            .expect("PUT", "/encrypted/ending", start, StatusCode::NO_CONTENT)
-            .await;
-        write_back(&device, 5).await;
-        device
-            .expect(
-                "PUT",
-                "/encrypted/ending",
-                json!({"copied":true}),
-                StatusCode::NO_CONTENT,
-            )
-            .await;
-        device
-            .expect(
-                "GET",
-                "/encrypted/disable",
-                Value::Null,
-                StatusCode::NO_CONTENT,
-            )
-            .await;
-        device
-            .expect("POST", "/encrypted/disable", off, StatusCode::NO_CONTENT)
-            .await;
-        let after = device
-            .expect("GET", &before, Value::Null, StatusCode::OK)
-            .await;
-        assert_eq!(after, original);
-        assert_eq!(
-            projects.0.content(home.id(), picture.id).await?,
-            Some(photo())
-        );
-        assert!(projects.0.designs(home.id()).await?.iter().any(|o| o.kept));
-        let state = device
-            .expect("GET", "/encrypted", Value::Null, StatusCode::OK)
-            .await;
-        assert_eq!(state["data"]["records"], json!([]));
-        projects.delete(&id).await?;
+        // Test the database cascade independently of the provider's start-over UI.
+        sqlx::query("DELETE FROM auth.vaults WHERE user_id=$1")
+            .bind(Uuid::parse_str(&user)?)
+            .execute(&pool)
+            .await?;
+        assert!(stored.heads().await?.is_empty());
         Ok(())
     }
 
@@ -1107,7 +658,7 @@ mod tests {
         let mut conf = config();
         conf.db = DbConfig::parse(&Env::load())?;
         let (app, token, user) = stored_account(conf.clone()).await?;
-        let device = encrypt(app.clone(), token).await;
+        let device = encrypt(app.clone(), token, &user).await;
         let [home, photo, late] = [1, 2, 3].map(|n| format!("00000000-0000-4000-9000-{n:012}"));
         let body = device.record(&home, "home", &home, 0, &json!({}));
         let path = format!("/encrypted/records/{home}");
@@ -1115,7 +666,12 @@ mod tests {
             .expect("PUT", &path, body, StatusCode::NO_CONTENT)
             .await;
         let mut body = device.record(&home, "photo", &photo, 0, &json!({}));
-        body["file"] = json!(STANDARD.encode(vec![7; 3 * 1024 * 1024]));
+        body["file"] = json!(STANDARD.encode(device.keys.seal_file(
+            &mut OsRandom,
+            "chisel/file/v1",
+            &photo,
+            &vec![7; 3 * 1024 * 1024]
+        )?));
         let path = format!("/encrypted/records/{photo}");
         device
             .expect("PUT", &path, body, StatusCode::NO_CONTENT)
@@ -1132,6 +688,74 @@ mod tests {
         Ok(())
     }
 
+    fn mock_photo(content: &[Value]) -> Value {
+        let decode = |i: usize| {
+            let url = content[i]["image_url"]["url"].as_str().unwrap();
+            let bytes = STANDARD
+                .decode(url.strip_prefix("data:image/png;base64,").unwrap())
+                .unwrap();
+            image::load_from_memory(&bytes).unwrap().into_rgb8()
+        };
+        let mut frame = if content.len() == 2 {
+            decode(1)
+        } else {
+            // Previous photograph, guide, selected crop and mask.
+            assert_eq!(content.len(), 5);
+            assert_eq!(decode(3).dimensions(), (20, 15));
+            assert_eq!(decode(4).dimensions(), (960, 720));
+            decode(2)
+        };
+        for pixel in frame.pixels_mut() {
+            pixel[0] = pixel[0].saturating_sub(12)
+        }
+        let mut bytes = Cursor::new(Vec::new());
+        frame.write_to(&mut bytes, ImageFormat::Png).unwrap();
+        let data = STANDARD.encode(bytes.into_inner());
+        json!({"model":"served","choices":[{"message":{"images":[{"image_url":{"url":format!("data:image/png;base64,{data}")}}]}}]})
+    }
+
+    #[tokio::test]
+    #[ignore = "requires isolated migrated Postgres"]
+    async fn sign_out_while_the_model_works_discards_its_reply() -> Result<(), BoxError> {
+        // The mock provider releases its answer only after the user has signed out.
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let mut conf = config();
+        conf.db = DbConfig::parse(&Env::load())?;
+        conf.ai.vision = Some(Connection {
+            protocol: Protocol::OpenaiChat,
+            api_key: None,
+            recipient: Recipient {
+                provider: "mock".into(),
+                model: "test".into(),
+            },
+            endpoint: format!("http://{}/chat", listener.local_addr()?).parse()?,
+        });
+        let (app, token, user) = stored_account(conf).await?;
+        let device = encrypt(app.clone(), token.clone(), &user).await;
+        let router = Router::new().route("/chat",post(move || {
+            let app=app.clone();
+            let token=token.clone();
+            async move {
+                let logout = call(&app,&token,"POST","/auth/logout",Value::Null).await;
+                assert_eq!(logout.status, StatusCode::NO_CONTENT);
+                let layout=json!({"estimated":false,"questions":[],"rooms":[{"name":"Private room","x":0,"y":0,"width":4000,"depth":3400,"confidence":95,"openings":[]}]});
+                Json(json!({"choices":[{"message":{"content":layout.to_string()}}]}))
+            }
+        }));
+        let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let response = device
+            .expect(
+                "POST",
+                "/encrypted/ai/read-plan",
+                json!({"photo":STANDARD.encode(photo())}),
+                StatusCode::UNAUTHORIZED,
+            )
+            .await;
+        assert!(!response.to_string().contains("Private room"));
+        task.abort();
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires isolated migrated Postgres"]
     async fn ai_requests_leave_nothing_in_the_database() -> Result<(), BoxError> {
@@ -1140,7 +764,17 @@ mod tests {
         let router = Router::new().route(
             "/chat",
             post(|Json(request): Json<Value>| async move {
+                if request["modalities"].is_array() {
+                    let content=request["messages"][0]["content"].as_array().unwrap();
+                    assert!(!content[0]["text"].as_str().unwrap().contains("Hidden"));
+                    return Json(mock_photo(content));
+                }
                 let text = request["messages"][0]["content"][0]["text"].as_str().unwrap();
+                assert_eq!(request["max_tokens"],8192);
+                // Together these two successful model calls exceed the ordinary 30s deadline.
+                if text.contains("Identify the requested object") || text.contains("You are Chisel") {
+                    tokio::time::sleep(std::time::Duration::from_secs(16)).await;
+                }
                 let answer = if text.contains("Identify the requested object") {
                     json!({"crop":[0,0,500,500],"description":"Hidden vase"})
                 } else if text.contains("You are Chisel") {
@@ -1149,7 +783,7 @@ mod tests {
                 } else {
                     json!({"estimated":false,"questions":[],"rooms":[{"name":"Hidden study","x":0,"y":0,"width":4000,"depth":3400,"confidence":95,"openings":[]}]})
                 };
-                Json(json!({"choices":[{"message":{"content":answer.to_string()}}]}))
+                Json(json!({"content":[{"type":"thinking","thinking":"internal draft"},{"type":"text","text":answer.to_string()}]}))
             }),
         );
         let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -1164,11 +798,16 @@ mod tests {
             },
             endpoint: endpoint.parse()?,
         };
+        conf.ai.image = Some(connection.clone());
+        let connection = Connection {
+            protocol: Protocol::AnthropicMessages,
+            ..connection
+        };
         conf.ai.chat = Some(connection.clone());
         conf.ai.vision = Some(connection);
         let pool = create_pool(&conf.db);
-        let (app, token, _) = stored_account(conf).await?;
-        let device = encrypt(app, token).await;
+        let (app, token, user) = stored_account(conf).await?;
+        let device = encrypt(app, token, &user).await;
         let image = STANDARD.encode(photo());
         let layout = device
             .expect(
@@ -1204,16 +843,37 @@ mod tests {
             .send("POST", "/encrypted/ai/photograph", photograph)
             .await;
         assert_eq!(missing.status, StatusCode::BAD_REQUEST);
+        assert!(!missing.body.to_string().contains("Hidden"));
+        let initial = device
+            .expect(
+                "POST",
+                "/encrypted/ai/photograph",
+                json!({
+                    "design":design,"room":0,"side":"north","previous":null,"reference":null
+                }),
+                StatusCode::OK,
+            )
+            .await;
+        let variation = device
+            .expect(
+                "POST",
+                "/encrypted/ai/photograph",
+                json!({
+                    "design":edit["data"]["design"],"room":0,"side":"north",
+                    "previous":{"design":design,"image":initial["data"]["image"]},"reference":image
+                }),
+                StatusCode::OK,
+            )
+            .await;
+        assert_ne!(initial["data"]["image"], variation["data"]["image"]);
+        assert_eq!(variation["data"]["provider"], "mock");
         task.abort();
 
         let text = dump(&pool).await?;
         let state = device
             .expect("GET", "/encrypted", Value::Null, StatusCode::OK)
             .await;
-        assert_eq!(
-            state["data"],
-            json!({"records":[],"homes":[],"ending":null})
-        );
+        assert_eq!(state["data"], json!({"records":[]}));
         for private in [
             "Hidden study",
             "Hidden answer",

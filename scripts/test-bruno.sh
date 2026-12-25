@@ -40,4 +40,4 @@ if ! curl -sf "$BASE_URL/health" >/dev/null; then
 fi
 
 cd apps/api/tests/bruno
-"$ROOT/node_modules/.bin/bru" run --env development
+"$ROOT/node_modules/.bin/bru" run --env development --env-var "baseUrl=$BASE_URL"

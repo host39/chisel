@@ -39,13 +39,6 @@ async function everywhere(work) {
   for (let cut = 1; cut <= count; cut += 1) for (const late of [false, true]) await work(cut, late);
 }
 
-function plainServer(...args) {
-  const state = server(...args);
-  state.plain = parts();
-  state.files = new Map(Object.entries(pictures).map(([id, text]) => [id, Buffer.from(text)]));
-  return state;
-}
-
 async function sealedServer(...args) {
   const state = server(...args);
   for (const [id, part] of parts()) {
@@ -93,15 +86,6 @@ test("a record opens only where and as it was sealed", async () => {
   await assert.rejects(web.openPicture(old, photo, "photo", sealed.slice(0, -1)));
 });
 
-test("turning on survives a lost request at every point", () =>
-  everywhere(async (...cut) => {
-    const state = plainServer(...cut);
-    await again(() => web.sealHomes(session, quiet));
-    assert.equal(state.plain.size, 0);
-    await assertSealed(state, next);
-    return state;
-  }));
-
 test("replacing the key survives a lost request at every point", () =>
   everywhere(async (...cut) => {
     const state = await sealedServer(...cut);
@@ -110,22 +94,20 @@ test("replacing the key survives a lost request at every point", () =>
     return state;
   }));
 
-test("turning off survives a lost request at every point", () =>
-  everywhere(async (...cut) => {
-    const state = await sealedServer(...cut);
-    await again(async () => {
-      if (state.ending === "copied") return;
-      await web.restoreHomes(new web.Store(old, async () => true), quiet);
-    });
-    assert.equal(state.ending, "copied");
-    assert.deepEqual(new Map([...state.plain].sort()), parts());
-    for (const [id, text] of Object.entries(pictures))
-      assert.equal(String(state.files.get(id)), text);
-    await assertSealed(state, old);
-    return state;
-  }));
+test("a record still listed under the earlier key is left out after one pass", async () => {
+  const state = await sealedServer();
+  await web.resealRecords(session, quiet);
+  state.earlier = { id: child, kid: web.keyId(old) };
+  const writes = state.writes;
+  const before = state.count;
+  const stuck = await web.resealRecords(session, quiet);
+  assert.deepEqual([...stuck], [child]);
+  assert.equal(state.writes, writes + 1);
+  assert.equal(state.count - before, 3);
+  await assertSealed(state, next);
+});
 
-test("a changed record is left out and stops turning off", async () => {
+test("a changed record is left out as damaged", async () => {
   const state = await sealedServer();
   state.sealed.get(child).envelope = state.sealed.get(option).envelope;
   const store = new web.Store(old, async () => true);
@@ -135,15 +117,18 @@ test("a changed record is left out and stops turning off", async () => {
     [child]
   );
   assert.equal(store.all("option").length, 1);
-  await assert.rejects(web.restoreHomes(store, quiet), /don’t open/);
-  assert.equal(state.ending, null);
+
   assert.equal(state.sealed.size, 5);
 });
 
 /** The vault of an account as the server stores it. */
 function vaultOf(keys, recovery, epoch = 3) {
   const slot = web.recoverySlot(keys, web.newSlotId(), "Recovery Key", recovery);
-  const vault = web.createVault(keys, [slot], epoch);
+  const vault = web.createVault(keys, web.generateIdentity(home), [slot], null, epoch);
+  return stored(vault);
+}
+
+function stored(vault) {
   const at = "2026-01-02T03:04:05Z";
   const times = { createdAt: at, updatedAt: at };
   return {
@@ -159,173 +144,128 @@ const account = (username, id = home) => ({
   exportKey: new Uint8Array(64),
 });
 
-test("a server cannot take back that an account is encrypted", async () => {
+test("first sign-in creates a server slot, closing rotates and reopening keeps the new key", async (t) => {
+  localStorageFor(t);
+  const session = new web.Session(account("New"));
+  t.after(() => session.close());
+  // Only a public recipient is needed to exercise the client requests.
+  const recipient = new web.DeviceKey();
+  t.after(() => recipient.free());
   const state = server();
-  const recovery = web.newRecoveryKey();
-  assert.equal(await new web.Session(account("never")).check(), "off");
-  assert.equal(web.sawEncryption(), false);
-
-  // Seen once without unlocking.
-  state.vault = vaultOf(next, recovery);
-  assert.equal(await new web.Session(account("locked")).check(), "locked");
-  state.vault = null;
-  await assert.rejects(new web.Session(account("locked")).check(), web.ConfirmEncryptionOff);
-
-  // Unlocked before, and now with another id for the same name.
-  state.vault = vaultOf(next, recovery);
-  const first = new web.Session(account("Owner"));
-  assert.equal(await first.check(), "locked");
-  await first.unlock({ kind: "recovery_key", recovery });
-  assert.equal(await first.check(), "unlocked");
-  state.vault = vaultOf(next, recovery, 2);
-  await assert.rejects(first.check(), { name: "Rollback" });
-  state.vault = null;
-  const second = new web.Session(account("owner", other));
-  await assert.rejects(second.check(), web.ConfirmEncryptionOff);
-  assert.equal(web.sawEncryption(), true);
-
-  // The person says that it is true.
-  second.forget();
-  assert.equal(await second.check(), "off");
-});
-
-test("turning off elsewhere waits for confirmation and keeps the open vault intact", async () => {
-  const state = server();
-  const recovery = web.newRecoveryKey();
-  const owner = account("elsewhere");
-  const open = new web.Session(owner);
-  state.vault = vaultOf(next, recovery);
-  await open.check();
-  await open.unlock({ kind: "recovery_key", recovery });
-  open.complete = true;
-  const { header, keys } = open;
-  const epoch = web.seenEpoch(owner.username);
-
-  state.vault = null;
-  await assert.rejects(open.check(), web.ConfirmEncryptionOff);
-  assert.equal(open.header, header);
-  assert.equal(open.keys, keys);
-  assert.equal(open.complete, true);
-  assert.equal(web.seenEpoch(owner.username), epoch);
-  await assert.rejects(new web.Session(owner).check(), web.ConfirmEncryptionOff);
-
-  state.vault = header;
-  assert.equal(await open.check(), "unlocked");
-  assert.equal(open.keys, keys);
-  state.vault = null;
-  await assert.rejects(open.check(), web.ConfirmEncryptionOff);
-  open.forget();
-  assert.equal(await open.check(), "off");
-  assert.equal(await new web.Session(owner).check(), "off");
-});
-
-test("only a successful local disable allows plaintext without another prompt", async (t) => {
-  const state = server();
-  const recovery = web.newRecoveryKey();
-  const owner = account("local");
-  const session = new web.Session(owner);
-  state.vault = vaultOf(next, recovery);
-  await session.check();
-  await session.unlock({ kind: "recovery_key", recovery });
-
-  const offline = t.mock.method(globalThis, "fetch", async () => {
-    throw new TypeError("offline");
-  });
-  await assert.rejects(session.disable(), /offline/);
-  offline.mock.restore();
-  assert.equal(await session.check(), "unlocked");
-  assert.equal(web.seenEpoch(owner.username), state.vault.epoch);
-
-  await session.disable();
-  state.vault = null;
-  assert.equal(await session.check(), "off");
-  assert.equal(await new web.Session(owner).check(), "off");
-});
-
-test("an end that the server refused proves nothing later", async () => {
-  const state = await sealedServer();
-  const recovery = web.newRecoveryKey();
-  const vault = vaultOf(old, recovery);
-  state.vault = vault;
-  const owner = account("refused");
-  const session = new web.Session(owner);
-  await session.check();
-  await session.unlock({ kind: "recovery_key", recovery });
-  await web.restoreHomes(new web.Store(old, async () => true), quiet);
-
-  state.refuses = "early";
-  await assert.rejects(session.disable(), { code: "ENCRYPTION_INCOMPLETE" });
-  assert.equal(state.end, null);
-  state.refuses = "late";
-  await assert.rejects(session.disable(), { code: "ENCRYPTION_INCOMPLETE" });
-  assert.equal(await session.check(), "unlocked");
-
-  // The server hides the vault and shows the end that it refused.
-  const ended = { kid: vault.kid, epoch: vault.epoch, seal: state.end.retiredSeal };
-  assert.equal(web.standing(old, vault.epoch, null, [ended], true), "off");
-  state.vault = null;
-  state.retired = [ended];
-  const { writes } = state;
-  for (const each of [session, new web.Session(owner)])
-    await assert.rejects(each.check(), web.ConfirmEncryptionOff);
-  assert.equal(state.writes, writes);
-
-  // The person did not turn it off. The homes are still there once the server shows the vault.
-  state.vault = vault;
-  assert.equal(await session.check(), "unlocked");
-  await web.cancelEnding();
-  assert.equal(state.plain.size, 0);
-  await assertSealed(state, session.keys);
-});
-
-test("an older tab notices when another tab has seen encryption", async () => {
-  const state = server();
-  const owner = account("tabs");
-  const tab = new web.Session(owner);
-  assert.equal(await tab.check(), "off");
-  state.vault = vaultOf(next, web.newRecoveryKey());
-  assert.equal(await new web.Session(owner).check(), "locked");
-  state.vault = null;
-  await assert.rejects(tab.check(), web.ConfirmEncryptionOff);
-});
-
-test("a server that says that the vault changed cannot keep the earlier one", async () => {
-  const works = {
-    "another recovery key": (session) =>
-      session.change((keys) => ({
-        insert: [web.recoverySlot(keys, web.newSlotId(), "Spare", web.newRecoveryKey())],
-      })),
-    "another key": (session) => session.rotate({ recovery: web.newRecoveryKey(), password: false }),
-    "turning off": (session) => session.disable(),
+  const fallback = globalThis.fetch;
+  let created;
+  let rotated;
+  let allowed;
+  let groups = [{ id: other, kid: web.keyId(old), epoch: 1, manager: true, accepted: true }];
+  globalThis.fetch = async (url, options) => {
+    const path = new URL(url).pathname;
+    const data = (data) => Response.json({ data });
+    if (path === "/auth/vault/server") return data({ publicKey: recipient.publicKey() });
+    if (path === "/auth/vault/next") return data({ epoch: 1 });
+    if (path === "/auth/sharing") return data({ ...created.sharing, revision: 1 });
+    if (path === "/auth/sharing/groups")
+      return Response.json({ items: groups, total: groups.length });
+    const route = `${options.method} ${path}`;
+    if (route === "POST /auth/vault") created = JSON.parse(options.body);
+    else if (path === "/auth/vault/rotate") rotated = JSON.parse(options.body);
+    else if (route === "PATCH /auth/vault") allowed = JSON.parse(options.body);
+    else return fallback(url, options);
+    return new Response(null, { status: 204 });
   };
-  for (const [name, work] of Object.entries(works)) {
-    const state = server();
-    const recovery = web.newRecoveryKey();
-    state.vault = vaultOf(next, recovery);
-    const session = new web.Session(account(name));
-    await session.check();
-    await session.unlock({ kind: "recovery_key", recovery });
-    // The server of this test answers every change of the vault without making it.
-    await work(session).catch((error) => assert.equal(error.name, "Rollback", name));
-    for (const each of [session, new web.Session(account(name))])
-      await assert.rejects(each.check(), { name: "Rollback" }, name);
-  }
-  // The device ended the last one itself, so it needs no confirmation until there is another one.
-  const state = server();
-  const ended = () => new web.Session(account("turning off"));
-  assert.equal(await ended().check(), "off");
-  state.vault = vaultOf(old, web.newRecoveryKey(), 4);
-  assert.equal(await ended().check(), "locked");
-  state.vault = null;
-  await assert.rejects(ended().check(), web.ConfirmEncryptionOff);
+  assert.equal(await session.check(), "unlocked");
+  assert.ok(created.serverKey);
+  assert.equal(session.serverSlot.kind, "server");
+  const original = session.header.kid;
+  await assert.rejects(
+    session.rotate({ password: false, recovery: web.newRecoveryKey() }),
+    /Leave shared groups/
+  );
+  assert.equal(rotated, undefined);
+  assert.equal(session.header.kid, original);
+  groups = [];
+  await session.rotate({ password: false, recovery: web.newRecoveryKey() });
+  assert.equal(session.serverSlot, undefined);
+  assert.equal(rotated.serverKey, undefined);
+  assert.notEqual(rotated.kid, original);
+  assert.notDeepEqual(rotated.sharing.publicKey, created.sharing.publicKey);
+  assert.equal(web.remembered("New").access, "only_my_devices");
+  await session.allowServer();
+  assert.ok(allowed.serverKey);
+  assert.equal(session.header.kid, rotated.kid);
+  assert.equal(web.remembered("New").access, "server");
+  assert.equal(state.writes, 0);
 });
 
-test("a device knows when everything was sealed", async () => {
+test("a device-only account stays closed until unlocked and remembers a verified vault", async (t) => {
+  const state = server();
+  const recovery = web.newRecoveryKey();
+  const user = account("Owner");
+  const session = new web.Session(user);
+  t.after(() => session.close());
+  state.vault = vaultOf(next, recovery);
+  assert.equal(await session.check(), "locked");
+  assert.throws(() => session.keys, /locked/);
+  await session.unlock({ kind: "recovery_key", recovery });
+  assert.equal(await session.check(), "unlocked");
+  assert.equal(session.keys, next);
+  const known = web.remembered(user.username);
+  assert.equal(known.access, "only_my_devices");
+  assert.equal(known.epoch, 3);
+  const writes = state.writes;
+  state.vault = vaultOf(next, recovery, 2);
+  await assert.rejects(session.check(), { name: "Rollback" });
+  state.vault = null;
+  await assert.rejects(session.check(), { name: "Unproven" });
+  assert.deepEqual(web.remembered(user.username), known);
+  assert.equal(state.writes, writes);
+  assert.equal(session.keys, next);
+  state.vault = vaultOf(next, recovery);
+  assert.equal(await session.check(), "unlocked");
+});
+
+test("plaintext records and an off state cannot open the encrypted workspace", async (t) => {
+  let data;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ data }));
+  for (const body of [
+    { records: [], homes: [home], ending: null },
+    { records: [], enabled: false },
+  ]) {
+    data = body;
+    await assert.rejects(web.findUnsealed(session), { name: "ZodError" });
+  }
+});
+
+test("a missing vault after a locked sign-in cannot be mistaken for first use", async (t) => {
+  const state = server();
+  const user = account("first-lock");
+  const first = new web.Session(user);
+  const later = new web.Session(user);
+  t.after(() => {
+    first.close();
+    later.close();
+  });
+  state.vault = vaultOf(next, web.newRecoveryKey());
+  assert.equal(await first.check(), "locked");
+  state.vault = null;
+  await assert.rejects(later.check(), /vault is missing/);
+  assert.equal(state.writes, 0);
+});
+
+test("an unavailable vault endpoint never creates a new account", async (t) => {
+  const session = new web.Session(account("offline"));
+  t.after(() => session.close());
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  await assert.rejects(session.check(), { status: 404 });
+  assert.throws(() => session.keys, /locked/);
+});
+
+test("a device knows when everything was sealed", async (t) => {
   const state = server();
   const recovery = web.newRecoveryKey();
   state.vault = vaultOf(next, recovery);
   const open = async () => {
     const opened = new web.Session(account("complete"));
+    t.after(() => opened.close());
     await opened.check();
     await opened.unlock({ kind: "recovery_key", recovery });
     return opened;
@@ -334,22 +274,22 @@ test("a device knows when everything was sealed", async () => {
   assert.equal(first.complete, false);
   first.complete = true;
   assert.equal((await open()).complete, true);
-  first.forget();
+  first.complete = false;
   assert.equal((await open()).complete, false);
 });
 
 test("records with an earlier key can be left out", async () => {
   const state = await sealedServer();
-  state.plain = new Map([[other, parts().get(home)]]);
+
   await web.resealRecords(session, quiet);
   const head = { id: child, home, version: 9 };
   Object.assign(state.sealed.get(child), {
     version: 9,
     envelope: web.sealPart(old, head, parts().get(child)),
   });
-  const found = await web.findUnsealed(session);
-  assert.deepEqual(found, { homes: [home], stale: [child] });
-  const store = new web.Store(next, async () => true, new Set(found.stale));
+  const found = (await web.findUnsealed(session)).map(({ id }) => id);
+  assert.deepEqual(found, [child]);
+  const store = new web.Store(next, async () => true, new Set(found));
   await store.refresh();
   assert.deepEqual(
     store.damaged.map(({ id }) => id),
@@ -394,4 +334,228 @@ test("an AI edit cannot choose the photo that is sent next", async () => {
   assert.equal(state.sealed.size, before + 1);
   assert.deepEqual(made.layout, design.layout);
   assert.equal(made.changes.length, 1);
+});
+
+function localStorageFor(t) {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  window.localStorage = storage;
+  t.after(() => {
+    delete window.localStorage;
+  });
+  return storage;
+}
+
+function rotateFixture(state, body) {
+  const current = state.vault;
+  if (state.lostBefore) throw new TypeError("lost");
+  const next = body;
+  state.vault = stored({ ...next, epoch: next.epoch + 1 });
+  state.retired.push({
+    retiredAt: current.updatedAt,
+    kid: current.kid,
+    epoch: next.epoch,
+    nextKid: next.kid,
+    seal: next.retiredSeal,
+    wrap: next.retiredWrap,
+  });
+  if (state.lostClose) throw new TypeError("lost");
+}
+function grant(state, session, body) {
+  assert.equal(session.grantUncertain, true);
+  if (state.conflict)
+    return Response.json({ error: "Conflict", code: "VAULT_CONFLICT" }, { status: 409 });
+  const { add, seal, epoch } = body;
+  state.vault = stored({
+    ...state.vault,
+    slots: [...state.vault.slots, ...add],
+    seal,
+    epoch: epoch + 1,
+  });
+  throw new TypeError("lost");
+}
+
+/** All headers and changes come from real local vault operations. Lose only the HTTP reply. */
+async function accessFixture(t, username) {
+  const storage = localStorageFor(t);
+  const connect = () => {
+    const session = new web.Session(account(username));
+    t.after(() => session.close());
+    return session;
+  };
+  const recipient = new web.DeviceKey();
+  t.after(() => recipient.free());
+  const state = server();
+  const fallback = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    const path = new URL(url).pathname;
+    const route = `${options.method ?? "GET"} ${path}`;
+    calls.push(route);
+    const data = (data) => Response.json({ data });
+    switch (path) {
+      case "/auth/vault/server":
+        return data({ publicKey: recipient.publicKey() });
+      case "/auth/vault/next":
+        return data({ epoch: 1 });
+      case "/auth/sharing":
+        return data({ ...state.vault.sharing, revision: state.vault.sharing.revision + 1 });
+      case "/auth/sharing/groups":
+        return Response.json({ items: [], total: 0 });
+    }
+    if (route === "POST /auth/vault") state.vault = stored(JSON.parse(options.body));
+    else if (path === "/auth/vault/rotate") {
+      rotateFixture(state, JSON.parse(options.body));
+      if (state.relayStatus) return new Response(null, { status: state.relayStatus });
+    } else if (route === "PATCH /auth/vault") {
+      return grant(state, session, JSON.parse(options.body));
+    } else return fallback(url, options);
+    return new Response(null, { status: 204 });
+  };
+  const session = connect();
+  assert.equal(await session.check(), "unlocked");
+  return { state, session, connect, calls, storage };
+}
+const secrets = () => ({ password: true, recovery: web.newRecoveryKey() });
+
+test("a refused server grant is attempted once and warned about until verified replacement", async (t) => {
+  const { session, state, calls, connect } = await accessFixture(t, "Refused");
+  await session.rotate(secrets());
+  assert.equal(calls.at(-1), "POST /auth/vault/rotate");
+  const closed = session.header.kid;
+  state.conflict = true;
+  const start = calls.length;
+  await assert.rejects(session.allowServer(), { code: "VAULT_CONFLICT" });
+  assert.deepEqual(calls.slice(start), ["GET /auth/vault/server", "PATCH /auth/vault"]);
+  session.close();
+  const later = connect();
+  assert.equal(await later.check(), "locked");
+  assert.equal(await later.unlockWithPassword(), true);
+  assert.equal(later.grantUncertain, true);
+  await later.rotate(secrets());
+  assert.notEqual(later.header.kid, closed);
+  assert.equal(later.grantUncertain, false);
+});
+
+test("a lost server grant clears only after checking the new header", async (t) => {
+  const { session } = await accessFixture(t, "Granted");
+  await session.rotate(secrets());
+  await assert.rejects(session.allowServer(), /lost/);
+  assert.equal(session.grantUncertain, true);
+  assert.equal(await session.check(), "unlocked");
+  assert.equal(session.serverSlot.kind, "server");
+  assert.equal(session.grantUncertain, false);
+});
+
+test("after a lost closing reply a fresh sign-in verifies the rotated key locally", async (t) => {
+  const { session, state, connect, calls } = await accessFixture(t, "Closing");
+  state.lostClose = true;
+  await assert.rejects(session.rotate(secrets()), /lost/);
+  session.close();
+  const later = connect();
+  assert.equal(await later.check(), "locked");
+  assert.equal(await later.unlockWithPassword(), true);
+  assert.equal(web.remembered("Closing").access, "only_my_devices");
+  assert.equal(calls.includes("POST /auth/vault/open"), false);
+});
+
+test("site storage is required before disclosing the key", async (t) => {
+  const { session, storage, calls } = await accessFixture(t, "Storage");
+  await session.rotate(secrets());
+  storage.setItem = () => {
+    throw new Error("storage");
+  };
+  await assert.rejects(session.allowServer(), /Enable site storage/);
+  assert.equal(calls.includes("PATCH /auth/vault"), false);
+});
+
+test("an interrupted switch never asks for the old server key automatically", async (t) => {
+  const { session, state, calls } = await accessFixture(t, "Interrupted");
+  state.lostBefore = true;
+  await assert.rejects(session.rotate(secrets()), /lost/);
+  await assert.rejects(session.check());
+  assert.equal(session.canKeepServer, true);
+  assert.equal(calls.includes("POST /auth/vault/open"), false);
+  session.keepServer();
+  assert.equal(await session.check(), "unlocked");
+  assert.equal(session.serverSlot.kind, "server");
+});
+
+test("a failed local write does not hide the latest verified key behind the old stored value", async (t) => {
+  const { session, storage } = await accessFixture(t, "Fallback");
+  await session.rotate(secrets());
+  const first = session.header.kid;
+  storage.setItem = () => {
+    throw new Error("storage");
+  };
+  await session.rotate(secrets());
+  assert.notEqual(first, session.header.kid);
+  assert.equal(web.remembered("Fallback").kid, session.header.kid);
+});
+
+test("a delayed offer of server access does not follow a concurrent rotation", async (t) => {
+  const { session, calls } = await accessFixture(t, "Concurrent");
+  await session.rotate(secrets());
+  const hold = Promise.withResolvers();
+  const fallback = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (new URL(url).pathname === "/auth/vault/server") await hold.promise;
+    return fallback(url, options);
+  };
+  const offer = session.allowServer();
+  await session.rotate(secrets());
+  hold.resolve();
+  await assert.rejects(offer, /vault changed/);
+  assert.equal(calls.includes("PATCH /auth/vault"), false);
+});
+
+test("a delayed unlock cannot replace a newer verified history on this device", async (t) => {
+  const { session, connect } = await accessFixture(t, "Delayed");
+  await session.rotate(secrets());
+  const otherSession = connect();
+  assert.equal(await otherSession.check(), "locked");
+  const started = Promise.withResolvers();
+  const hold = Promise.withResolvers();
+  const fallback = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const response = await fallback(url, options);
+    if (new URL(url).pathname === "/auth/vault/retired") {
+      started.resolve();
+      await hold.promise;
+    }
+    return response;
+  };
+  const unlocking = otherSession.unlockWithPassword();
+  await started.promise;
+  await session.rotate(secrets());
+  hold.resolve();
+  await assert.rejects(unlocking);
+  assert.equal(web.remembered("Delayed").kid, session.header.kid);
+});
+
+for (const status of [408, 502]) {
+  test(`an ambiguous ${status} closing response keeps the target until local verification`, async (t) => {
+    const { session, state, calls } = await accessFixture(t, `Relay${status}`);
+    state.relayStatus = status;
+    await assert.rejects(session.rotate(secrets()), { status });
+    assert.equal(session.closingUnconfirmed, true);
+    assert.equal(await session.check(), "locked");
+    assert.equal(await session.unlockWithPassword(), true);
+    assert.equal(session.closingUnconfirmed, false);
+    assert.equal(calls.includes("POST /auth/vault/open"), false);
+  });
+}
+
+test("an unrelated header after an interrupted switch requires help", async (t) => {
+  const { session, state } = await accessFixture(t, "Other");
+  state.lostClose = true;
+  await assert.rejects(session.rotate(secrets()), /lost/);
+  state.vault = vaultOf(next, web.newRecoveryKey());
+  await assert.rejects(session.check(), /another unlocked device/);
+  assert.equal(session.canKeepServer, false);
+  assert.equal(session.closingUnconfirmed, true);
 });

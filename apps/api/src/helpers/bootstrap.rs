@@ -17,8 +17,7 @@ pub struct ApiContext {
     pub config: AppConfig,
     pub app: Router,
     pub db: DbPool,
-    /// `None` while sign-in is disabled for local development.
-    pub auth: Option<RsAuth>,
+    pub auth: RsAuth,
 }
 
 impl ApiContext {
@@ -32,24 +31,19 @@ impl ApiContext {
             level: config.log_level,
         })?;
 
-        let settings = if config.auth_disabled {
-            None
-        } else {
-            Some(auth_config(&std::env::vars().collect())?)
-        };
-
+        let settings = auth_config(&std::env::vars().collect())?;
+        if !config.environment.is_local() && settings.trusted_proxies().is_empty() {
+            tracing::warn!(
+                "api.auth.proxy.unconfigured Behind a reverse proxy, sign-in limits are shared. Configure AUTH_TRUSTED_PROXIES and overwrite X-Forwarded-For at the proxy."
+            );
+        }
         let db = chisel_database::create_pool(&config.db);
         migrate::prepare(&db, config.auto_migrate).await?;
-        let auth = match settings {
-            Some(settings) => Some(
-                RsAuth::builder()
-                    .pool(db.clone())
-                    .config(settings)
-                    .build()
-                    .await?,
-            ),
-            None => None,
-        };
+        let auth = RsAuth::builder()
+            .pool(db.clone())
+            .config(settings)
+            .build()
+            .await?;
         let app = create_app(AppDependencies {
             config: config.clone(),
             db: db.clone(),
@@ -77,15 +71,7 @@ pub async fn purge(auth: RsAuth) {
 }
 
 fn auth_config(vars: &HashMap<String, String>) -> Result<AuthConfig, BoxError> {
-    let mut vars = vars.clone();
-    vars.entry("AUTH_VAULT".to_owned())
-        .or_insert_with(|| "true".to_owned());
-    let settings = AuthConfig::parse_with(&vars, &["AUTH_DISABLED"])?;
-    // Without vaults the server cannot tell which accounts are encrypted, and would take their
-    // plaintext.
-    if !settings.vault() {
-        return Err("api.config.env.invalid AUTH_VAULT".into());
-    }
+    let settings = AuthConfig::parse(vars)?;
     // The provider would otherwise write the first administrator token to the log.
     if settings.setup_token().is_none() {
         return Err("api.config.env.invalid AUTH_SETUP_TOKEN".into());
@@ -134,7 +120,6 @@ mod tests {
                 "AUTH_PUBLIC_URL".to_owned(),
                 "https://chisel.example.com".to_owned(),
             ),
-            ("AUTH_DISABLED".to_owned(), "false".to_owned()),
         ]);
         assert_eq!(
             auth_config(&settings).unwrap_err().to_string(),
@@ -148,11 +133,42 @@ mod tests {
             "AUTH_ENCRYPTION_KEY".to_owned(),
             "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc".to_owned(),
         );
-        assert!(auth_config(&settings).unwrap().vault());
-        settings.insert("AUTH_VAULT".to_owned(), "false".to_owned());
-        assert_eq!(
-            auth_config(&settings).unwrap_err().to_string(),
-            "api.config.env.invalid AUTH_VAULT"
-        );
+        assert!(auth_config(&settings).is_ok());
+        for retired in ["AUTH_DISABLED", "AUTH_VAULT"] {
+            let mut vars = settings.clone();
+            vars.insert(retired.to_owned(), "true".to_owned());
+            assert!(auth_config(&vars).is_err());
+        }
+    }
+
+    #[test]
+    fn proxy_preserves_distinct_client_addresses_for_sign_in_limits() {
+        let config = auth_config(&HashMap::from([
+            (
+                "AUTH_OPAQUE_SETUP".to_owned(),
+                rsauth::opaque::generate_setup(),
+            ),
+            (
+                "AUTH_SETUP_TOKEN".to_owned(),
+                "test-admin-setup-token".to_owned(),
+            ),
+            (
+                "AUTH_PUBLIC_URL".to_owned(),
+                "https://chisel.example.com".to_owned(),
+            ),
+            (
+                "AUTH_ENCRYPTION_KEY".to_owned(),
+                "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc".to_owned(),
+            ),
+            ("AUTH_TRUSTED_PROXIES".to_owned(), "192.0.2.10".to_owned()),
+        ]))
+        .unwrap();
+        let proxy = Some("192.0.2.10".parse().unwrap());
+        for client in ["198.51.100.1", "198.51.100.2"] {
+            assert_eq!(
+                rsauth::client_ip(proxy, [client], config.trusted_proxies()),
+                Some(client.parse().unwrap())
+            );
+        }
     }
 }

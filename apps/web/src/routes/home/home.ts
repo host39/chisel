@@ -1,5 +1,5 @@
 import type { Camera, HomeOption, PhotoResponse, ProjectResponse } from "@chisel/contracts";
-import type { Purpose } from "@web/api/routes/photos";
+import type { Purpose } from "@web/homes";
 import { createContext, useContext } from "react";
 
 /** One open home. Every page of the home shares it, so moving between them loads nothing twice. */

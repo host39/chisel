@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/api", "packages/*"]
+members = ["apps/api", "apps/copilot", "packages/*"]
 # The Tauri apps and `packages/native` are their own workspace (`packages/native/README.md`).
 exclude = ["apps/apk", "apps/dca", "packages/native"]
 
@@ -21,6 +21,11 @@ chisel-middleware = { path = "packages/middleware" }
 chisel-render = { path = "packages/render" }
 
 # External crates
+copilot-plugin = { git = "https://github.com/host39/copilot", rev = "476c9d5211aa70d998841d917f148b340cb53f2f" }
+getrandom-legacy = { package = "getrandom", version = "0.2.17", default-features = false }
+http = "1.5.0"
+jiff = { version = "0.2.46", default-features = false }
+zeroize = "1.9.2"
 async-trait = "0.1.92"
 axum = "0.8.9"
 base64 = "0.23.1"
@@ -32,8 +37,8 @@ hyper = "1.13.0"
 hyper-util = "0.1.21"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart"] }
-rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "464cad149e5474587b33d5fb9c17f8f2bb41eddb", default-features = false }
-rsauth-vault-wasm = { git = "https://github.com/atb00ker/rsauth", rev = "464cad149e5474587b33d5fb9c17f8f2bb41eddb" }
+rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "869c17af48f82d5482ba1bfd1139449cb515ccf0", default-features = false }
+rsauth-vault-wasm = { git = "https://github.com/atb00ker/rsauth", rev = "869c17af48f82d5482ba1bfd1139449cb515ccf0" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 sqlx = { version = "0.9.1", default-features = false }

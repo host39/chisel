@@ -48,20 +48,18 @@ function vaultAnswer({ vault, retired }, path) {
   return vault ? Response.json({ data: vault }) : refuse(404, "VAULT_MISSING");
 }
 
-/** The routes that sealing and restoring homes use. */
+/** The routes that sealed homes use. */
 const routes = {
-  "GET /encrypted": ({ plain, sealed, ending }) =>
+  "GET /encrypted": ({ sealed, earlier }) =>
     Response.json({
       data: {
-        homes: plain.size && !ending ? [home] : [],
         records: [...sealed].map(([id, { home, kind, version, envelope }]) => ({
           id,
           home,
           kind,
           version,
-          kid: envelope.kid,
+          kid: earlier?.id === id ? earlier.kid : envelope.kid,
         })),
-        ending,
       },
     }),
   "POST /encrypted/ai": ({ edit }) => Response.json({ data: edit }),
@@ -80,48 +78,33 @@ const routes = {
     sealed.set(id, { ...body, version: body.version + 1, file });
     return done();
   },
-  "GET /encrypted/plain": ({ plain }) =>
-    plain.size ? list([...plain].map(([id, copy]) => ({ id, copy }))) : refuse(404, "NOT_FOUND"),
-  "DELETE /encrypted/plain": ({ plain, sealed }) => {
-    if ([...plain.keys()].some((id) => !sealed.has(id)))
-      return refuse(409, "ENCRYPTION_INCOMPLETE");
-    plain.clear();
-    return done();
-  },
-  "PUT /encrypted/plain": ({ plain, files }, id, { copy, file }) => {
-    plain.set(id, copy);
-    if (file) files.set(id, Buffer.from(file, "base64"));
-    return done();
-  },
-  "GET /encrypted/disable": ({ refuses }) =>
-    refuses === "early" ? refuse(409, "ENCRYPTION_INCOMPLETE") : done(),
-  // Says so and keeps the vault and the signed end. A test that means it empties `vault`.
-  "POST /encrypted/disable": (state, _, body) => {
-    state.end = body;
-    return state.refuses ? refuse(409, "ENCRYPTION_INCOMPLETE") : done();
-  },
-  "PUT /encrypted/ending": (state, _, { copied }) => {
-    state.ending = copied ? "copied" : "copying";
-    return done();
-  },
-  "DELETE /encrypted/ending": (state) => {
-    state.ending = null;
-    state.plain.clear();
+  "DELETE /encrypted/records": (state, id, _, query) => {
+    state.beforeDelete?.(id);
+    const record = state.sealed.get(id);
+    if (
+      query.has("version") &&
+      (!record ||
+        record.kind === "home" ||
+        String(record.version) !== query.get("version") ||
+        record.envelope.kid !== query.get("kid"))
+    )
+      return refuse(409, "RECORD_CHANGED");
+    state.sealed.delete(id);
     return done();
   },
 };
 
-function answer(state, method, path, body) {
-  const [, root, area, first, second] = path.split("/");
+function answer(state, method, { pathname: path, searchParams }, body) {
+  const [, root, area, first] = path.split("/");
   if (path.includes("/auth/vault")) return vaultAnswer(state, path);
   if (root === "encrypted")
     return routes[[`${method} /encrypted`, area].filter(Boolean).join("/")](
       state,
-      area === "plain" ? second : first,
-      body
+      first,
+      body,
+      searchParams
     );
-  // Pictures of plaintext homes. A room picture has no photo in its address.
-  return new Response(state.files.get(path.includes(photo) ? photo : view));
+  throw new Error("Unexpected route");
 }
 
 /**
@@ -130,14 +113,9 @@ function answer(state, method, path, body) {
  */
 export function server(cut, late) {
   const state = {
-    plain: new Map(),
-    files: new Map(),
     sealed: new Map(),
-    ending: null,
     vault: null,
     retired: [],
-    end: null,
-    refuses: null,
     count: 0,
     writes: 0,
   };
@@ -146,7 +124,7 @@ export function server(cut, late) {
     if (method !== "GET") state.writes += 1;
     const lost = state.count === cut;
     if (lost && !late) throw new TypeError("lost");
-    const response = answer(state, method, new URL(url).pathname, body && JSON.parse(body));
+    const response = answer(state, method, new URL(url), body && JSON.parse(body));
     if (lost) throw new TypeError("lost");
     return response;
   };

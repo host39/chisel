@@ -11,18 +11,33 @@ import { ApiError } from "@web/api/client";
 import { Panel } from "@web/components/Studio";
 import { useEncryption } from "@web/encryption/context";
 import { RecoveryKey, SecretsForm } from "@web/encryption/SecretsForm";
-import { type Session, slotNames } from "@web/encryption/session";
+import { type Session, slotNames, uncertainReply } from "@web/encryption/session";
 import { keysWork, makeKeySlot } from "@web/encryption/webauthn";
 import { type ReactNode, type SubmitEvent, useEffect, useState } from "react";
 
-type Sheet = "on" | "off" | "replace" | "recovery" | "passphrase" | "key";
+type Sheet = "devices" | "server" | "replace" | "recovery" | "passphrase" | "key";
 
-/** Turns encryption on or off for the whole account, and manages what opens it. */
+/** Changes who can open the account. Every home stays encrypted. */
 export function EncryptionSettings() {
-  const { session, store, restart, turnOff } = useEncryption();
+  const { session, restart } = useEncryption();
   const [sheet, open] = useState<Sheet>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const [, redraw] = useState(0);
   if (!session) return null;
+  const server = session.serverSlot;
+  async function allow(work: Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await apply(work);
+    } catch (reason) {
+      if (session?.grantUncertain) restart();
+      else setError(failure(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
   const changed = () => {
     open(undefined);
     redraw((count) => count + 1);
@@ -32,37 +47,54 @@ export function EncryptionSettings() {
     try {
       await work;
     } catch (error) {
-      if (!(error instanceof TypeError)) throw error;
+      if (!uncertainReply(error) && !session?.closingUnconfirmed) throw error;
     }
     restart();
   }
   return (
     <>
       <div className="row setting">
-        <span>
-          <strong className="block font-medium">End-To-End Encryption</strong>
-          <span className="caption">
-            {store
-              ? "Only your devices can read your homes, plans, photos and options."
-              : "The person who runs this server can read your homes."}
-          </span>
-        </span>
+        <AccessDescription session={session} />
         <button
           type="button"
-          className={store ? "small-btn" : "small-btn accent"}
-          onClick={() => open(store ? "off" : "on")}
+          className="small-btn"
+          onClick={() => {
+            setError("");
+            open(server ? "devices" : "server");
+          }}
         >
-          {store ? "Turn Off" : "Turn On"}
+          Change
         </button>
       </div>
-      {store && <Ways session={session} open={open} changed={changed} />}
-      {sheet === "on" && (
-        <Panel title="Turn On Encryption" close={() => open(undefined)}>
+      {!session.complete && (
+        <p role="status">
+          Some records still need the new key. Check damaged items before continuing.
+        </p>
+      )}
+      {server?.stale && (
+        <div className="setting">
+          <p>The server lost its copy of your key. Restore it with this unlocked device.</p>
+          <button
+            type="button"
+            className="small-btn"
+            disabled={busy}
+            onClick={() => allow(session.repairServer())}
+          >
+            Restore Server Access
+          </button>
+          {error && <p role="alert">{error}</p>}
+        </div>
+      )}
+      {session.header?.slots.some((slot) => slot.kind !== "server") && (
+        <Ways session={session} open={open} changed={changed} />
+      )}
+      {sheet === "devices" && (
+        <Panel title="Only My Devices Can Open It" close={() => open(undefined)}>
           <Consequences />
           <SecretsForm
             session={session}
-            action="Turn On"
-            save={(secrets) => apply(session.create(secrets))}
+            action="Use Only My Devices"
+            save={(secrets) => apply(session.rotate(secrets))}
           />
         </Panel>
       )}
@@ -80,16 +112,23 @@ export function EncryptionSettings() {
           />
         </Panel>
       )}
-      {sheet === "off" && (
-        <Panel title="Turn Off Encryption" close={() => open(undefined)}>
+      {sheet === "server" && (
+        <Panel title="The Server Can Open My Data" close={() => open(undefined)}>
           <div className="grid gap-5">
             <p>
-              Your homes, plans, photos and options are written back without encryption. The person
-              who runs this server can read them after that.
+              This gives the server a copy of your key. The server can read all your saved homes,
+              plans and photos, including after a password reset. Your data stays encrypted in
+              storage. The server may receive the key even if this request fails.
             </p>
-            <button type="button" className="primary justify-self-end" onClick={turnOff}>
-              Turn Off
+            <button
+              type="button"
+              className="primary justify-self-end"
+              disabled={busy}
+              onClick={() => allow(session.allowServer())}
+            >
+              Allow Server Access
             </button>
+            {error && <p role="alert">{error}</p>}
           </div>
         </Panel>
       )}
@@ -100,28 +139,42 @@ export function EncryptionSettings() {
   );
 }
 
+function AccessDescription({ session }: { session: Session }) {
+  const server = session.serverSlot;
+  return (
+    <span>
+      <strong className="block font-medium">
+        {session.grantUncertain
+          ? "Server access is uncertain"
+          : server
+            ? "The server can open my data"
+            : "Only my devices can open it"}
+      </strong>
+      <span className="caption">
+        {session.grantUncertain
+          ? "The server may have your key. Choose Replace The Key below to protect future changes."
+          : server
+            ? "Your data is encrypted. The server can also read it, including after a password reset."
+            : "Only your unlocked devices can read your saved homes."}
+      </span>
+    </span>
+  );
+}
+
 function Consequences() {
   return (
     <div className="mb-6 grid gap-3">
       <p>
-        Your devices encrypt every home before it reaches the server. This covers names, notes,
-        plans, photos, options, conversations and AI photos.
+        Your devices replace the key and encrypt your homes again. This protects future changes. It
+        cannot take back what the server already read or backed up. Previous unlock methods will be
+        replaced.
       </p>
+      <p>AI requests still share the selected content through your server with the provider.</p>
       <p>
         <strong className="font-medium">
-          If you lose every way to open them, your homes are gone. Nobody can bring them back.
+          If you lose every way to open your homes, nobody can bring them back.
         </strong>
       </p>
-      <ul className="grid list-disc gap-1 pl-5">
-        <li>Outside assistants can’t connect to your homes.</li>
-        <li>AI requests stop when you close the page.</li>
-        <li>The AI still sees what you send it. The server passes it on and keeps nothing.</li>
-        <li>
-          The server still sees how many homes, options and photos you have, their size and when
-          they change.
-        </li>
-        <li>Backups the server made before still hold your homes without encryption.</li>
-      </ul>
     </div>
   );
 }
@@ -151,7 +204,7 @@ function Ways({
   const [keys, setKeys] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const slots = session.header?.slots ?? [];
+  const slots = session.header?.slots.filter(({ kind }) => kind !== "server") ?? [];
   const has = (kind: Slot["kind"]) => slots.some((slot) => slot.kind === kind);
   useEffect(() => void keysWork().then(setKeys), []);
 
@@ -227,9 +280,16 @@ function Ways({
             Add Security Key
           </button>
         )}
-        <button type="button" className="small-btn" disabled={busy} onClick={() => open("replace")}>
-          Replace The Key
-        </button>
+        {!session.serverSlot && (
+          <button
+            type="button"
+            className="small-btn"
+            disabled={busy}
+            onClick={() => open("replace")}
+          >
+            Replace The Key
+          </button>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
     </>
@@ -351,7 +411,7 @@ function Passphrase({ session, close, done }: SheetProps) {
 function SecurityKey({ session, close, done }: SheetProps) {
   async function save(form: FormData) {
     const label = String(form.get("label")).trim() || slotNames.security_key;
-    const slots = session.header?.slots ?? [];
+    const slots = session.header?.slots.filter(({ kind }) => kind !== "server") ?? [];
     const slot = await makeKeySlot(session.keys, slots, session.account, label);
     await session.change(() => ({ insert: [slot] }));
     done();

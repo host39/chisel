@@ -1,7 +1,6 @@
 //! Single-level layouts use millimetres. Each room owns the faces of its four walls.
 use crate::{DomainError, DomainResult};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,30 +71,6 @@ impl Design {
         }
         Ok(())
     }
-}
-
-/// A fixed viewpoint inside a room, named by the wall it faces.
-#[derive(Clone, Debug, Deserialize)]
-pub struct Camera {
-    pub room: i32,
-    pub side: String,
-}
-
-pub struct Snapshot {
-    pub id: Uuid,
-    pub parent: Option<Uuid>,
-    pub summary: String,
-    pub design: Design,
-    /// `plan`, `conversation`, `assistant` or `sample`.
-    pub author: String,
-    /// The person's own words when they asked for this change in the conversation.
-    pub request: Option<String>,
-    /// UTC, RFC 3339.
-    pub created: String,
-    /// The person chose to keep this option over the newest one.
-    pub kept: bool,
-    /// Cameras with a saved photograph, newest first.
-    pub views: Vec<Camera>,
 }
 
 fn invalid(message: &str) -> DomainError {
@@ -172,29 +147,6 @@ impl Layout {
         }
         Ok(())
     }
-}
-
-#[async_trait::async_trait]
-pub trait DesignRepository: Send + Sync {
-    async fn designs(&self, project: Uuid) -> DomainResult<Vec<Snapshot>>;
-    async fn proposals(&self, project: Uuid) -> DomainResult<Vec<Snapshot>>;
-    async fn decide(&self, project: Uuid, proposal: &str, accept: bool) -> DomainResult<Snapshot>;
-    async fn propose(
-        &self,
-        project: Uuid,
-        parent: Uuid,
-        summary: &str,
-        design: &Design,
-        request: Option<&str>,
-    ) -> DomainResult<Snapshot>;
-    async fn keep(&self, project: Uuid, option: &str) -> DomainResult<()>;
-    async fn save_design(
-        &self,
-        project: Uuid,
-        parent: Option<Uuid>,
-        summary: &str,
-        design: &Design,
-    ) -> DomainResult<Snapshot>;
 }
 
 #[cfg(test)]
