@@ -22,13 +22,14 @@ Encryption is a switch for a whole account, off by default. It uses the vault of
 - **Changes in steps.** Turning encryption on or off and replacing the key move one record at a time. The old copy stays until the server has checked that every new one arrived. After an interruption the next sign-in continues, on any device.
 
 - **A server that lies.** A device does not take the server's word for these:
-  - Encryption is off, or nobody has to sign in, although an account here was encrypted. It asks the person and sends nothing until then.
+  - Encryption is off, or nobody has to sign in, although an account here was encrypted. Unless this device successfully disabled encryption, Chisel keeps the last known vault and asks for confirmation before opening homes in plaintext. A vault library result of `off` alone cannot grant permission.
   - The key changed or encryption ended, although the server still has the vault from before. The device refuses that vault.
   - There are homes in plaintext or records with an earlier key, although everything was sealed with the current one before. It asks the person whether to leave them out.
   - An AI edit used another photo than the person chose. The next room picture would send that photo, so the edit is refused.
 
 ## Consequences
 
+- A person who turned off encryption on another device must confirm that choice here. This check is independent of the pending [RSAuth update](https://github.com/host39/chisel/issues/70). After the dependency waiting period, update the pinned RSAuth packages together and verify the vault flows again.
 - Losing every way to unlock loses the homes. Neither the server nor its administrator can help.
 - The server still sees the account, how many records it has, which home each belongs to, their kinds, sizes and times, and everything in an AI request while it passes through. The AI provider sees it too.
 - The server delivers the web app, so a person who controls it could deliver a changed one. The Android app contains its own copy.

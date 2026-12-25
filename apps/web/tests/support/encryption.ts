@@ -11,6 +11,6 @@ export {
 } from "@rsauth/vault";
 export { findUnsealed, resealRecords, restoreHomes, sealHomes } from "@web/encryption/convert";
 export { openPart, openPicture, sealPart, sealPicture } from "@web/encryption/records";
-export { sawEncryption } from "@web/encryption/seen";
-export { Session } from "@web/encryption/session";
+export { sawEncryption, seenEpoch } from "@web/encryption/seen";
+export { ConfirmEncryptionOff, Session } from "@web/encryption/session";
 export { Store } from "@web/encryption/store";

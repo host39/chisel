@@ -21,9 +21,9 @@ export default {
       name: "native-no-apps",
       severity: "error",
       comment:
-        "packages/native is shared by the Tauri apps: it must not depend on an app (apps/dap, apps/apk, apps/api)",
+        "packages/native is shared by the Tauri apps: it must not depend on an app (apps/dca, apps/apk, apps/api)",
       from: "chisel-native",
-      to: ["chisel-dap", "chisel-apk", "chisel-api"],
+      to: ["chisel-dca", "chisel-apk", "chisel-api"],
       optional: true,
     },
     {

@@ -169,7 +169,7 @@ test("a server cannot take back that an account is encrypted", async () => {
   state.vault = vaultOf(next, recovery);
   assert.equal(await new web.Session(account("locked")).check(), "locked");
   state.vault = null;
-  await assert.rejects(new web.Session(account("locked")).check(), { name: "Unproven" });
+  await assert.rejects(new web.Session(account("locked")).check(), web.ConfirmEncryptionOff);
 
   // Unlocked before, and now with another id for the same name.
   state.vault = vaultOf(next, recovery);
@@ -181,12 +181,76 @@ test("a server cannot take back that an account is encrypted", async () => {
   await assert.rejects(first.check(), { name: "Rollback" });
   state.vault = null;
   const second = new web.Session(account("owner", other));
-  await assert.rejects(second.check(), { name: "Unproven" });
+  await assert.rejects(second.check(), web.ConfirmEncryptionOff);
   assert.equal(web.sawEncryption(), true);
 
   // The person says that it is true.
   second.forget();
   assert.equal(await second.check(), "off");
+});
+
+test("turning off elsewhere waits for confirmation and keeps the open vault intact", async () => {
+  const state = server();
+  const recovery = web.newRecoveryKey();
+  const owner = account("elsewhere");
+  const open = new web.Session(owner);
+  state.vault = vaultOf(next, recovery);
+  await open.check();
+  await open.unlock({ kind: "recovery_key", recovery });
+  open.complete = true;
+  const { header, keys } = open;
+  const epoch = web.seenEpoch(owner.username);
+
+  state.vault = null;
+  await assert.rejects(open.check(), web.ConfirmEncryptionOff);
+  assert.equal(open.header, header);
+  assert.equal(open.keys, keys);
+  assert.equal(open.complete, true);
+  assert.equal(web.seenEpoch(owner.username), epoch);
+  await assert.rejects(new web.Session(owner).check(), web.ConfirmEncryptionOff);
+
+  state.vault = header;
+  assert.equal(await open.check(), "unlocked");
+  assert.equal(open.keys, keys);
+  state.vault = null;
+  await assert.rejects(open.check(), web.ConfirmEncryptionOff);
+  open.forget();
+  assert.equal(await open.check(), "off");
+  assert.equal(await new web.Session(owner).check(), "off");
+});
+
+test("only a successful local disable allows plaintext without another prompt", async (t) => {
+  const state = server();
+  const recovery = web.newRecoveryKey();
+  const owner = account("local");
+  const session = new web.Session(owner);
+  state.vault = vaultOf(next, recovery);
+  await session.check();
+  await session.unlock({ kind: "recovery_key", recovery });
+
+  const offline = t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("offline");
+  });
+  await assert.rejects(session.disable(), /offline/);
+  offline.mock.restore();
+  assert.equal(await session.check(), "unlocked");
+  assert.equal(web.seenEpoch(owner.username), state.vault.epoch);
+
+  await session.disable();
+  state.vault = null;
+  assert.equal(await session.check(), "off");
+  assert.equal(await new web.Session(owner).check(), "off");
+});
+
+test("an older tab notices when another tab has seen encryption", async () => {
+  const state = server();
+  const owner = account("tabs");
+  const tab = new web.Session(owner);
+  assert.equal(await tab.check(), "off");
+  state.vault = vaultOf(next, web.newRecoveryKey());
+  assert.equal(await new web.Session(owner).check(), "locked");
+  state.vault = null;
+  await assert.rejects(tab.check(), web.ConfirmEncryptionOff);
 });
 
 test("a server that says that the vault changed cannot keep the earlier one", async () => {
@@ -217,7 +281,7 @@ test("a server that says that the vault changed cannot keep the earlier one", as
   state.vault = vaultOf(old, web.newRecoveryKey(), 4);
   assert.equal(await ended().check(), "locked");
   state.vault = null;
-  await assert.rejects(ended().check(), { name: "Unproven" });
+  await assert.rejects(ended().check(), web.ConfirmEncryptionOff);
 });
 
 test("a device knows when everything was sealed", async () => {

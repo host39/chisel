@@ -52,6 +52,9 @@ export const slotNames = {
   security_key: "Security Key",
 };
 
+/** A device that remembers encryption needs the owner's permission to open plaintext. */
+export class ConfirmEncryptionOff extends Error {}
+
 /** The vault of the signed-in account. Its key stays in memory and is never stored. */
 export class Session {
   header?: Header;
@@ -59,7 +62,7 @@ export class Session {
   offered = false;
   private held?: Keys;
   private seen: number;
-  /** Encryption was turned off here, or elsewhere with proof. */
+  /** This device successfully disabled encryption. */
   private ended: boolean;
 
   constructor(readonly account: Account) {
@@ -68,31 +71,30 @@ export class Session {
     this.ended = seen < 0;
   }
 
-  /**
-   * What the vault means to this device now. Throws `Unproven` when the server says that
-   * encryption is off and cannot prove it.
-   */
+  /** Keep the last known vault and keys until the person confirms a change to plaintext. */
   async check(): Promise<Standing> {
     const header = await readVault();
     this.offered = header !== undefined;
-    this.header = header ?? undefined;
-    // Accounts that never turned encryption on do not load the module.
-    if (!header && !this.held && (this.ended || !this.seen)) return "off";
+    if (!header) {
+      // Another tab may have enabled encryption since this session started.
+      if (this.held || (!this.ended && this.seen) || seenEpoch(this.account.username) > 0)
+        throw new ConfirmEncryptionOff();
+      return "off";
+    }
     await loadVault();
-    const current = header && this.held && keyId(this.held) === header.kid;
-    const retired = header !== undefined && !current ? await retiredKeys() : [];
-    const result = standing(this.held ?? null, this.seen, header ?? null, retired);
-    if (result === "unlocked" && header) this.remember(header);
+    const current = this.held && keyId(this.held) === header.kid;
+    const retired = current ? [] : await retiredKeys();
+    const result = standing(this.held ?? null, this.seen, header, retired);
+    // A library status alone never authorizes switching to plaintext.
+    if (result === "off") throw new ConfirmEncryptionOff();
+    if (result === "unlocked") this.remember(header);
     if (result === "locked") {
       // Another device replaced the key.
+      this.header = header;
       this.held = undefined;
       // Nothing confirmed this vault yet. One is less than any epoch that a key confirms, so this
       // only stops the server from taking back that there is a vault.
       if (!this.seen || this.ended) this.see(this.seen || 1);
-    }
-    if (result === "off") {
-      const last = retired.find(({ kid }) => this.held && kid === keyId(this.held));
-      this.end(last?.epoch ?? this.seen);
     }
     return result;
   }

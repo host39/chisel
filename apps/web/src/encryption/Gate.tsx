@@ -16,7 +16,7 @@ import {
 } from "@web/encryption/convert";
 import { Screen } from "@web/encryption/Screen";
 import { aiNoticeRead, forgetEncryption, saveAiNotice, sawEncryption } from "@web/encryption/seen";
-import { Session } from "@web/encryption/session";
+import { ConfirmEncryptionOff, Session } from "@web/encryption/session";
 import { Store } from "@web/encryption/store";
 import { Unlock } from "@web/encryption/Unlock";
 import { openHomes, plainHomes } from "@web/homes";
@@ -123,11 +123,7 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
         if (answer === "add") unexpected.current = undefined;
         next(result);
       } catch (error) {
-        if (isVaultError(error, "Unproven")) return next({ kind: "unproven" });
-        log("warn", "web.encryption.start.failed", {
-          name: error instanceof Error ? error.name : undefined,
-        });
-        next({ kind: "failed", message: problem(error) });
+        next(failure(error));
       }
     },
     [session, agree]
@@ -207,9 +203,14 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
           turned encryption off on another device, continue. If not, sign out and ask the person who
           runs the server.
         </p>
+        {session && (
+          <button type="button" className="primary" onClick={() => start()}>
+            Check Again
+          </button>
+        )}
         <button
           type="button"
-          className="primary"
+          className="secondary"
           onClick={() => {
             if (session) session.forget();
             else forgetEncryption();
@@ -282,6 +283,15 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
       </button>
     </Screen>
   );
+}
+
+function failure(error: unknown): View {
+  if (error instanceof ConfirmEncryptionOff || isVaultError(error, "Unproven"))
+    return { kind: "unproven" };
+  log("warn", "web.encryption.start.failed", {
+    name: error instanceof Error ? error.name : undefined,
+  });
+  return { kind: "failed", message: problem(error) };
 }
 
 function problem(error: unknown) {
