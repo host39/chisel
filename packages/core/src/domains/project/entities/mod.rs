@@ -59,23 +59,6 @@ impl Project {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn validates_text_before_storage() {
-        for name in [" ", "bad\nname", &"a".repeat(101)] {
-            assert!(ProjectDetails::new(name, "").is_err());
-        }
-        for notes in ["\0", &"x".repeat(4001)] {
-            assert!(ProjectDetails::new("Flat", notes).is_err());
-        }
-        let details = ProjectDetails::new("  ಬೆಂಗಳೂರು  ", "  Balcony\nEast  ").unwrap();
-        assert_eq!(details.name(), "ಬೆಂಗಳೂರು");
-        assert_eq!(details.context(), "Balcony\nEast");
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Purpose {
     Plan,
@@ -104,4 +87,21 @@ impl Purpose {
 pub struct Photo {
     pub id: Uuid,
     pub purpose: Purpose,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn validates_text_before_storage() {
+        for name in [" ", "bad\nname", &"a".repeat(101)] {
+            assert!(ProjectDetails::new(name, "").is_err());
+        }
+        for notes in ["\0", &"x".repeat(4001)] {
+            assert!(ProjectDetails::new("Flat", notes).is_err());
+        }
+        let details = ProjectDetails::new("  ಬೆಂಗಳೂರು  ", "  Balcony\nEast  ").unwrap();
+        assert_eq!(details.name(), "ಬೆಂಗಳೂರು");
+        assert_eq!(details.context(), "Balcony\nEast");
+    }
 }
