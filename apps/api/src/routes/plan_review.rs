@@ -186,7 +186,9 @@ mod tests {
         let db = DbConfig::parse(&Env::load())?;
         let pool = create_pool(&db);
         let projects = ProjectService(SqlxProjects::for_caller(pool, "dev-user")?);
-        let home = projects.create("Review plan", "Private notes").await?;
+        let home = projects
+            .create(None, "Review plan", "Private notes")
+            .await?;
         let id = home.id().to_string();
         let source = projects
             .attach(&id, Purpose::Plan, vec![1, 2, 3])

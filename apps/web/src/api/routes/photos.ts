@@ -9,13 +9,14 @@ const resource = (id: string, photo: string) =>
 export async function listPhotos(id: string, signal: AbortSignal) {
   return (await apiFetch(`${project(id)}/photos`, listResponseSchema(photoSchema), signal)).items;
 }
-export async function addPhoto(id: string, purpose: Purpose, body: Blob) {
+export async function addPhoto(id: string, purpose: Purpose, body: Blob, previous?: string) {
+  const upload = `${project(id)}/uploads/${purpose}`;
   return (
     await apiFetch(
-      `${project(id)}/uploads/${purpose}`,
+      previous ? `${upload}/${encodeURIComponent(previous)}` : upload,
       detailsResponseSchema(photoSchema),
       undefined,
-      { method: "POST", body }
+      { method: previous ? "PUT" : "POST", body }
     )
   ).data;
 }

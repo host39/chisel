@@ -219,7 +219,7 @@ mod tests {
         let db = DbConfig::parse(&Env::load())?;
         let pool = create_pool(&db);
         let projects = ProjectService(SqlxProjects::for_caller(pool, "dev-user")?);
-        let home = projects.create("Pattern test", "").await?;
+        let home = projects.create(None, "Pattern test", "").await?;
         let id = home.id().to_string();
         let design: Design = serde_json::from_value(json!({"source":"vector","layout":{
             "estimated":false,"questions":[],"rooms":[{"name":"Study","x":0,"y":0,"width":4000,"depth":3400,"confidence":95,"openings":[]}]

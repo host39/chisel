@@ -1,3 +1,4 @@
+import { opaqueRegisterStartRequestSchema } from "@rsauth/contracts";
 import { ApiError } from "@web/api/client";
 import { type Account, authenticate, connection, signOut } from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
@@ -48,11 +49,19 @@ export default function SignInGate() {
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const username = String(form.get("username")).trim();
+    if (setup) {
+      const parsed = opaqueRegisterStartRequestSchema.shape.username.safeParse(username);
+      if (!parsed.success) {
+        setMessage(parsed.error.issues[0].message);
+        return;
+      }
+    }
     setBusy(true);
     setMessage("");
     try {
       const signedIn = await authenticate(
-        String(form.get("username")).trim(),
+        username,
         String(form.get("password")),
         setup ? String(form.get("setupToken")).trim() : undefined
       );
@@ -138,10 +147,25 @@ function LoginForm({
   return (
     <form onSubmit={submit} className="grid gap-5">
       <h1 className="display">{setup ? "Set Up Chisel" : "Sign In"}</h1>
-      <label>
-        Username
-        <input className="field" autoComplete="username" name="username" required />
-      </label>
+      <div>
+        <label>
+          Username
+          <input
+            className="field"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            name="username"
+            required
+            aria-describedby={setup ? "username-format" : undefined}
+          />
+        </label>
+        {setup && (
+          <p id="username-format" className="caption">
+            Use 3 to 32 characters from A–Z, 0–9 or underscores.
+          </p>
+        )}
+      </div>
       <label>
         Password
         <input

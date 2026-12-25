@@ -1,5 +1,6 @@
 import type { ChangeDto, HomeOption, PhotoResponse } from "@chisel/contracts";
 import { Photo } from "@web/components/Photo";
+import { useRecipients } from "@web/components/Recipients";
 import { Icon, Panel } from "@web/components/Studio";
 import { useHome } from "@web/routes/home/home";
 import { changeName, wallName } from "@web/routes/home/options";
@@ -117,13 +118,14 @@ function PhotoDetail({
   close: () => void;
 }) {
   const { home, attach, remove, busy } = useHome();
+  const recipients = useRecipients();
   return (
     <Panel title="Your Photo" close={close}>
       <div className="plan-image">
         <Photo project={home.id} id={photo.id} label="Your photo" className="contain-image" />
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        {usable && (
+        {usable && recipients?.chat && recipients.vision && (
           <button
             type="button"
             className="primary accent"
@@ -140,8 +142,7 @@ function PhotoDetail({
           className="secondary"
           disabled={busy}
           onClick={async () => {
-            await remove(photo);
-            close();
+            if (await remove(photo)) close();
           }}
         >
           Remove Photo

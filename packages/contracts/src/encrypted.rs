@@ -65,6 +65,17 @@ pub struct RecordInput {
     pub envelope: EnvelopeDto,
     /// The sealed picture of a photo or a view, as base64.
     pub file: Option<String>,
+    /// An existing photo of the same home to retire with this new photo.
+    #[cfg_attr(test, ts(optional))]
+    pub replaces: Option<PhotoReplacement>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct PhotoReplacement {
+    pub id: String,
+    pub version: i32,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

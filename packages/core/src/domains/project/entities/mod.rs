@@ -26,12 +26,33 @@ impl ProjectDetails {
             context: context.trim().to_owned(),
         })
     }
+    /// Keeps a separately saved field and refuses conflicting edits to the same field.
+    pub fn reconcile(&self, submitted: Self, original: &Self) -> DomainResult<Self> {
+        Ok(Self {
+            name: reconcile_field(&self.name, submitted.name, &original.name)?,
+            context: reconcile_field(&self.context, submitted.context, &original.context)?,
+        })
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
     pub fn context(&self) -> &str {
         &self.context
     }
+}
+
+fn reconcile_field(current: &str, submitted: String, original: &str) -> DomainResult<String> {
+    if submitted == original {
+        return Ok(current.to_owned());
+    }
+    if current == original || current == submitted {
+        return Ok(submitted);
+    }
+    Err(DomainError::business_rule(
+        "These details changed in another window. Copy your edits, then reload to see the saved details.",
+        "PROJECT_CHANGED",
+    ))
 }
 
 #[derive(Debug)]

@@ -18,7 +18,7 @@ pub use crate::error::ErrorResponse;
 pub use crate::health::{HealthResponse, ReadyResponse, RootResponse};
 pub mod project;
 pub use crate::project::PhotoResponse;
-pub use crate::project::{ProjectInput, ProjectResponse};
+pub use crate::project::{ProjectCreate, ProjectInput, ProjectResponse, ProjectUpdate};
 pub mod design;
 pub use crate::design::{CameraDto, LayoutDto, MarkResponse, OpeningDto, OptionResponse, RoomDto};
 pub use crate::design::{ChangeDto, EditRequest};

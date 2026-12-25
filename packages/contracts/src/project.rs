@@ -11,6 +11,26 @@ pub struct ProjectInput {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct ProjectCreate {
+    pub name: String,
+    pub context: String,
+    #[cfg_attr(test, ts(optional))]
+    pub id: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct ProjectUpdate {
+    pub name: String,
+    pub context: String,
+    #[cfg_attr(test, ts(optional))]
+    pub original: Option<ProjectInput>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ProjectResponse {
     pub archived: bool,
     pub id: String,

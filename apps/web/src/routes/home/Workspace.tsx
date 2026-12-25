@@ -104,10 +104,9 @@ function Opened({ home }: { home: ProjectResponse }) {
     try {
       // Read the new file first, so that a broken one never costs the old photo.
       const content = await prepare(file, purpose);
-      if (replaced && !(await remove(replaced))) return;
-      setBusy(true);
-      const photo = await homeApi().addPhoto(home.id, purpose, content);
-      setFiles((previous) => [photo, ...previous]);
+      if (replaced && !window.confirm("Replace this floor plan?")) return;
+      const photo = await homeApi().addPhoto(home.id, purpose, content, replaced?.id);
+      setFiles((previous) => [photo, ...previous.filter(({ id }) => id !== replaced?.id)]);
       return photo;
     } catch (reason) {
       setError(uploadError(reason, purpose));

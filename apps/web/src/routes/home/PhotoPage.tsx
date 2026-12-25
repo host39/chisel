@@ -17,7 +17,7 @@ import {
   wallName,
 } from "@web/routes/home/options";
 import { needsReview } from "@web/routes/home/planNotes";
-import { hasPhoto, readCamera, sides, useViews } from "@web/routes/home/views";
+import { hasPhoto, readCamera, sides, useViews, type View } from "@web/routes/home/views";
 import path from "@web/routes/path";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
@@ -46,7 +46,9 @@ function origin(option: HomeOption, index: number, options: HomeOption[]) {
 
 function Spot({ option, room, side }: { option: HomeOption } & ReturnType<typeof readCamera>) {
   const { home, options, choose, select, write } = useHome();
-  const image = useRecipients()?.image;
+  const recipients = useRecipients();
+  const image = recipients?.image;
+  const canEdit = !!recipients?.chat;
   const navigate = useNavigate();
   const [plain, showPlain] = useState(false);
   const camera = { room, side };
@@ -54,7 +56,6 @@ function Spot({ option, room, side }: { option: HomeOption } & ReturnType<typeof
   const view = items[0];
   const place = option.layout.rooms[room];
   const letter = optionLetter(option, options);
-  const other = counterpart(option, options);
   // The home opens again with what this photo shows.
   useEffect(() => choose(option.id), [choose, option.id]);
   const marks = view?.marks ?? [];
@@ -77,19 +78,20 @@ function Spot({ option, room, side }: { option: HomeOption } & ReturnType<typeof
         {view && (
           <div className="frame">
             <img src={view.url} alt={`${place.name} facing ${side}, Option ${letter}`} />
-            {marks.map((mark) => (
-              <button
-                key={mark.change}
-                type="button"
-                className="map-pin"
-                style={{ left: `${mark.pin[0] / 10}%`, top: `${mark.pin[1] / 10}%` }}
-                aria-label={`Change ${changeName(option.changes[mark.change])}`}
-                title={changeName(option.changes[mark.change])}
-                onClick={() => change(mark.change)}
-              >
-                {mark.change + 1}
-              </button>
-            ))}
+            {canEdit &&
+              marks.map((mark) => (
+                <button
+                  key={mark.change}
+                  type="button"
+                  className="map-pin"
+                  style={{ left: `${mark.pin[0] / 10}%`, top: `${mark.pin[1] / 10}%` }}
+                  aria-label={`Change ${changeName(option.changes[mark.change])}`}
+                  title={changeName(option.changes[mark.change])}
+                  onClick={() => change(mark.change)}
+                >
+                  {mark.change + 1}
+                </button>
+              ))}
           </div>
         )}
         {!view && !failed && <p role="status">Preparing the photo…</p>}
@@ -110,61 +112,20 @@ function Spot({ option, room, side }: { option: HomeOption } & ReturnType<typeof
               ? `${names.slice(0, 4).join(", ")}${names.length > 4 ? " and more" : ""}.`
               : "Nothing has changed in this view yet."}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {other && (
-              <Link
-                className="small-btn accent"
-                to={path.compare(home.id, inOrder(option, other, options), camera)}
-              >
-                <Icon name="compare" size={14} /> Compare With {optionLetter(other, options)}
-              </Link>
-            )}
-            <button type="button" className="small-btn" onClick={() => ask("")}>
-              <Icon name="spark" size={14} /> New Look
-            </button>
-            {view && (
-              <a
-                className="small-btn"
-                href={view.url}
-                download={`${home.name} ${place.name} Option ${letter}.png`}
-                aria-label="Download"
-                title="Download"
-              >
-                <Icon name="download" size={15} />
-              </a>
-            )}
-          </div>
+          <PhotoActions
+            option={option}
+            camera={camera}
+            view={view}
+            downloadName={`${home.name} ${place.name} Option ${letter}.png`}
+            newLook={() => ask("")}
+          />
           <MakePhoto shown={[option]} camera={camera} />
         </div>
       </section>
       <aside className="photo-facts" aria-label="In this photo">
         <Navigation />
         <h2 className="home-title">In This Photo</h2>
-        <p className="caption mb-3">Tap a number to change that thing.</p>
-        {marks.map((mark) => {
-          const item = option.changes[mark.change];
-          const from = origin(option, mark.change, options);
-          return (
-            <button
-              key={mark.change}
-              type="button"
-              className="fact"
-              onClick={() => change(mark.change)}
-            >
-              <span className="badge">{mark.change + 1}</span>
-              <span className="thumbnail">
-                <Swatch change={item} />
-              </span>
-              <span className="min-w-0">
-                <strong className="block">{changeName(item)}</strong>
-                <span className="caption">
-                  {wallName(item)}
-                  {from.id !== option.id && ` · Kept from Option ${optionLetter(from, options)}`}
-                </span>
-              </span>
-            </button>
-          );
-        })}
+        <PhotoChanges option={option} marks={marks} edit={canEdit ? change : undefined} />
         {view && !marks.length && <p className="setting">Only the room itself.</p>}
         <h3 className="eyebrow text-muted mt-6 mb-2">Where It Was Taken</h3>
         <div className="h-44">
@@ -220,5 +181,94 @@ function Spot({ option, room, side }: { option: HomeOption } & ReturnType<typeof
         <Disclaimer />
       </aside>
     </div>
+  );
+}
+
+function PhotoActions({
+  option,
+  camera,
+  view,
+  downloadName,
+  newLook,
+}: {
+  option: HomeOption;
+  camera: ReturnType<typeof readCamera>;
+  view?: View;
+  downloadName: string;
+  newLook: () => void;
+}) {
+  const { home, options } = useHome();
+  const other = counterpart(option, options);
+  const chat = useRecipients()?.chat;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {other && (
+        <Link
+          className="small-btn accent"
+          to={path.compare(home.id, inOrder(option, other, options), camera)}
+        >
+          <Icon name="compare" size={14} /> Compare With {optionLetter(other, options)}
+        </Link>
+      )}
+      {chat && (
+        <button type="button" className="small-btn" onClick={newLook}>
+          <Icon name="spark" size={14} /> New Look
+        </button>
+      )}
+      {view && (
+        <a
+          className="small-btn"
+          href={view.url}
+          download={downloadName}
+          aria-label="Download"
+          title="Download"
+        >
+          <Icon name="download" size={15} />
+        </a>
+      )}
+    </div>
+  );
+}
+
+function PhotoChanges({
+  option,
+  marks,
+  edit,
+}: {
+  option: HomeOption;
+  marks: View["marks"];
+  edit?: (index: number) => void;
+}) {
+  const { options } = useHome();
+  const Fact = edit ? "button" : "div";
+  return (
+    <>
+      {edit && marks.length > 0 && (
+        <p className="caption mb-3">Tap a number to change that thing.</p>
+      )}
+      {marks.map((mark) => {
+        const item = option.changes[mark.change];
+        const from = origin(option, mark.change, options);
+        return (
+          <Fact
+            key={mark.change}
+            className="fact"
+            {...(edit ? { type: "button" as const, onClick: () => edit(mark.change) } : {})}
+          >
+            <span className="badge">{mark.change + 1}</span>
+            <span className="thumbnail">
+              <Swatch change={item} />
+            </span>
+            <span className="min-w-0">
+              <strong className="block">{changeName(item)}</strong>
+              <span className="caption">
+                {wallName(item)}
+                {from.id !== option.id && ` · Kept from Option ${optionLetter(from, options)}`}
+              </span>
+            </span>
+          </Fact>
+        );
+      })}
+    </>
   );
 }

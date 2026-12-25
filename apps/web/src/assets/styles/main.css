@@ -211,6 +211,7 @@ summary::-webkit-details-marker {display:none}
 .tries {display:grid;gap:.4rem;margin-top:.5rem}
 /* Cards rise over the home instead of pushing the page down. */
 .dock {grid-area:dock;align-self:end;display:grid;gap:.6rem;z-index:2;margin-top:-14rem}
+.dock:has(>.conversation-off:only-child) {margin-top:0}
 .composer {display:grid;gap:.6rem}
 .card {background:white;padding:.8rem 1rem;box-shadow:0 5px 18px #22201d1a}
 .card.notice {margin:0}
@@ -288,14 +289,14 @@ summary::-webkit-details-marker {display:none}
 .photo-facts .topbar>a {display:none}
 .photo-facts h2 {font-size:2rem}
 .fact {display:flex;gap:.75rem;align-items:center;width:100%;padding:.6rem 0;border-top:1px solid var(--color-rule);text-align:left}
-.fact:hover {background:#ffffff80}
+.fact:is(button):hover {background:#ffffff80}
 
 /* Compare */
 .compare-heading {display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:1rem;margin:1.8rem 0 1.4rem}
 .compare-heading .display {font-size:clamp(2.1rem,3.3vw,3rem)}
 .pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}
-.pair .frame,.slide {aspect-ratio:4/3;max-height:calc(100svh - 21rem);width:100%;background:#d8d3ca}
-.slide {position:relative;overflow:hidden;max-width:calc((100svh - 21rem)*1.333);margin:auto}
+.pair .frame,.slide {aspect-ratio:4/3;max-height:max(16rem,calc(100svh - 21rem));width:100%;background:#d8d3ca}
+.slide {position:relative;overflow:hidden;max-width:max(21.33rem,calc((100svh - 21rem)*1.333));margin:auto}
 .slide .frame {position:absolute;inset:0}
 .slide input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize}
 .slide:has(input:focus-visible) {outline:2px solid var(--color-accent);outline-offset:3px}
@@ -352,6 +353,8 @@ progress,input[type=radio] {accent-color:var(--color-accent)}
   .studio :is(.swatch,.memo) {width:8.5rem;flex:none;margin:0}
   .studio .memo {font-size:1.1rem;max-height:11rem;overflow:auto}
   .dock {position:fixed;inset:auto 0 0;margin:0;padding:.6rem .75rem max(.75rem,env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--color-paper) 1.2rem);max-height:70dvh;overflow:auto}
+  .dock:has(>.conversation-off:only-child) {position:static;order:4;align-self:stretch;padding:0;background:none}
+  .studio:has(.dock>.conversation-off:only-child) {padding-bottom:0}
   .recipient {padding-inline:.6rem}
   .placement {order:-1;align-self:stretch;background:none;box-shadow:none;padding:0}
   .placing :is(.options,.view-tools,.dock .composer) {display:none}
@@ -359,9 +362,11 @@ progress,input[type=radio] {accent-color:var(--color-accent)}
   .placing {padding-bottom:5rem}
   .placement-actions,.plan-actions {position:fixed;inset:auto 0 0;z-index:4;margin:0;padding:.75rem 1.25rem max(1rem,env(safe-area-inset-bottom));background:var(--color-paper);flex-wrap:nowrap}
   .placement-actions {flex-direction:row-reverse}
+  .plan-actions {flex-wrap:wrap}
   :is(.placement-actions,.plan-actions)>* {flex:1;padding-inline:.5rem}
+  .plan-actions>* {flex-basis:8rem}
   .intake {grid-template-columns:minmax(0,1fr)}
-  .plan-table {display:flex;flex-direction:column;align-items:stretch;gap:1rem;margin-top:.5rem;padding-bottom:5rem}
+  .plan-table {display:flex;flex-direction:column;align-items:stretch;gap:1rem;margin-top:.5rem;padding-bottom:8rem}
   .becomes {order:1;padding:0}
   .becomes>.eyebrow {display:none}
   .stickies {order:2;margin:0;padding:.4rem;max-height:none;overflow:visible}
@@ -372,7 +377,6 @@ progress,input[type=radio] {accent-color:var(--color-accent)}
   .facts {display:none}
   .paper {order:3;height:20rem;transform:none}
   .plan-actions .skip {display:flex}
-  .plan-actions .replace {display:none}
   .plan-actions:has(.skip) .guesses {display:none}
   .photo-page {display:block}
   .picture {position:static;display:block;height:auto;background:var(--color-ink)}

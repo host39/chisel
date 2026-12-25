@@ -1,7 +1,8 @@
 import {
   detailsResponseSchema,
   listResponseSchema,
-  type ProjectInput,
+  type ProjectCreate,
+  type ProjectUpdate,
   projectSchema,
 } from "@chisel/contracts";
 import { apiFetch } from "@web/api/client";
@@ -16,10 +17,10 @@ export function listProjects(signal?: AbortSignal) {
 export function getProject(id: string, signal?: AbortSignal) {
   return apiFetch(path(id), details, signal);
 }
-export function createProject(body: ProjectInput) {
+export function createProject(body: ProjectCreate) {
   return apiFetch(API.projects, details, undefined, { method: "POST", body });
 }
-export function updateProject(id: string, body: ProjectInput) {
+export function updateProject(id: string, body: ProjectUpdate) {
   return apiFetch(path(id), details, undefined, { method: "PUT", body });
 }
 export function deleteProject(id: string) {

@@ -17,12 +17,31 @@ impl<R: ProjectRepository> ProjectService<R> {
             .await?
             .ok_or_else(|| DomainError::not_found("Project", id))
     }
-    pub async fn create(&self, name: &str, context: &str) -> DomainResult<Project> {
-        self.0.create(ProjectDetails::new(name, context)?).await
-    }
-    pub async fn update(&self, id: &str, name: &str, context: &str) -> DomainResult<Project> {
+    pub async fn create(
+        &self,
+        id: Option<&str>,
+        name: &str,
+        context: &str,
+    ) -> DomainResult<Project> {
         self.0
-            .update(key(id)?, ProjectDetails::new(name, context)?)
+            .create(
+                id.map(key).transpose()?,
+                ProjectDetails::new(name, context)?,
+            )
+            .await
+    }
+    pub async fn update(
+        &self,
+        id: &str,
+        name: &str,
+        context: &str,
+        original: Option<(&str, &str)>,
+    ) -> DomainResult<Project> {
+        let original = original
+            .map(|(name, context)| ProjectDetails::new(name, context))
+            .transpose()?;
+        self.0
+            .update(key(id)?, ProjectDetails::new(name, context)?, original)
             .await?
             .ok_or_else(|| DomainError::not_found("Project", id))
     }
@@ -46,6 +65,15 @@ fn photo_key(id: &str) -> DomainResult<Uuid> {
     Uuid::parse_str(id)
         .map_err(|_| DomainError::validation("Invalid photo ID.").with_field("photo"))
 }
+fn check_photo(content: &[u8]) -> DomainResult<()> {
+    if content.is_empty() || content.len() > 12 * 1024 * 1024 {
+        return Err(DomainError::validation(
+            "The processed image must fit within 12 MiB.",
+        ));
+    }
+    Ok(())
+}
+
 impl<R: ProjectRepository + PhotoRepository> ProjectService<R> {
     pub async fn photos(&self, project: &str) -> DomainResult<Vec<Photo>> {
         let home = self.get(project).await?;
@@ -57,16 +85,25 @@ impl<R: ProjectRepository + PhotoRepository> ProjectService<R> {
         purpose: Purpose,
         content: Vec<u8>,
     ) -> DomainResult<Photo> {
-        if content.is_empty() || content.len() > 12 * 1024 * 1024 {
-            return Err(DomainError::validation(
-                "The processed image must fit within 12 MiB.",
-            ));
-        }
+        check_photo(&content)?;
         self.0
             .attach(key(project)?, purpose, content)
             .await?
             .ok_or_else(|| DomainError::not_found("Project", project))
     }
+    pub async fn replace_plan(
+        &self,
+        project: &str,
+        previous: &str,
+        content: Vec<u8>,
+    ) -> DomainResult<Photo> {
+        check_photo(&content)?;
+        self.0
+            .replace_plan(key(project)?, photo_key(previous)?, content)
+            .await?
+            .ok_or_else(|| DomainError::not_found("Floor plan", previous))
+    }
+
     pub async fn content(&self, project: &str, id: &str) -> DomainResult<Vec<u8>> {
         self.0
             .content(key(project)?, photo_key(id)?)

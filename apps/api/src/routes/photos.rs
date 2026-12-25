@@ -19,6 +19,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list))
         .routes(routes!(upload))
+        .routes(routes!(replace_plan))
         .routes(routes!(read, remove))
         .layer(DefaultBodyLimit::max(MAX_BYTES))
 }
@@ -78,6 +79,28 @@ async fn upload(
         }),
     ))
 }
+#[utoipa::path(
+    put, path = "/projects/{id}/uploads/plan/{previous}", tag = "photos",
+    params(("id" = String, Path), ("previous" = String, Path)),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses((status = 200, body = DetailsResponse<PhotoResponse>), (status = 400, body = ErrorResponse),
+        (status = 404, body = ErrorResponse), (status = 413, body = ErrorResponse))
+)]
+async fn replace_plan(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserId>,
+    PathParams((id, previous)): PathParams<(String, String)>,
+    RawBody(body): RawBody,
+) -> Result<Json<DetailsResponse<PhotoResponse>>, HttpError> {
+    let projects = service(state, user)?;
+    projects.get(&id).await?;
+    let bytes = clean(body).await?;
+    let photo = projects.replace_plan(&id, &previous, bytes).await?;
+    Ok(Json(DetailsResponse {
+        data: response(photo),
+    }))
+}
+
 #[utoipa::path(get,path="/projects/{id}/photos/{photo}",tag="photos",params(("id"=String,Path),("photo"=String,Path)),responses((status=200,body=Vec<u8>,content_type="image/jpeg"),(status=404,body=ErrorResponse)))]
 async fn read(
     State(state): State<AppState>,

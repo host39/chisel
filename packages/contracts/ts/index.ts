@@ -68,10 +68,13 @@ export const aiCapabilitiesSchema = detailsResponseSchema(
   }) satisfies z.ZodType<AiCapabilities>
 );
 
+import type { ProjectCreate } from "@contracts/generated/ProjectCreate";
 import type { ProjectInput } from "@contracts/generated/ProjectInput";
 import type { ProjectResponse } from "@contracts/generated/ProjectResponse";
 
-export type { ProjectInput, ProjectResponse };
+import type { ProjectUpdate } from "@contracts/generated/ProjectUpdate";
+
+export type { ProjectCreate, ProjectInput, ProjectResponse, ProjectUpdate };
 export const projectInputSchema = z.strictObject({
   name: z.string(),
   context: z.string(),
