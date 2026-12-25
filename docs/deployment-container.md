@@ -10,7 +10,7 @@ Build from the repository root after reviewing the embedded SQL in `packages/dat
 docker build -f apps/api/Dockerfile -t chisel-api .
 ```
 
-Create the PostgreSQL database first. Store the [API environment](./env.md) outside the repository, for example in a protected `/etc/chisel/api.env` file. Set `ENVIRONMENT=production`, keep authentication enabled, set [`AUTH_PUBLIC_URL`](./env.md#enable-password-sign-in) to the HTTPS address of the proxy and supply `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Use a hostname reachable from the container. PostgreSQL TLS verification defaults to on in production. For a private CA, mount its certificate read-only and set `DB_SSL_ROOT_CERT` to the path inside the container.
+Create an empty PostgreSQL database first. Read the [pre-1.0 upgrade note](./env.md#authentication) before upgrading an earlier installation. Store the [API environment](./env.md) outside the repository, for example in a protected `/etc/chisel/api.env` file. Set `ENVIRONMENT=production`, supply the [required authentication secrets](./env.md#enable-password-sign-in), set [`AUTH_PUBLIC_URL`](./env.md#enable-password-sign-in) to the HTTPS address of the proxy and supply `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Use a hostname reachable from the container. PostgreSQL TLS verification defaults to on in production. For a private CA, mount its certificate read-only and set `DB_SSL_ROOT_CERT` to the path inside the container.
 
 For a reverse proxy running on the host, publish the HTTP port on loopback.
 
@@ -23,7 +23,19 @@ curl --fail http://127.0.0.1:3000/health/ready
 
 Run the probe once the server logs `api.server.listening`. Terminate TLS at the proxy and forward requests to `http://127.0.0.1:3000`. For a proxy in Docker, use a shared private network and forward to `http://chisel-api:3000` without publishing the port. Keep the API off the public network.
 
-The server closes a connection that has not sent its request headers within 10 seconds, holds at most 1,024 connections at once (more wait to be accepted), and answers `408` with `REQUEST_TIMEOUT` when a request, including reading its body, takes longer than 30 seconds (`Limits` in `apps/api/src/helpers/serve.rs`, `REQUEST_TIMEOUT` in `packages/middleware/src/deadline.rs`). Change those values for long uploads or busy servers; the proxy's own timeouts should not be shorter.
+The server closes connections that take longer than 10 seconds to send request headers. It handles up to 1,024 concurrent connections. Ordinary requests have 30 seconds including the upload. Reading and correcting a plan have 90 seconds. Edits and photo generation have 150 seconds. Allow at least these intervals at the proxy. The API returns `408 REQUEST_TIMEOUT` when a request exceeds its deadline. See [server limits](../apps/api/src/helpers/serve.rs) and [request deadlines](../apps/api/src/helpers/request_deadline.rs).
+
+## Client Addresses
+
+Set `AUTH_TRUSTED_PROXIES` to the immediate proxy’s IP address **as seen by Chisel**. For example, use `AUTH_TRUSTED_PROXIES=192.0.2.10` if that is the proxy’s private source address on the API network. A host proxy connecting through a published Docker port may appear as the bridge gateway. Verify the address in your deployment. Restrict access so only the proxy can reach the API over that path. Never trust a shared client network.
+
+At the public edge, **overwrite** `X-Forwarded-For` with the actual client address on every request. For a single Nginx proxy terminating HTTPS directly, put this directive in the location forwarding to Chisel.
+
+```nginx
+proxy_set_header X-Forwarded-For $remote_addr;
+```
+
+With multiple controlled proxies, list each trusted hop and preserve only the chain established by the edge. Restart the API after changing the environment. Without a trusted proxy address or a reliable client header, sign-in failures from multiple visitors count against the proxy’s single rate limit. Leave the setting empty for a direct connection without a proxy. Outside local development the API warns when the setting is empty.
 
 ## Migrations
 

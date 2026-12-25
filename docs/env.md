@@ -1,6 +1,6 @@
 # Environment Variables
 
-`make setup` copies the samples when the targets are missing:
+`make setup` creates missing environment files from the samples. For the API it also uses OpenSSL and the server's OPAQUE generator to create a private setup token, an encryption key and a persistent OPAQUE setup. Keep the resulting file private. Running setup again leaves the file and its secrets untouched.
 
 | App | Sample | Target |
 | --- | --- | --- |
@@ -20,7 +20,6 @@ Invalid or missing variables stop the process with a dotted key and every offend
 | `PORT` | No | `3000` | HTTP port |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error` |
 | `CHISEL_AI_CONFIG` | No | unset | Path to the private [AI connections file](#ai-connections) on the server |
-| `AUTH_DISABLED` | No | `true` for `local`, else `false` | Only local development can bypass [authentication](#authentication) |
 | `CORS_ALLOWED_ORIGINS` | No | none | Comma-separated origins browsers may call from, each exactly as the browser sends it: scheme, host, and a port unless it is the default (`https://app.example.com`, `tauri://localhost`). No wildcards, paths, trailing slashes, or default ports (`:443` for `https`); an entry in another form stops the server at startup. `http://localhost` and `http://127.0.0.1` on any port are always allowed in `local` |
 | `AUTO_MIGRATE` | No | `true` | Apply pending migrations before listening. `false` requires [manually applied migrations](./deployment-container.md#migrations) and only verifies their history |
 | `DB_HOST` | Yes | none | Postgres host |
@@ -79,9 +78,11 @@ Use a complete HTTPS request URL for `endpoint` without credentials, a query str
 
 An unreadable file, invalid configuration or missing referenced key prevents startup. Check the file mount, the protocol for each role and the named variables in the server process. Restart after correcting the problem.
 
+Each chat or vision call can take up to 60 seconds. The API allows 90 seconds to read or correct a plan and 150 seconds for an edit that can include both reference identification and a design proposal. Each image call can take 120 seconds within a 150-second API deadline. Allow these [timeouts at the reverse proxy](./deployment-container.md#build-and-run). The API requests up to 8,192 output tokens using `max_completion_tokens` for OpenAI Chat and `max_tokens` for Anthropic Messages, including any thinking budget. Choose a compatible endpoint and model.
+
 ### Verify the Configuration
 
-Use the protected `GET /ai/capabilities` route to see which roles the server has configured. For a local API with authentication disabled, run `curl --fail http://localhost:3000/ai/capabilities`. With only the example vision role enabled, the response is
+Use the protected `GET /ai/capabilities` route to see which roles the server has configured. Use the same signed-in session as the rest of the app, including in local development. With only the example vision role enabled, the response is
 
 ```json
 {
@@ -97,18 +98,18 @@ The provider display name and model ID are public to clients with access. Use ac
 
 ### Room Photos
 
-Select a room, choose **Take A Photo Here** and pick a direction. The plain picture uses a fixed camera and runs on the server without an AI service. **Make AI Photo** appears when the image role is configured. The text beside it names the recipient and shows the maximum request count before anything is sent. Each missing earlier option may need a separate paid request to establish a consistent comparison. Leaving the page stops subsequent requests. A provider may still finish or charge for an in-flight call.
+Select a room, choose **Take A Photo Here** and pick a direction. The plain picture uses a fixed camera and needs no AI service. **Make AI Photo** appears when the image role is configured. The text beside it names the recipient and shows the maximum request count before anything is sent. Each missing earlier option may need a separate paid request to establish a consistent comparison. Leaving the page stops subsequent requests. A provider may still finish or charge for an in-flight call.
 
-The first request sends a plain render. Later requests send the previous AI photo, the new render, a change mask, the edited object's type, side and color, and its selected reference crop when applicable. Crops may contain sensitive details. The server checks ownership, reference purpose and crop bounds. A missing reference prevents generation. Unchanged views reuse the prior photograph. Project notes and floor plans are excluded from image requests.
+The first request sends a plain render. Later requests send the previous AI photo, the new render, a change mask, the edited object's type, side and color, and its selected reference crop when applicable. Crops may contain sensitive details. The device selects the reference from the unlocked account. The server validates the crop bounds. A missing reference prevents generation. Unchanged views reuse the prior photograph. Project notes and floor plans are excluded from image requests.
 
 | Protocol | Endpoint and response |
 | --- | --- |
 | `openai-images` | Use an image edits endpoint supporting multipart PNG input, multiple images and an alpha mask. It must return a 1024 × 1024 image in `data[0].b64_json`. The server centers the 960 × 720 frame with black margins and removes them after editing. |
 | `openai-chat` | Use an image-capable chat completions endpoint supporting image and text modalities. Return a 4∶3 PNG or JPEG as an inline data URL in the first message's images or content array. For edits, white marks the editable area of the last image. |
 
-The provider has 25 seconds to respond within the server's 30-second request deadline. Responses are limited to 16 MiB. Remote image URLs are never fetched. The server rejects malformed images, unsuitable dimensions and obvious shifts against the plain guide. This edge check is heuristic. It can miss small changes or reject a plausible picture. A failed check leaves the plain render available. Accepted variations blend inward along the mask edge and preserve all outside pixels. Seams, reflections, small details and colors may be inaccurate.
+The image provider has 120 seconds to respond within the server’s 150-second photo request deadline. Responses are limited to 16 MiB. Remote image URLs are never fetched. The server rejects malformed images, unsuitable dimensions and obvious shifts against the plain guide. This edge check is heuristic. It can miss small changes or reject a plausible picture. A failed check leaves the plain render available. Accepted variations blend inward along the mask edge and preserve all outside pixels. Seams, reflections, small details and colors may be inaccurate.
 
-Each approved option, room and direction has one saved PNG in PostgreSQL, alongside the provider, requested model and reported model when available. **Show Saved Photo** retrieves it without a model call, including after a provider change. Removing a reference alone keeps existing generated views. Deleting a project removes its views. Backup retention still applies.
+The device encrypts each saved PNG and seals its provider, requested model and reported model when available before saving them in PostgreSQL. **Show Saved Photo** retrieves it without a model call, including after a provider change. Removing a reference alone keeps existing generated views. Deleting a project removes its views. Backup retention still applies.
 
 ## Migrate and Seed Binaries
 
@@ -128,29 +129,30 @@ The manual commands and `seed` use the database connection settings above. Only 
 
 ## Authentication
 
-Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-in and bearer sessions. In local development, `AUTH_DISABLED=true` skips sign-in, hides the provider routes and gives application handlers the identity `dev-user`. Keep that server private to your development machine. Outside `local`, the server rejects this bypass.
+Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-in and bearer sessions. Every environment requires sign-in. On a fresh local installation, open `apps/api/.env.local` privately and enter its `AUTH_SETUP_TOKEN` in the web app to register the first owner. The setup command never prints the token.
+
+**Pre-1.0 upgrade.** The encrypted-only baseline requires a fresh PostgreSQL database. There is no in-place conversion or automatic removal of old data. Keep the previous database, compatible application version and matching secrets separately if you need continued access. Old databases and backups may contain readable content. For a new installation, move the previous environment file to secure backup storage, configure an empty database, and remove retired `AUTH_DISABLED` and `AUTH_VAULT` settings from your environment. Do not reuse a fresh setup with an existing account database.
 
 ### Enable Password Sign-In
 
-1. Set `AUTH_DISABLED=false`. Run `server generate-auth-setup` once in a private environment, directing stdout into your secret manager. The command uses RSAuth's OPAQUE setup generator. For a source checkout, use `cargo run --quiet -p chisel-api --bin server -- generate-auth-setup`.
-2. Inject that value as `AUTH_OPAQUE_SETUP`, set `AUTH_PUBLIC_URL` to the address clients send API requests to, set `AUTH_ENCRYPTION_KEY` to the output of `openssl rand -base64 32 | tr '+/' '-_'`, and supply a separate, random `AUTH_SETUP_TOKEN` through the server environment. Protect these secrets from logs and source control. Keep the same OPAQUE setup on all instances and across restarts. Store a recovery copy separately from database backups. Replacing it without [RSAuth's rotation procedure](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/integration.md#rotate-the-setup) can lock people out.
+1. For a deployment, run `server generate-auth-setup` once in a private environment, directing stdout into your secret manager. The command uses RSAuth's OPAQUE setup generator. For a source checkout, use `cargo run --quiet -p chisel-api --bin server -- generate-auth-setup`.
+2. Inject that value as `AUTH_OPAQUE_SETUP`, set `AUTH_PUBLIC_URL` to the address clients send API requests to, set `AUTH_ENCRYPTION_KEY` to the output of `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`, and supply a separate, random `AUTH_SETUP_TOKEN` through the server environment. Protect these secrets from logs and source control. Keep the same OPAQUE setup on all instances and across restarts. Store a recovery copy separately from database backups. Replacing it without [RSAuth's rotation procedure](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/integration.md#rotate-the-setup) can lock people out.
 3. Start the server behind HTTPS and check `GET /auth/setup`. When `needsSetup` is true, use an RSAuth-compatible client and the setup token to register the first administrator through `/auth/opaque/register/start` and `/auth/opaque/register/finish`. The client performs the password exchange locally. Only the protocol messages go to the server. Each finish carries a proof made for `AUTH_PUBLIC_URL`.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AUTH_METHODS` | `password` | Password sign-in is the method included in this build |
-| `AUTH_PUBLIC_URL` | Required with authentication | The one origin that every client sends API requests to, such as `https://api.example.com`, without a path. When the web app and the API share an origin, it is the address people open. `http://` works for loopback addresses only. Every sign-in is made for this address, so nobody can sign in at another one, `http://127.0.0.1:3000` instead of `http://localhost:3000` included |
-| `AUTH_OPAQUE_SETUP` | Required with authentication | Persistent server setup for password sign-in |
-| `AUTH_ENCRYPTION_KEY` | Required with authentication | 32 random bytes as base64url. Encrypts display names in the database, so losing it makes them unreadable. Keep a copy apart from database backups |
-| `AUTH_SETUP_TOKEN` | Required with authentication | First administrator registration, at least 16 characters without whitespace. Chisel requires an explicit value to avoid logging a generated secret |
+| `AUTH_PUBLIC_URL` | Required | The one origin that every client sends API requests to, such as `https://api.example.com`, without a path. When the web app and the API share an origin, it is the address people open. `http://` works for loopback addresses only. Every sign-in is made for this address, so nobody can sign in at another one, `http://127.0.0.1:3000` instead of `http://localhost:3000` included |
+| `AUTH_OPAQUE_SETUP` | Required | Persistent server setup for password sign-in |
+| `AUTH_ENCRYPTION_KEY` | Required | 32 random bytes as base64url. Protects display names and server-held vault key copies. Losing it can lose access to entire accounts. Keep a copy apart from database backups |
+| `AUTH_SETUP_TOKEN` | Required | First administrator registration, at least 16 characters without whitespace. Chisel requires an explicit value to avoid logging a generated secret |
 | `AUTH_REGISTRATION` | `off` | Subsequent sign-ups can be disabled, `pending` for administrator approval, or `open` |
-| `AUTH_VAULT` | `true` | Needed for [end-to-end encryption](#end-to-end-encryption). The server does not start with `false`, because it would then accept plaintext from encrypted accounts |
 | `AUTH_LOCKOUT_MAX_MINUTES` | `60` | The longest lock after wrong passwords. A browser that signed in before has a lock of its own |
-| `AUTH_TRUSTED_PROXIES` | Empty | Comma-separated IP addresses or CIDRs of reverse proxies trusted to set `X-Forwarded-For` for rate limits |
+| `AUTH_TRUSTED_PROXIES` | Empty | Comma-separated IP addresses or CIDRs of [trusted reverse proxies](./deployment-container.md#client-addresses). Without this, sign-ins behind a proxy share one address limit |
 
 The server refuses to start with an `AUTH_*` variable that it does not use, such as a setting of another sign-in method, and names it.
 
-Sign in through the provider's `/auth/opaque/login/start` and `/auth/opaque/login/finish` routes. Send the session token in `Authorization: Bearer <token>` for protected requests. `POST /auth/logout` revokes the current session. RSAuth checks the session and account on each request. See the [provider reference](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/reference.md) for session lifetimes, account administration and access limits.
+Sign in through the provider's `/auth/opaque/login/start` and `/auth/opaque/login/finish` routes. Send the session token in `Authorization: Bearer <token>` for protected requests. `POST /auth/logout` revokes the current session. RSAuth checks the session and account on each request. See the [provider reference](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/reference.md) for session lifetimes, account administration and access limits.
 
 Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature in `local`, `/doc` and `/ui` are also public ([OpenAPI](./openapi.md)). RSAuth manages its own public setup and sign-in endpoints and protects its account and administrator routes.
 
@@ -162,21 +164,20 @@ Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature
 
 ### First Sign-In
 
-When password authentication is enabled, open Chisel and use the server setup token to create the first owner. Choose a username and a password of at least 12 characters. The password stays on the client during registration and login. The web client holds the bearer token in memory, so a reload requires signing in again. Sign Out asks the server to revoke the session. Use HTTPS for the web app and its API outside local development.
+Open Chisel and use the server setup token to create the first owner. Choose a username and a password of at least 12 characters. The password stays on the client during registration and login. The web client holds the bearer token in memory, so a reload requires signing in again. Sign Out asks the server to revoke the session. Use HTTPS for the web app and its API outside local development.
 
 ### End-to-End Encryption
 
-A person can turn on encryption for their account under **Settings**. Their devices then encrypt homes, options, photos and pictures before storing them, and the server cannot read them. [ADR-012](./adr/012-end-to-end-encryption.md) lists what the server still sees.
+The client encrypts every home, option, photo and saved view before upload. The database keeps ciphertext alongside identifiers, record types, versions, timestamps and key IDs. A vault reset deletes that vault’s records. Deleting the account also deletes them.
 
-- The app shows a recovery key once and asks for part of it. Losing the password or passphrase, the security keys and the recovery key loses the homes. An administrator cannot restore them.
-- AI requests still need open content. The server passes the photo or layout to the provider and keeps no copy. Turn off request and response body logging in your reverse proxy.
-- Connected assistants cannot reach an encrypted account.
-- Backups and PostgreSQL write-ahead logs made before keep the plaintext until your retention period ends. PostgreSQL can also keep deleted rows on disk until `VACUUM` reuses the space.
+- By default a server slot lets RSAuth open the account for a new sign-in or an authorized job such as a connected assistant. The database alone cannot open the records.
+- In device-only mode the server cannot open the current vault for those jobs. A person who loses all independent unlock and recovery methods cannot recover that data through an administrator. A switch cannot erase content already seen by a server or retained in backups.
+- AI features send the requested photo or layout and relevant notes in readable form to the API and configured provider. These handlers keep no database copy. Disable request and response body logging at the proxy and review the provider's retention policy.
 - Serve the web app over HTTPS and allow WebAssembly in a Content-Security-Policy with `script-src 'self' 'wasm-unsafe-eval'`.
 
 ### Private Images
 
-Each project can hold one floor plan and multiple reference photos. The server accepts JPEG and PNG up to 12 MiB, 8,192 pixels per side and 16 megapixels. It applies orientation, flattens transparency on white and stores a new JPEG in PostgreSQL. That removes embedded location metadata. Visible text, people and addresses remain in the image. Uploading alone sends nothing to an AI provider.
+Images are stored as encrypted files. Local processing may retain embedded metadata, including locations. Remove sensitive metadata and visible identifiers before importing. Uploading alone sends nothing to an AI provider. For an explicit AI request the server normalizes JPEG and PNG inputs in memory before forwarding them.
 
 Budget database and backup space for these images. Removing a home deletes its images in the same transaction. Existing backups retain their own copies until the backup retention period ends.
 
@@ -196,7 +197,5 @@ Omit both reporting settings to leave roles and connection permissions unchanged
 **Before the first run**, check which accounts rely on `PUBLIC` for `CONNECT`. Grant each separate runtime, maintenance or monitoring login explicit access first. For example, a database owner can run `GRANT CONNECT ON DATABASE chisel TO chisel_api` for an existing API account. The migration keeps named grants, explicitly grants the migration and reporting logins access, then revokes `CONNECT` from `PUBLIC` on the configured database. Existing sessions stay connected. Verify with a new connection. Run the command with an account that can administer the database, roles and registered objects. PostgreSQL may separately warn that a database owner lacks permission to revoke access to `pg_sleep` or `pg_terminate_backend`. Ask the cluster administrator to review those function grants.
 
 Cross-database isolation requires every application database in the cluster to restrict connections to named roles. Apply that policy separately on each database. PostgreSQL generally lets everyone connect to a new database through `PUBLIC`. Chisel does not change other databases. Review their connection policies separately, including the maintenance database.
-
-**Upgrading from `readonly`**. Remove the old username override, supply a fresh password and migrate each application database separately. Point reporting clients at their new accounts. Once the clients for this database have switched, a database administrator can run `REVOKE CONNECT ON DATABASE chisel FROM readonly` for the legacy login. Review direct and inherited grants across every application using that shared login. Coordinate retirement of the remaining grants and the shared credential after all consumers have moved. Migration never cleans up legacy grants or drops the old role automatically.
 
 A database-specific role comment identifies the login Chisel created. Keep it intact. If migration reports `database.readonly.unsafe-role`, inspect existing privileges and choose a fresh login. The command refuses to adopt unrelated logins or rotate a role with ownership, elevated attributes, unsafe memberships or privileges in another database. The grants and password change share a transaction. Schema migrations may already have completed if this step fails.

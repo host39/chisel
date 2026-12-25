@@ -16,7 +16,7 @@ See how your own home could look before you spend money on the interior. Start f
 
 The web client and [Android debug app](docs/android.md) share homes, plans and saved options on the same server. Start with a [supported floor plan](docs/product/plan-import.md), turn the home in 3D, take room photos from fixed cameras and compare options side by side. Check dimensions and fixture fit separately.
 
-Operators can [configure model access](docs/env.md#ai-connections) to enable plan reading, reference photos in chat and proposed edits. Each change shows in the home before you save it as an option. A trusted [MCP client](docs/product/assistant.md) can also propose changes.
+Operators can [configure model access](docs/env.md#ai-connections) to enable plan reading, reference photos in chat and proposed edits. Each change shows in the home before you save it as an option. You can also use a trusted [MCP client](docs/product/assistant.md) when your server can open your data, or the [Copilot plugin](docs/copilot.md) on your device in either access mode.
 
 ## Try an Example
 
@@ -55,7 +55,7 @@ make dev
 | `apps/web` | `@chisel/web` | Rsbuild and React Router SPA |
 | `packages/core` | `chisel-core` | Domain entities, services, ports, shared errors and types |
 | `packages/render` | `chisel-render` | Room pictures, change masks and photo cleaning, on the server and on the device |
-| `packages/wasm` | `chisel-wasm` + `@chisel/wasm` | The rules and `chisel-render` as WebAssembly for [encrypted accounts](docs/adr/012-end-to-end-encryption.md) |
+| `packages/wasm` | `chisel-wasm` + `@chisel/wasm` | Shared workspace rules and `chisel-render` as WebAssembly |
 | `packages/database` | `chisel-database` | Postgres pool, env, migrations, seed, sqlx repositories |
 | `packages/middleware` | `chisel-middleware` | CORS, auth guard (real authentication: rsauth, [ADR-005](./docs/adr/005-authentication-with-rsauth.md)), error handler, request id, request logger |
 | `packages/logger` | `chisel-logger` | tracing subscriber (readable locally, JSON elsewhere) |

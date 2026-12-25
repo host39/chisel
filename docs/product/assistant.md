@@ -2,7 +2,7 @@
 
 Connect a trusted local MCP client to the Chisel account whose homes you want to review. The optional stdio bridge signs in to the existing API and handles the session in memory. You never need to copy a bearer token. The bridge makes no model calls. Your client can send tool results to its own model provider, including private notes and images. Check its data policy and tool approvals first.
 
-Assistants cannot use an account with [end-to-end encryption](../adr/012-end-to-end-encryption.md) turned on. The server has nothing it could show them.
+The hosted connector opens saved records only when your [data access setting](../adr/012-end-to-end-encryption.md) allows the server to open them. For **Only my devices**, use the [Chisel plugin for Copilot](../copilot.md) on your device. That plugin also works when the server can open your data.
 
 ## Build the local bridge
 
@@ -13,7 +13,7 @@ pnpm install --frozen-lockfile
 pnpm --filter @chisel/web build:assistant
 ```
 
-The standalone program is `apps/web/assistant/dist/chisel-mcp.cjs`. Rebuild after updating the checkout. Alternatively, extract the `chisel-mcp` artifact from the matching trusted Code Quality run and use its absolute path below. The bridge uses the same RSAuth contracts and OPAQUE password exchange as the web app. It requires a password-only account. Device enrollment, second factors and the local authentication bypass are outside its scope.
+The standalone program is `apps/web/assistant/dist/chisel-mcp.cjs`. Rebuild after updating the checkout. Alternatively, extract the `chisel-mcp` artifact from the matching trusted Code Quality run and use its absolute path below. The bridge uses the same RSAuth contracts and OPAQUE password exchange as the web app. It requires a password-only account. Device enrollment and second factors are outside its scope.
 
 ## Example with Codex CLI and 1Password
 
@@ -40,9 +40,9 @@ A sign-in is made for the `AUTH_PUBLIC_URL` of the server. When the bridge reach
 
 ## Session lifetime
 
-Each process signs in separately. The session has the account's full API permissions. The bridge forwards only MCP messages to `POST /mcp` and keeps the session out of standard output and logs. It attempts sign-out on input closure, SIGINT, SIGTERM and SIGHUP. If the process is killed or sign-out fails, revoke the session through [RSAuth session management](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/reference.md). Restart the connection after expiration. Chisel leaves RSAuth's scoped access tokens off, and the bridge does not take one.
+Each process signs in separately. The session has the account's full API permissions. The bridge forwards only MCP messages to `POST /mcp` and keeps the session out of standard output and logs. It attempts sign-out on input closure, SIGINT, SIGTERM and SIGHUP. If the process is killed or sign-out fails, revoke the session through [RSAuth session management](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/reference.md). Restart the connection after expiration. Chisel leaves RSAuth's scoped access tokens off, and the bridge does not take one.
 
-Chisel also serves stateless Streamable HTTP directly to trusted clients supporting JSON responses and an Authorization header. The local development bypass applies to that endpoint. Never expose a bypass server to the network. A request carrying an Origin header must match an explicit entry in `CORS_ALLOWED_ORIGINS`.
+Chisel also serves stateless Streamable HTTP directly to trusted clients supporting JSON responses and an Authorization header. A request carrying an Origin header must match an explicit entry in `CORS_ALLOWED_ORIGINS`. Each hosted tool job opens the key for the authenticated account and releases it after the job. The server runs one job at a time, with a 15-second deadline, up to 256 records and up to 2 MiB of sealed record text per job. A photographic comparison can additionally load two bounded saved images.
 
 ## Review Workflow
 

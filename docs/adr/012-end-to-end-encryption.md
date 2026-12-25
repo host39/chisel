@@ -2,56 +2,48 @@
 
 ## Status
 
-Accepted
+Accepted. [Issue #94](https://github.com/host39/chisel/issues/94) replaces the original opt-in storage format with encrypted records for every account.
 
 ## Context
 
-Floor plans, room photos and project notes describe a private home. The server stores them, so anyone who can read the database or a backup can read them too. Some people want only their own devices to read them. The [encryption issue](https://github.com/host39/chisel/issues/55) lists what they expect.
-
-The server also does work with this content. It checks designs, cleans photos, draws rooms and sends requests to the AI provider.
+Floor plans, photos and design notes describe a private home. People need to know who can read them. Most people also expect access from a new device, even after resetting a password. Other people want their devices to hold the only keys and accept the risk of losing access.
 
 ## Decision
 
-Encryption is a switch for a whole account, off by default. It uses the vault of [RSAuth](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/adr/023-shared-record-encryption.md) for keys, records and files. Chisel adds no cryptography of its own.
+Use the [RSAuth vault](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/adr/029-server-vault-slot.md) for all accounts. Chisel adds no cryptography of its own.
 
-- **Records.** Every home, option, photo and room picture becomes one sealed record in `encrypted_records`. Its home and version are sealed inside as well, so a record that the server moves or renumbers does not open. Pictures use RSAuth's chunked file format. The app leaves out a record that does not open and says so.
-- **One kind of storage per account.** An encrypted account has no rows in the plaintext tables. The server answers `409` to every request that would write plaintext for it, and to MCP. The plaintext routes stay readable, because a device needs them to seal what the account had before.
-- **Work on the device.** `packages/render` holds the room drawing, the photo cleaning and the change masks. The server uses it directly. `packages/wasm` compiles it and the rules of `packages/core` for the web app, so both kinds of account follow the same rules. The browser loads the modules only for encrypted accounts.
-- **AI requests.** The device opens the plan, photo or layout that one request needs and sends it along. The server passes it to the configured provider, returns the answer and stores and logs nothing. The device seals the answer. The app explains this before the first request, and declining sends nothing. An answer that arrives after the page closes is lost.
-- **Unlocking.** The sign-in password or a separate passphrase opens the homes, and security keys can be added. A recovery key is required. The app shows it once and asks for its last group. The keys stay in memory, so a reload asks for sign-in again.
-- **Changes in steps.** Turning encryption on or off and replacing the key move one record at a time. The old copy stays until the server has checked that every new one arrived. After an interruption the next sign-in continues, on any device. The device signs the end of the key only after the server said that it would accept it.
+### Who Can Open My Data
 
-- **A server that lies.** A device does not take the server's word for these:
-  - Encryption is off, or nobody has to sign in, although an account here was encrypted. Unless this device successfully disabled encryption, Chisel keeps the last known vault and asks for confirmation before opening homes in plaintext. A signed end of the key is no proof either: a server can refuse to end encryption, keep the signed request and show it later. A vault library result of `off` or `ended` alone cannot grant permission.
-  - The key changed or encryption ended, although the server still has the vault from before. The device refuses that vault.
-  - There are homes in plaintext or records with an earlier key, although everything was sealed with the current one before. It asks the person whether to leave them out.
-  - An AI edit used another photo than the person chose. The next room picture would send that photo, so the edit is refused.
+- **The server can open my data** is the default. The first sign-in creates a vault and a sharing key without asking a question. The vault includes a server slot. A fully signed-in device can request the data key through RSAuth and verify the answer against the vault. The server can read saved content, including for authorized jobs and after a password reset.
+- **Only my devices can open it** replaces the data key and sharing key, removes the server slot and requires the person to save a recovery key. They choose the sign-in password or a separate passphrase and can add security keys later. Chisel cannot renew group keys yet, so the switch stops if the account belongs to a sharing group.
+- **Switching back** adds a server slot with the current key. This gives the server access to existing and future records without rewriting them. An unlocked device can also restore a lost server copy while the slot exists.
+
+### Records and Key Changes
+
+Each home, option, photo and room picture has a [sealed record](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/adr/023-shared-record-encryption.md). Its home and version are sealed inside. Pictures use RSAuth's chunked file format. PostgreSQL stores the records and files together. There is no plaintext workspace or conversion route.
+
+After a rotation the device encrypts records again under the new key. The next sign-in can resume interrupted work. Each pass checks the remaining records once. If a record still has the old key or cannot be opened, the app leaves it out and shows the problem. A previously completed account that receives older records again asks before including them.
+
+The browser runs the shared rules, drawing and photo preparation code through WebAssembly. An AI request opens only the required content. The device sends it through the server to the configured provider and encrypts the answer for storage. Declining the first disclosure sends nothing.
+
+### Sign-In and Recovery
+
+The browser remembers verified vault history by API address and the username the person entered. Once it has verified device-only access, it refuses missing or unproven replacements and older vaults. The user can retry or sign out. A fresh device must trust the first vault it sees.
+
+The bearer stays in memory. In secure contexts [RSAuth keeps the data key](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/adr/030-browser-stays-unlocked.md) in IndexedDB under a non-exportable WebCrypto key during the sign-in. Chisel requests deletion at sign-out, session expiration and startup without a session. If deletion fails, the app warns the person. A reload requires signing in again. [Issue #95](https://github.com/host39/chisel/issues/95) tracks sign-in across reloads.
 
 ## Consequences
 
-- A person who turned off encryption on another device must confirm that choice here.
-- Losing every way to unlock loses the homes. Neither the server nor its administrator can help.
-- The server still sees the account, how many records it has, which home each belongs to, their kinds, sizes and times, and everything in an AI request while it passes through. The AI provider sees it too.
-- The server delivers the web app, so a person who controls it could deliver a changed one. The Android app contains its own copy.
-- A device notices an older key, or that the server hides the encryption, only when it has seen the account before. It remembers that by the address of the server and the username until its storage is cleared. In the same way, a page notices an older version of a record only if it has read the newer one.
-- Backups and write-ahead logs from before encryption was turned on keep the plaintext until they expire.
-- The app reads all records of the account into memory, except pictures. Search and lists run on the device.
-- Connected assistants cannot use an encrypted account.
-- Building the web app needs Rust with the `wasm32-unknown-unknown` target and the `wasm-bindgen` CLI (`make tools`).
-- The Android app and pages opened through an IP address offer no security keys, because the platform does not support them there.
+- Device-only access protects future changes. It cannot revoke earlier copies. An offline device learns of a rotation when it next checks the vault.
+- Losing every way to unlock a device-only account loses the homes. A password reset alone cannot recover them.
+- [Server data](../server-data.md) describes visible metadata and the contents disclosed for AI requests. Providers have their own retention policies.
+- A script running in the page can access unlocked content. A compromised web server can deliver a changed app. The Android app bundles its client.
+- Building the web app needs the Rust `wasm32-unknown-unknown` target and matching `wasm-bindgen` CLI. Run `make tools` before `make wasm`.
 
 ## Alternatives Considered
 
 | Alternative | Why rejected |
 | --- | --- |
-| Encrypt single homes | People would have to remember which home is safe, and lists, search and AI requests would need both paths at once |
-| Encrypt the database on the server | The server holds the key, so its administrator and anyone who takes over the server can read everything |
-| Rewrite the drawing and rules in TypeScript | Two versions would drift apart and the same option would look different |
-| Send AI requests from the browser to the provider | The provider key would leave the server, and most providers refuse requests from browsers |
-
-## References
-
-- [RSAuth vault](https://github.com/atb00ker/rsauth/blob/464cad149e5474587b33d5fb9c17f8f2bb41eddb/docs/adr/007-e2ee-vault.md)
-- [ADR-005: Authentication With rsauth](./005-authentication-with-rsauth.md)
-- [ADR-007: Rendering and Room Consistency](./007-rendering-and-room-consistency.md)
-- [ADR-009: AI Edit Loop, Options, and Model Providers](./009-ai-edit-loop-and-providers.md)
+| Separate storage paths for plaintext and encrypted accounts | Every operation needs two implementations and changing access requires copying the whole account |
+| Encrypt single homes | People must remember which home has which protection and search must span multiple policies |
+| Send AI requests from the browser directly | This would expose the provider key to the browser |

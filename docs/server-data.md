@@ -1,46 +1,36 @@
 # Data on the Server
 
-What a Chisel server stores, field by field, and what end-to-end encryption covers ([ADR-012](./adr/012-end-to-end-encryption.md)). This page follows the schema and the code as of December 2026. Accounts, sessions and keys are in [RSAuth's page](https://github.com/atb00ker/rsauth/blob/main/docs/server-data.md).
+Chisel stores every account's home data in PostgreSQL as encrypted records. **By default the server can open them.** Choose **Settings → Who Can Open My Data → Only My Devices Can Open It** to remove server access. The switch protects future changes. It cannot take back copies the server has already read.
 
-Encryption is a switch for the whole account and off by default. Everything, pictures included, is in PostgreSQL.
+[ADR-012](./adr/012-end-to-end-encryption.md) explains the decision. [RSAuth's data inventory](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/server-data.md) covers accounts, sessions and keys.
 
-## Fields
+## Encrypted Content
 
-| Table | Fields | Encryption off | Encryption on |
-| --- | --- | --- | --- |
-| `projects` (homes) | Name, context, archived, kept option, last change | Readable | Encrypted |
-| `photos` | Floor plan or reference photo, its purpose | Readable. The server removes the metadata of the picture | Encrypted |
-| `design_options` | The person's request in their words, summary, author, parent | Readable | Encrypted |
-| `design_options.model` | Rooms with names and sizes, openings, changes to walls and furniture, answers to questions, crops of the plan | Readable | Encrypted |
-| `room_views` | Generated picture, room, side, AI provider, requested and served model | Readable | Encrypted |
+The [database schema](../packages/database/migrations/20261222150000_create_encrypted_records.up.sql) stores the encrypted record in `sealed` and the encrypted picture, if present, in `file`.
 
-An encrypted account has none of these rows. Its data is in `encrypted_records`.
-
-## Fields That Are Never Encrypted
-
-| Field of `encrypted_records` | Why the server needs it | What it tells |
-| --- | --- | --- |
-| Owner, `id`, `kind` | Finds and checks records | How many homes, options, photos and views there are |
-| `home_id` | Loads and deletes a home as a whole | Which records belong to the same home |
-| `version`, times | Refuses a change that is based on an earlier version | When somebody works |
-| `kid`, size of the record and its picture | Refuses content under a replaced key | About how large a picture is |
-
-`encryption_endings` remembers that an account turned encryption off.
-
-## Where End-to-End Encryption Does Not Apply
-
-| Case | Why |
+| Record kind | Encrypted content |
 | --- | --- |
-| Reading a plan, corrections, edits and room views with AI | The model needs the plan, the photos and the request. The device opens them and sends them through the server to the AI provider, also for an encrypted account. The server neither stores nor logs them. The provider has its own rules |
-| MCP clients | They read through the server, which refuses them for an encrypted account |
-| Local mode without accounts (`AUTH_DISABLED`) | There is no account that could have a key. Every row is readable |
-| Sign-in and administration | The server does these before anybody unlocks |
+| Home | Name, context, archive status and the chosen option |
+| Photo | Floor plan or reference picture and its purpose |
+| Option | Request, summary, author, previous option, rooms, dimensions, openings, answers, design changes and crops |
+| View | Picture, room, side, AI provider and model information |
 
-## Leftovers and Copies
+## Visible Metadata
 
-- Turning encryption on deletes the readable rows. Backups and write-ahead logs from before keep them until they expire, and PostgreSQL can keep deleted rows on disk until `VACUUM` reuses the space ([environment variables](./env.md)).
-- The request log has the method, path, status and duration of each request, never a body or query.
+| Fields of `encrypted_records` | What the server learns |
+| --- | --- |
+| `owner_id`, `id`, `kind` | Which account owns each record and how many of each kind it has |
+| `home_id` | Which records belong together |
+| `version`, `created_at`, `updated_at` | When a record changes |
+| `kid` and the lengths of `sealed` and `file` | Which key protects a record and its approximate size |
 
-## Differences From the Design
+## Who Can Read Content
 
-None found.
+- **Server access.** RSAuth keeps a protected copy of the account key while the server slot exists. The running server can open records for authorized work. The server's encryption secret must be protected separately from database backups.
+- **Device-only access.** The server cannot open the new vault for background jobs. An unlocked device encrypts existing records again. Until that finishes, older records may still be readable with a previous key. A password reset cannot recover a lost device-only key.
+- **AI requests.** Even with device-only access, the server and selected provider see the request and the photos, plans or layout needed for it. Chisel passes requests and responses through without persisting their contents in server logs or temporary files. Providers apply their own retention policies.
+- **Signed-in devices.** An unlocked page can read the content. The bearer stays in memory. RSAuth can keep a wrapped data key in browser storage during the session. Sign out on shared devices. A reload requires signing in again.
+
+## Copies and Deletion
+
+Deleting a home removes its related records and files. Earlier database backups and write-ahead logs remain subject to the operator's retention policy. The request log records method, path, status and duration. Operators should also keep request bodies and credentials out of proxy logs.
