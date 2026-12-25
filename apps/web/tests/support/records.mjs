@@ -93,8 +93,13 @@ const routes = {
     if (file) files.set(id, Buffer.from(file, "base64"));
     return done();
   },
-  // Says so and keeps the vault. A test that means it empties `vault`.
-  "POST /encrypted/disable": done,
+  "GET /encrypted/disable": ({ refuses }) =>
+    refuses === "early" ? refuse(409, "ENCRYPTION_INCOMPLETE") : done(),
+  // Says so and keeps the vault and the signed end. A test that means it empties `vault`.
+  "POST /encrypted/disable": (state, _, body) => {
+    state.end = body;
+    return state.refuses ? refuse(409, "ENCRYPTION_INCOMPLETE") : done();
+  },
   "PUT /encrypted/ending": (state, _, { copied }) => {
     state.ending = copied ? "copied" : "copying";
     return done();
@@ -131,10 +136,14 @@ export function server(cut, late) {
     ending: null,
     vault: null,
     retired: [],
+    end: null,
+    refuses: null,
     count: 0,
+    writes: 0,
   };
   globalThis.fetch = async (url, { method = "GET", body } = {}) => {
     state.count += 1;
+    if (method !== "GET") state.writes += 1;
     const lost = state.count === cut;
     if (lost && !late) throw new TypeError("lost");
     const response = answer(state, method, new URL(url).pathname, body && JSON.parse(body));

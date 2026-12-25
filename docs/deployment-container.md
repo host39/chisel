@@ -10,7 +10,7 @@ Build from the repository root after reviewing the embedded SQL in `packages/dat
 docker build -f apps/api/Dockerfile -t chisel-api .
 ```
 
-Create the PostgreSQL database first. Store the [API environment](./env.md) outside the repository, for example in a protected `/etc/chisel/api.env` file. Set `ENVIRONMENT=production`, keep authentication enabled and supply `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Use a hostname reachable from the container. PostgreSQL TLS verification defaults to on in production. For a private CA, mount its certificate read-only and set `DB_SSL_ROOT_CERT` to the path inside the container.
+Create the PostgreSQL database first. Store the [API environment](./env.md) outside the repository, for example in a protected `/etc/chisel/api.env` file. Set `ENVIRONMENT=production`, keep authentication enabled, set [`AUTH_PUBLIC_URL`](./env.md#enable-password-sign-in) to the HTTPS address of the proxy and supply `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Use a hostname reachable from the container. PostgreSQL TLS verification defaults to on in production. For a private CA, mount its certificate read-only and set `DB_SSL_ROOT_CERT` to the path inside the container.
 
 For a reverse proxy running on the host, publish the HTTP port on loopback.
 
@@ -58,6 +58,6 @@ make tools wasm
 PUBLIC_API_URL=https://api.example.com pnpm --filter @chisel/web build
 ```
 
-With no `PUBLIC_API_URL`, serve the web bundle and the API from the same HTTPS origin. Forward `/api/*` to the API and remove the `/api` prefix. For example, `/api/auth/setup` must reach the server as `/auth/setup`. Handle the API prefix before your static site fallback. The [Android app](android.md#connect-to-your-server) takes an API origin and sends requests at its root. If you also use Android, give it an HTTPS API hostname forwarded to the same server.
+With no `PUBLIC_API_URL`, serve the web bundle and the API from the same HTTPS origin. Forward `/api/*` to the API and remove the `/api` prefix. For example, `/api/auth/setup` must reach the server as `/auth/setup`. Handle the API prefix before your static site fallback. The [Android app](android.md#connect-to-your-server) takes an API origin and sends requests at its root. If you also use Android or a [connected assistant](product/assistant.md), give the API an HTTPS hostname of its own and build the web app with that `PUBLIC_API_URL`. All clients have to use the one address in `AUTH_PUBLIC_URL`, or they cannot sign in.
 
 `make tools` installs the WebAssembly target and `wasm-bindgen` for the encryption code. Serve `apps/web/dist` from a static host with a fallback to `index.html` for client-side routes. [pwa.md](pwa.md#serving-it) has the headers that the installed web app needs. Add the web origin (`https://app.example.com`) to the API's `CORS_ALLOWED_ORIGINS`.

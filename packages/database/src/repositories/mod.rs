@@ -7,7 +7,7 @@ mod projects;
 pub use crate::repositories::projects::SqlxProjects;
 mod designs;
 mod encrypted;
-pub use crate::repositories::encrypted::SqlxEncrypted;
+pub use crate::repositories::encrypted::{Account, SqlxEncrypted};
 mod photos;
 mod sample;
 pub use crate::repositories::sample::SampleOption;

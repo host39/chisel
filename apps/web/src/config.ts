@@ -27,5 +27,8 @@ export const API_URL = isAndroidClient
   ? serverOrigin(new URLSearchParams(window.location.search).get("server") ?? "")
   : (configuredApi ?? (import.meta.env.DEV ? localApi : "/api"));
 
+/** The origin of the server that requests go to. Every sign-in is made for it. */
+export const API_ORIGIN = new URL(API_URL, window.location.origin).origin;
+
 // Keep the default namespace so this upgrade retains remembered encryption state.
 export const API_STORAGE_SCOPE = isAndroidClient ? API_URL : (configuredApi ?? localApi);

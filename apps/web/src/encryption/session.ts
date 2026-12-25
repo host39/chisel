@@ -26,6 +26,7 @@ import type { Account } from "@web/api/routes/auth";
 import { clearRecords } from "@web/api/routes/encrypted";
 import {
   changeVault,
+  checkDisable,
   createVault,
   disableVault,
   nextEpoch,
@@ -86,7 +87,7 @@ export class Session {
     const retired = current ? [] : await retiredKeys();
     const result = standing(this.held ?? null, this.seen, header, retired);
     // A library status alone never authorizes switching to plaintext.
-    if (result === "off") throw new ConfirmEncryptionOff();
+    if (["off", "ended"].includes(result)) throw new ConfirmEncryptionOff();
     if (result === "unlocked") this.remember(header);
     if (result === "locked") {
       // Another device replaced the key.
@@ -264,7 +265,8 @@ export class Session {
       this.keys,
       this.vault,
       this.slots(next, secrets),
-      this.epoch
+      this.epoch,
+      null
     );
     await rotateVault(rotation);
     this.held = next;
@@ -273,6 +275,8 @@ export class Session {
 
   async disable() {
     const { epoch } = this.vault;
+    // A signed end can't be taken back: a server that refuses it could show it later.
+    await checkDisable();
     await disableVault(vaultDisable(this.keys, this.vault, this.epoch));
     this.end(epoch);
   }

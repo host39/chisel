@@ -1,4 +1,6 @@
-// The highest vault epoch this browser has read for an account. It shows when a server presents
+// What this browser remembers about an account.
+//
+// The highest vault epoch it has read for an account. It shows when a server presents
 // an older vault, or none, for an account that has one. Accounts go by the name that the person
 // typed, because the server chooses the id.
 import { API_STORAGE_SCOPE } from "@web/config";
@@ -29,6 +31,7 @@ const place = (what: string, account: string) =>
 const epochKey = (account: string) => place("vault", account);
 const sealedKey = (account: string) => place("sealed", account);
 const consentKey = (account: string) => place("ai-notice", account);
+const deviceKey = (account: string) => place("device", account);
 /** Set once any account of this server was encrypted. */
 const serverKey = `chisel.encrypted.${API_STORAGE_SCOPE}`;
 
@@ -56,6 +59,18 @@ export function sealedWith(account: string) {
 }
 export function saveSealed(account: string, kid?: string) {
   save(sealedKey(account), kid);
+}
+
+/**
+ * What the server knows this browser by after a sign-in with the password. Attempts that send it
+ * have a lockout of their own, so a stranger who guesses can't lock the person out here. It opens
+ * nothing and stays after signing out.
+ */
+export function deviceToken(account: string) {
+  return load(deviceKey(account));
+}
+export function saveDevice(account: string, token: string) {
+  save(deviceKey(account), token);
 }
 
 /** Whether this account was told what an AI request sends. */

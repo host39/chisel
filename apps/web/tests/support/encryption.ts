@@ -8,7 +8,10 @@ export {
   newRecoveryKey,
   newSlotId,
   recoverySlot,
+  standing,
 } from "@rsauth/vault";
+export { authenticate, signOut } from "@web/api/routes/auth";
+export { cancelEnding } from "@web/api/routes/encrypted";
 export { findUnsealed, resealRecords, restoreHomes, sealHomes } from "@web/encryption/convert";
 export { openPart, openPicture, sealPart, sealPicture } from "@web/encryption/records";
 export { sawEncryption, seenEpoch } from "@web/encryption/seen";

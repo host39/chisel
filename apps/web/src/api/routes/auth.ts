@@ -1,5 +1,6 @@
 import {
   authRoutes,
+  bindToServer,
   opaqueLoginStartBodySchema,
   opaqueRegisterStartBodySchema,
   setupStatusBodySchema,
@@ -7,6 +8,8 @@ import {
 } from "@rsauth/contracts";
 import { ApiError, apiFetch, currentBearer, setBearer } from "@web/api/client";
 import { fetchCapabilities } from "@web/api/routes/ai";
+import { API_ORIGIN } from "@web/config";
+import { deviceToken, saveDevice } from "@web/encryption/seen";
 import { z } from "zod";
 
 export async function connection(signal: AbortSignal) {
@@ -79,7 +82,10 @@ export async function authenticate(
     authRoutes.opaqueLoginStart,
     opaqueLoginStartBodySchema,
     undefined,
-    { method: "POST", body: { username, credentialRequest: startLoginRequest } }
+    {
+      method: "POST",
+      body: { username, credentialRequest: startLoginRequest, device: deviceToken(username) },
+    }
   );
   const login = opaque.client.finishLogin({
     clientLoginState,
@@ -89,8 +95,13 @@ export async function authenticate(
   if (!login) throw new Error("Invalid credentials");
   const result = await apiFetch(authRoutes.opaqueLoginFinish, signInBodySchema, undefined, {
     method: "POST",
-    body: { login: data.login, credentialFinalization: login.finishLoginRequest },
+    body: {
+      login: data.login,
+      credentialFinalization: login.finishLoginRequest,
+      serverProof: await bindToServer(API_ORIGIN, login.sessionKey),
+    },
   });
+  if (result.data.device) saveDevice(username, result.data.device);
   setBearer(result.data.token);
   return signedIn(result.data.user, login.exportKey);
 }

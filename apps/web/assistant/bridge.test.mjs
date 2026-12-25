@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
@@ -20,10 +20,15 @@ const initialize = {
 const notification = { jsonrpc: "2.0", method: "notifications/initialized" };
 const list = { jsonrpc: "2.0", id: "tools", method: "tools/list" };
 
-async function run(origin, frames = [initialize, notification, list]) {
+async function run(origin, frames = [initialize, notification, list], server = "") {
   const child = spawn(process.execPath, ["dist/chisel-mcp.cjs"], {
     cwd: import.meta.dirname,
-    env: { CHISEL_MCP_URL: origin, CHISEL_MCP_USERNAME: username, CHISEL_MCP_PASSWORD: password },
+    env: {
+      CHISEL_MCP_URL: origin,
+      CHISEL_MCP_PUBLIC_URL: server,
+      CHISEL_MCP_USERNAME: username,
+      CHISEL_MCP_PASSWORD: password,
+    },
     timeout: 15000,
   });
   let stdout = "",
@@ -46,6 +51,16 @@ async function serve(t, handler) {
   t.after(() => server.close());
   await once(server, "listening");
   return `http://127.0.0.1:${server.address().port}`;
+}
+
+/** 200 for the right password in a sign-in that was made for `server`. */
+function answerTo({ serverLoginState }, { credentialFinalization, serverProof }, server) {
+  const { sessionKey } = opaque.server.finishLogin({
+    serverLoginState,
+    finishLoginRequest: credentialFinalization,
+  });
+  const proof = createHash("sha256").update(`${server}\n${sessionKey}`).digest("base64url");
+  return serverProof === proof ? 200 : 401;
 }
 
 test("refuses plaintext remote origins, embedded credentials and URL parameters", async () => {
@@ -96,6 +111,7 @@ test("uses a dedicated session, keeps notifications silent and logs out on EOF a
     updatedAt: now,
   };
   let login,
+    server,
     logouts = 0;
   const origin = await serve(t, async (req, res) => {
     const raw = await text(req);
@@ -114,10 +130,7 @@ test("uses a dedicated session, keeps notifications silent and logs out on EOF a
       });
     }
     if (req.url === "/auth/opaque/login/finish") {
-      opaque.server.finishLogin({
-        serverLoginState: login.serverLoginState,
-        finishLoginRequest: data.credentialFinalization,
-      });
+      res.statusCode = answerTo(login, data, server);
       return send({ data: { token, user, expiresAt: now } });
     }
     assert.ok(req.headers.authorization === `Bearer ${token}`);
@@ -132,6 +145,7 @@ test("uses a dedicated session, keeps notifications silent and logs out on EOF a
     const result = data.method === "initialize" ? { protocolVersion: version } : { tools: [] };
     return send({ jsonrpc: "2.0", id: data.id, result });
   });
+  server = origin;
   const result = await run(origin);
   assert.equal(result.code, 0);
   assert.equal(result.stderr, "");
@@ -151,4 +165,10 @@ test("uses a dedicated session, keeps notifications silent and logs out on EOF a
   assert.equal(echo.code, 1);
   assert.equal(echo.stdout, "");
   assert.equal(logouts, 3);
+  // A sign-in counts at the address it was made for only.
+  server = "https://chisel.example.org";
+  assert.equal((await run(origin)).code, 1);
+  assert.equal((await run(origin, undefined, `${server}/`)).code, 0);
+  server = origin.replace("127.0.0.1", "localhost");
+  assert.equal((await run(server)).code, 0);
 });
