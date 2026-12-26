@@ -42,15 +42,41 @@ function matrix(node: Element) {
   };
 }
 
+function inlineStroke(node: Element) {
+  const style = (node as SVGElement).style;
+  if (style) return style.stroke;
+  // XML without xmlns has plain Elements. Let the browser parse the declaration there too.
+  const text = node.getAttribute("style");
+  if (!text) return "";
+  const probe = node.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
+  probe.style.cssText = text;
+  return probe.style.stroke;
+}
+
+function strokeColor(node: Element) {
+  for (let current: Element | null = node; current; current = current.parentElement) {
+    // Inline declarations override presentation attributes on the same element only.
+    const stroke = inlineStroke(current) || current.getAttribute("stroke");
+    if (!stroke) continue;
+    const color = stroke.trim().toLowerCase();
+    if (["inherit", "unset", "revert", "revert-layer"].includes(color)) continue;
+    // CSSOM serializes opaque hex colors as rgb(). Attributes can use either syntax.
+    return color.replace(/[\s,]+/g, " ");
+  }
+  return "";
+}
+
 function style(node: Element) {
   const explicit = node.closest("[data-kind]")?.getAttribute("data-kind");
-  const stroke = node.closest("[stroke]")?.getAttribute("stroke");
-  const color = ((node as SVGElement).style?.stroke || stroke || "").toLowerCase();
   if (explicit === "passage" || explicit === "door" || explicit === "window" || explicit === "wall")
     return explicit;
-  if (color === "#86bac8") return "window";
-  if (["#fff", "#ffffff", "white", "#faf8f3"].includes(color)) return "door";
-  if (color === "none" || (node.localName === "rect" && !color)) return null;
+  const color = strokeColor(node);
+  if (color === "#86bac8" || color === "rgb(134 186 200)") return "window";
+  if (
+    ["#fff", "#ffffff", "white", "#faf8f3", "rgb(255 255 255)", "rgb(250 248 243)"].includes(color)
+  )
+    return "door";
+  if (color === "none" || color === "initial" || (node.localName === "rect" && !color)) return null;
   return "wall";
 }
 
