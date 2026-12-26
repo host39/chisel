@@ -24,7 +24,7 @@ chisel-render = { path = "packages/render" }
 copilot-plugin = { git = "https://github.com/host39/copilot", rev = "476c9d5211aa70d998841d917f148b340cb53f2f" }
 getrandom-legacy = { package = "getrandom", version = "0.2.17", default-features = false }
 http = "1.5.0"
-jiff = { version = "0.2.46", default-features = false }
+jiff = { version = "1.1.1", default-features = false }
 zeroize = "1.9.2"
 async-trait = "0.1.92"
 axum = "0.8.9"
