@@ -240,6 +240,13 @@ def exercise(browser, origin, setup):
     assert first.url == nested
     print("Owner setup and nested reload passed.", flush=True)
 
+    step("show the shared room heights on the plan page")
+    first.goto(f"{nested}/plan")
+    expect(first.get_by_text("Ceiling 2.70 m", exact=True)).to_be_visible()
+    expect(first.get_by_text("Doors 2.10 m high, window sills 0.90 m", exact=True)).to_be_visible()
+    first.goto(nested)
+    print("Shared room heights on the plan page passed.", flush=True)
+
     check_photo_credit(first)
 
     step("switch access in both directions")

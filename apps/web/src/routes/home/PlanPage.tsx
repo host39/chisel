@@ -1,4 +1,5 @@
 import type { HomeOption, LayoutDto } from "@chisel/contracts";
+import { roomHeights } from "@chisel/wasm";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Photo } from "@web/components/Photo";
 import { recipientName, useRecipients } from "@web/components/Recipients";
@@ -290,6 +291,7 @@ function Becomes({
 }
 
 function Facts({ layout }: { layout: LayoutDto }) {
+  const { ceiling, door, sill } = roomHeights();
   return (
     <dl className="facts">
       <div>
@@ -301,8 +303,10 @@ function Facts({ layout }: { layout: LayoutDto }) {
       </div>
       <div>
         <dt className="eyebrow text-muted">Defaults Used</dt>
-        <dd>Ceiling 2.70 m</dd>
-        <dd className="caption">Doors 2.10 m high, window sills 0.72 m</dd>
+        <dd>Ceiling {meters(ceiling)}</dd>
+        <dd className="caption">
+          Doors {meters(door)} high, window sills {meters(sill)}
+        </dd>
       </div>
       <div>
         <dt className="eyebrow text-muted">Hatched</dt>

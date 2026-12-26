@@ -70,6 +70,11 @@ export function confirmPlan(
   );
 }
 
+/** The same room heights used by the picture renderer, in millimetres. */
+export function roomHeights(): { ceiling: number; door: number; sill: number } {
+  return run(() => JSON.parse(wasm.roomHeights()));
+}
+
 /** The plain picture of a room as PNG. */
 export function renderRoom(design: DesignDto, room: number, side: string): Uint8Array<ArrayBuffer> {
   return run(() => new Uint8Array(wasm.render(JSON.stringify(design), room, side)));

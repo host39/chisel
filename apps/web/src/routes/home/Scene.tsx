@@ -1,4 +1,5 @@
 import type { Camera, ChangeDto, RoomDto } from "@chisel/contracts";
+import { roomHeights } from "@chisel/wasm";
 import { Icon } from "@web/components/Studio";
 import { decoration } from "@web/routes/home/decor";
 import { furnishings, type Treatment } from "@web/routes/home/materials";
@@ -21,12 +22,14 @@ type Box = (
   treatment?: Treatment
 ) => void;
 const sides = ["north", "east", "south", "west"];
+type Cutaway = { height: number; door: number; sill: number };
+
 function wall(
   room: RoomDto,
   index: number,
   side: string,
   box: Box,
-  height: number,
+  { height, door, sill }: Cutaway,
   finish?: ChangeDto
 ) {
   const plaster = finish?.color ?? "#f4efe6";
@@ -69,10 +72,10 @@ function wall(
     const end = mark.offset + mark.width;
     solid(start, mark.offset, 0, height);
     if (mark.kind === "window") {
-      solid(mark.offset, end, 0, Math.min(720, height));
-      segment(mark.offset, end, 720, Math.min(height, 2100), "#b1d5df");
+      solid(mark.offset, end, 0, Math.min(sill, height));
+      segment(mark.offset, end, sill, Math.min(height, door), "#b1d5df");
     }
-    solid(mark.offset, end, 2100, height);
+    solid(mark.offset, end, door, height);
     start = end;
   }
   solid(start, length, 0, height);
@@ -171,11 +174,13 @@ const hatch = {
   crop: null,
 } satisfies Treatment;
 
-function wallHeight(selected: number) {
-  return selected >= 0 ? 1750 : 920;
-}
-
-function build(rooms: RoomDto[], changes: ChangeDto[], selected: number, box: Box) {
+function build(
+  rooms: RoomDto[],
+  changes: ChangeDto[],
+  selected: number,
+  cutaway: Cutaway,
+  box: Box
+) {
   rooms.forEach((room, index) => {
     const { x, y, width, depth } = room;
     const items = changes.filter((c) => c.room === index);
@@ -193,7 +198,7 @@ function build(rooms: RoomDto[], changes: ChangeDto[], selected: number, box: Bo
       index,
       floor?.pattern ? floor : !floor && uncertain(room) ? hatch : undefined
     );
-    for (const side of sides) wall(room, index, side, box, wallHeight(selected), finish(side));
+    for (const side of sides) wall(room, index, side, box, cutaway, finish(side));
     for (const item of items.filter((i) => i.kind !== "finish")) fixture(room, item, box);
   });
 }
@@ -257,14 +262,14 @@ function outline(box: THREE.Box3, camera: THREE.Camera, target: HTMLCanvasElemen
   return flat;
 }
 
-// Match apps/api/src/helpers/preview.rs::camera. The camera sits behind
-// the room center at half the 2.7 m room height plus 100 mm.
-function cameraAnchor(room: RoomDto, facing: string) {
+// Match packages/render/src/preview.rs::camera. The camera sits behind the room
+// center at half the ceiling height plus 100 mm.
+function cameraAnchor(room: RoomDto, facing: string, ceiling: number) {
   const dx = Number(facing === "west") - Number(facing === "east");
   const dz = Number(facing === "north") - Number(facing === "south");
   return new THREE.Vector3(
     (room.x + room.width * (0.5 + 0.43 * dx)) / 1000,
-    1.45,
+    (ceiling / 2 + 100) / 1000,
     (room.y + room.depth * (0.5 + 0.43 * dz)) / 1000
   );
 }
@@ -341,6 +346,9 @@ export default function Scene({
   highlight,
   notes = [],
 }: Props) {
+  const { ceiling, door, sill } = roomHeights();
+  // Clip the walls for the overhead view while preserving the opening heights.
+  const height = Math.min(ceiling, selected >= 0 ? 1750 : 920);
   const pin = useRef<HTMLButtonElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const questions = useRef<HTMLDivElement>(null);
@@ -359,13 +367,16 @@ export default function Scene({
       });
     }
     if (spot)
-      list.unshift({ anchor: cameraAnchor(rooms[spot.room], spot.side), element: pin.current });
+      list.unshift({
+        anchor: cameraAnchor(rooms[spot.room], spot.side, ceiling),
+        element: pin.current,
+      });
     return list;
   });
   const placeFrame = useEffectEvent((camera: THREE.Camera, target: HTMLCanvasElement) => {
     const change = highlight === undefined ? undefined : changes[highlight];
     if (!frame.current || !change) return;
-    const box = extent(rooms[change.room], change, wallHeight(selected));
+    const box = extent(rooms[change.room], change, height);
     const { min, max } = outline(box, camera, target);
     Object.assign(frame.current.style, {
       left: `${min.x}px`,
@@ -399,15 +410,21 @@ export default function Scene({
     const materials = furnishings();
     const model = new THREE.Group();
     scene.add(model);
-    build(rooms, changes, selected, (x, y, z, w, h, d, color, room, treatment) => {
-      const mesh = materials.mesh(color, rooms[room], { x, y, z, w, h, d }, treatment);
-      mesh.position.set(x / 1000, y / 1000, z / 1000);
-      mesh.scale.set(w / 1000, h / 1000, d / 1000);
-      mesh.userData.room = room;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      model.add(mesh);
-    });
+    build(
+      rooms,
+      changes,
+      selected,
+      { height, door, sill },
+      (x, y, z, w, h, d, color, room, treatment) => {
+        const mesh = materials.mesh(color, rooms[room], { x, y, z, w, h, d }, treatment);
+        mesh.position.set(x / 1000, y / 1000, z / 1000);
+        mesh.scale.set(w / 1000, h / 1000, d / 1000);
+        mesh.userData.room = room;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        model.add(mesh);
+      }
+    );
     const bounds = new THREE.Box3().setFromObject(model);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
@@ -517,7 +534,7 @@ export default function Scene({
       light.shadow.dispose();
       renderer.dispose();
     };
-  }, [rooms, changes, selected, view]);
+  }, [rooms, changes, selected, height, door, sill, view]);
   // Pins can appear or move without a new model.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these values place the pins.
   useEffect(() => void redraw.current?.(), [spot?.room, spot?.side, highlight, notes.length]);

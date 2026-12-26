@@ -1,4 +1,4 @@
-use crate::{Design, DomainError, DomainResult, Room};
+use crate::{Design, DomainError, DomainResult, Room, WINDOW_SILL_HEIGHT};
 use serde::{Deserialize, Serialize};
 
 /// Repeatable two-tone finishes. The period is the same in both renderers.
@@ -118,7 +118,9 @@ impl Change {
             o.side == self.side
                 && o.offset < self.offset + self.width
                 && self.offset < o.offset + o.width
-                && (o.kind != "window" || self.height > 850 || self.kind == "art")
+                && (o.kind != "window"
+                    || self.height > WINDOW_SILL_HEIGHT - 50
+                    || self.kind == "art")
         }) {
             return Err(invalid("This placement would block an opening."));
         }
