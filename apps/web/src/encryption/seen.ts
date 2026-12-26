@@ -93,12 +93,30 @@ export function remember(account: string, state: NonNullable<Memory>) {
   save(pendingKey(account));
 }
 
-/** The key that everything of this account was sealed with when this device last looked. */
-export function sealedWith(account: string) {
-  return load(sealedKey(account));
+/** No entry for the current key means the pass can still be resumed here. */
+export function finishedPass(account: string, kid: string): ReadonlySet<string> | undefined {
+  const saved = load(sealedKey(account));
+  // Older clients saved just the key ID after a pass with no unreadable records.
+  if (saved === kid) return new Set();
+  if (!saved?.startsWith("{")) return;
+  const entry = JSON.parse(saved);
+  if (!Array.isArray(entry.stuck) || !entry.stuck.every((id: unknown) => typeof id === "string"))
+    throw new Error("Couldn’t read this device’s key change history.");
+  if (entry.kid === kid) return new Set<string>(entry.stuck);
 }
-export function saveSealed(account: string, kid?: string) {
-  save(sealedKey(account), kid);
+
+/** Record completion and the exceptions together, only after the pass finishes. */
+export function finishPass(account: string, kid: string, stuck: ReadonlySet<string>) {
+  const key = sealedKey(account);
+  if (stuck.size) {
+    try {
+      persist(key, JSON.stringify({ kid, stuck: [...stuck] }));
+      return;
+    } catch {
+      // If the list exceeded the quota, try the compact marker. Ask about every old-key item.
+    }
+  }
+  save(key, kid);
 }
 
 /**

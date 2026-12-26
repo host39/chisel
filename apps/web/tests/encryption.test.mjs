@@ -107,6 +107,69 @@ test("a record still listed under the earlier key is left out after one pass", a
   await assertSealed(state, next);
 });
 
+test("a finished pass keeps damaged IDs apart from unexpected old-key records", async (t) => {
+  const storage = localStorageFor(t);
+  const state = await sealedServer();
+  const recovery = web.newRecoveryKey();
+  state.vault = vaultOf(next, recovery);
+  const open = async () => {
+    const current = new web.Session(account("Damaged"));
+    t.after(() => current.close());
+    await current.check();
+    await current.unlock({ kind: "recovery_key", recovery });
+    t.mock.method(current, "allKeys", session.allKeys);
+    return current;
+  };
+
+  const earlier = state.sealed.get(photo);
+  state.sealed.get(child).envelope = state.sealed.get(option).envelope;
+  const interrupted = await open();
+  await assert.rejects(
+    web.prepareRecords(interrupted, (done) => {
+      if (done === 1) throw new Error("interrupted");
+    }),
+    /interrupted/
+  );
+  assert.equal(interrupted.finished, undefined);
+  interrupted.close();
+
+  const first = await open();
+  const result = await web.prepareRecords(first, quiet);
+  assert.deepEqual(result, { kind: "ready", stuck: new Set([child]) });
+  assert.equal(first.complete, false);
+  assert.deepEqual(JSON.parse(storage.getItem("chisel.sealed.http://localhost:3000/.damaged")), {
+    kid: web.keyId(next),
+    stuck: [child],
+  });
+  assert.equal(state.sealed.get(photo).envelope.kid, web.keyId(next));
+  first.close();
+
+  const later = await open();
+  assert.deepEqual(await web.prepareRecords(later, quiet), result);
+  state.sealed.set(photo, earlier);
+  const writes = state.writes;
+  const question = await web.prepareRecords(later, quiet);
+  assert.equal(question.kind, "unexpected");
+  assert.equal(state.writes, writes);
+  const leave = await web.prepareRecords(later, quiet, { ...question, choice: "leave" });
+  assert.deepEqual(leave, { kind: "ready", stuck: new Set([child, photo]) });
+  assert.equal(state.writes, writes);
+  assert.equal(state.sealed.get(photo), earlier);
+
+  const again = await open();
+  const before = state.writes;
+  const prompt = await web.prepareRecords(again, quiet);
+  assert.equal(prompt.kind, "unexpected");
+  const add = { ...prompt, choice: "add" };
+  state.sealed.set(photo, { ...earlier, version: earlier.version + 1 });
+  assert.equal((await web.prepareRecords(again, quiet, add)).kind, "unexpected");
+  assert.equal(state.writes, before);
+  state.sealed.set(photo, earlier);
+  assert.deepEqual(await web.prepareRecords(again, quiet, add), result);
+  assert.equal(state.sealed.get(photo).envelope.kid, web.keyId(next));
+  assert.equal(state.sealed.get(child).envelope.kid, web.keyId(old));
+});
+
 test("a changed record is left out as damaged", async () => {
   const state = await sealedServer();
   state.sealed.get(child).envelope = state.sealed.get(option).envelope;
@@ -260,6 +323,7 @@ test("an unavailable vault endpoint never creates a new account", async (t) => {
 });
 
 test("a device knows when everything was sealed", async (t) => {
+  const storage = localStorageFor(t);
   const state = server();
   const recovery = web.newRecoveryKey();
   state.vault = vaultOf(next, recovery);
@@ -272,10 +336,21 @@ test("a device knows when everything was sealed", async (t) => {
   };
   const first = await open();
   assert.equal(first.complete, false);
-  first.complete = true;
+  first.finish(new Set());
   assert.equal((await open()).complete, true);
-  first.complete = false;
-  assert.equal((await open()).complete, false);
+  first.finish(new Set([child]));
+  const later = await open();
+  assert.equal(later.complete, false);
+  assert.deepEqual(later.finished, new Set([child]));
+
+  // The key ID alone fits. Retain the completed pass and ask about all older records.
+  const store = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (value.length > 32) throw new Error("quota");
+    store(key, value);
+  };
+  later.finish(new Set([child, photo]));
+  assert.deepEqual(later.finished, new Set());
 });
 
 test("records with an earlier key can be left out", async () => {
