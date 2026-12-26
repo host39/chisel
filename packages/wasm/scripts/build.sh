@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the two WebAssembly modules of the web app. Only encrypted accounts load them.
+# Builds the device-side WebAssembly modules for the web app.
 #
 # - chisel-wasm goes to packages/wasm/pkg (git-ignored).
 # - rsauth-vault-wasm goes into the installed @rsauth/vault package, which ships without its module.

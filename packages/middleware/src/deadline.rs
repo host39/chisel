@@ -15,10 +15,6 @@ use crate::error_handler::HttpError;
 
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-pub async fn deadline(request: Request, next: Next) -> Response {
-    within(request, next, REQUEST_TIMEOUT).await
-}
-
 pub async fn within(request: Request, next: Next, limit: Duration) -> Response {
     match tokio::time::timeout(limit, next.run(request)).await {
         Ok(response) => response,
@@ -50,7 +46,9 @@ mod tests {
                     "late"
                 }),
             )
-            .layer(axum::middleware::from_fn(deadline))
+            .layer(axum::middleware::from_fn(|request, next| {
+                within(request, next, REQUEST_TIMEOUT)
+            }))
     }
 
     async fn status(path: &str) -> StatusCode {

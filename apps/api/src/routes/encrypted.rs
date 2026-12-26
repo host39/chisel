@@ -364,7 +364,7 @@ async fn photograph(
         )),
         None => None,
     };
-    // Only the last change can bring a reference, as for an ordinary home.
+    // Only the last change can supply a reference image for this photograph.
     let change = next.changes.last().filter(|c| c.room == input.room);
     let reference = match (change.and_then(|c| c.reference.as_ref()), input.reference) {
         (Some(_), Some(photo)) => Some(Reference {
