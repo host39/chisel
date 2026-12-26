@@ -11,3 +11,8 @@ export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS='--cfg getrandom_backend="u
 cargo build --locked --release --target wasm32-unknown-unknown -p chisel-copilot
 cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/chisel_copilot.wasm" "$output/chisel.wasm"
 node apps/copilot/package.mjs "$output"
+
+# CI has already built the RSAuth client with make wasm.
+if [[ "${2:-}" == --test ]]; then
+  CHISEL_PLUGIN="$output/chisel.wasm" node --test apps/copilot/plugin.test.mjs
+fi
