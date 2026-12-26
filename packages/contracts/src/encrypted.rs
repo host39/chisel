@@ -125,7 +125,11 @@ pub struct ViewCopy {
     pub option: String,
     pub room: i32,
     pub side: String,
+    #[serde(with = "crate::ai::label")]
+    #[cfg_attr(test, ts(as = "String"))]
     pub provider: String,
+    #[serde(with = "crate::ai::label")]
+    #[cfg_attr(test, ts(as = "String"))]
     pub requested_model: String,
     pub served_model: Option<String>,
     pub created: String,
@@ -193,7 +197,11 @@ pub struct PreviousView {
     pub design: DesignDto,
     pub image: String,
     // Attribution saved with this image, retained only if the image is reused.
+    #[serde(with = "crate::ai::label")]
+    #[cfg_attr(test, ts(as = "String"))]
     pub provider: String,
+    #[serde(with = "crate::ai::label")]
+    #[cfg_attr(test, ts(as = "String"))]
     pub requested_model: String,
     pub served_model: Option<String>,
 }
@@ -217,7 +225,11 @@ pub struct ViewImage {
     pub room: i32,
     pub side: String,
     pub image: String,
+    #[serde(with = "crate::ai::label")]
+    #[cfg_attr(test, ts(as = "String"))]
     pub provider: String,
+    #[serde(with = "crate::ai::label")]
+    #[cfg_attr(test, ts(as = "String"))]
     pub requested_model: String,
     pub served_model: Option<String>,
 }
@@ -238,4 +250,51 @@ pub struct SampleResponse {
     pub context: String,
     pub options: Vec<SampleOptionResponse>,
     pub reference: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_saved_or_reused_photo_requires_a_named_maker() {
+        let mut saved = json!({
+            "option":"00000000-0000-4000-8000-000000000002", "room":0, "side":"north",
+            "provider":"Example AI", "requestedModel":"painter", "servedModel":"painter-2025",
+            "created":"2026-01-02T03:04:05Z"
+        });
+        let mut previous = json!({
+            "design":{"layout":{"rooms":[],"questions":[],"estimated":false},"changes":[],"source":"plan"},
+            "image":"YQ==","provider":"Example AI","requestedModel":"painter","servedModel":null
+        });
+        let mut image = ViewImage {
+            room: 0,
+            side: "north".into(),
+            image: "YQ==".into(),
+            provider: "Example".into(),
+            requested_model: "painter".into(),
+            served_model: None,
+        };
+        assert!(serde_json::to_value(&image).is_ok());
+        image.provider.clear();
+        assert!(serde_json::to_value(&image).is_err());
+        image.provider = "Example".into();
+        image.requested_model = " ".into();
+        assert!(serde_json::to_value(&image).is_err());
+
+        for field in ["provider", "requestedModel"] {
+            for label in ["", "  ", "a\nb", &"é".repeat(101)] {
+                for value in [&mut saved, &mut previous] {
+                    value[field] = json!(label);
+                }
+                assert!(serde_json::from_value::<ViewCopy>(saved.clone()).is_err());
+                assert!(serde_json::from_value::<PreviousView>(previous.clone()).is_err());
+            }
+            saved[field] = json!("Example");
+            previous[field] = json!("Example");
+            assert!(serde_json::from_value::<ViewCopy>(saved.clone()).is_ok());
+            assert!(serde_json::from_value::<PreviousView>(previous.clone()).is_ok());
+        }
+    }
 }

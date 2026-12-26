@@ -131,8 +131,6 @@ The manual commands and `seed` use the database connection settings above. Only 
 
 Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-in and bearer sessions. Every environment requires sign-in. On a fresh local installation, open `apps/api/.env.local` privately and enter its `AUTH_SETUP_TOKEN` in the web app to register the first owner. The setup command never prints the token.
 
-**Pre-1.0 upgrade.** The encrypted-only baseline requires a fresh PostgreSQL database. There is no in-place conversion or automatic removal of old data. Keep the previous database, compatible application version and matching secrets separately if you need continued access. Old databases and backups may contain readable content. For a new installation, move the previous environment file to secure backup storage, configure an empty database, and remove retired `AUTH_DISABLED` and `AUTH_VAULT` settings from your environment. Do not reuse a fresh setup with an existing account database.
-
 ### Enable Password Sign-In
 
 1. For a deployment, run `server generate-auth-setup` once in a private environment, directing stdout into your secret manager. The command uses RSAuth's OPAQUE setup generator. For a source checkout, use `cargo run --quiet -p chisel-api --bin server -- generate-auth-setup`.

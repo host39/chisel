@@ -5,10 +5,6 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 dest=apps/api/.env.local
 if [[ -f "$dest" ]]; then
-  if grep -Eq '^(AUTH_DISABLED|AUTH_VAULT)=' "$dest"; then
-    echo "Old authentication settings in $dest. Preserve your secrets and see docs/env.md before upgrading." >&2
-    exit 1
-  fi
   exit 0
 fi
 

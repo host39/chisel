@@ -10,7 +10,7 @@ Build from the repository root after reviewing the embedded SQL in `packages/dat
 docker build -f apps/api/Dockerfile -t chisel-api .
 ```
 
-Create an empty PostgreSQL database first. Read the [pre-1.0 upgrade note](./env.md#authentication) before upgrading an earlier installation. Store the [API environment](./env.md) outside the repository, for example in a protected `/etc/chisel/api.env` file. Set `ENVIRONMENT=production`, supply the [required authentication secrets](./env.md#enable-password-sign-in), set [`AUTH_PUBLIC_URL`](./env.md#enable-password-sign-in) to the HTTPS address of the proxy and supply `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Use a hostname reachable from the container. PostgreSQL TLS verification defaults to on in production. For a private CA, mount its certificate read-only and set `DB_SSL_ROOT_CERT` to the path inside the container.
+Create an empty PostgreSQL database first. Store the [API environment](./env.md) outside the repository, for example in a protected `/etc/chisel/api.env` file. Set `ENVIRONMENT=production`, supply the [required authentication secrets](./env.md#enable-password-sign-in), set [`AUTH_PUBLIC_URL`](./env.md#enable-password-sign-in) to the HTTPS address of the proxy and supply `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Use a hostname reachable from the container. PostgreSQL TLS verification defaults to on in production. For a private CA, mount its certificate read-only and set `DB_SSL_ROOT_CERT` to the path inside the container.
 
 For a reverse proxy running on the host, publish the HTTP port on loopback.
 

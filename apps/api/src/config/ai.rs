@@ -83,7 +83,7 @@ impl Role {
     fn resolve(self, role: &'static str, env: &Env) -> Result<Connection, ConfigError> {
         let invalid = |field| ConfigError::InvalidSetting(role, field);
         for (field, label) in [("provider", &self.provider), ("model", &self.model)] {
-            if label.trim().is_empty() || label.len() > 200 || label.chars().any(char::is_control) {
+            if !Recipient::valid_label(label) {
                 return Err(invalid(field));
             }
         }

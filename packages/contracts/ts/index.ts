@@ -55,9 +55,19 @@ export function detailsResponseSchema<T extends z.ZodType>(data: T) {
 
 export type { AiCapabilities, Recipient };
 
+// Same label rules as Recipient::valid_label. Keep the original spelling in sealed records.
+const recipientLabel = z
+  .string()
+  .refine(
+    (label) =>
+      label.trim().length > 0 &&
+      new TextEncoder().encode(label).length <= 200 &&
+      !/\p{Cc}/u.test(label)
+  );
+
 const recipientSchema = z.object({
-  provider: z.string(),
-  model: z.string(),
+  provider: recipientLabel,
+  model: recipientLabel,
 }) satisfies z.ZodType<Recipient>;
 
 export const aiCapabilitiesSchema = detailsResponseSchema(
@@ -330,8 +340,8 @@ export const viewCopySchema = z.object({
   option: z.uuid(),
   room: z.int().nonnegative(),
   side: sideSchema,
-  provider: z.string(),
-  requestedModel: z.string(),
+  provider: recipientLabel,
+  requestedModel: recipientLabel,
   servedModel: z.string().nullable(),
   created: z.string(),
 }) satisfies z.ZodType<ViewCopy>;
@@ -351,8 +361,8 @@ export const viewImageSchema = z.object({
   room: z.int().nonnegative(),
   side: sideSchema,
   image: z.string(),
-  provider: z.string(),
-  requestedModel: z.string(),
+  provider: recipientLabel,
+  requestedModel: recipientLabel,
   servedModel: z.string().nullable(),
 }) satisfies z.ZodType<ViewImage>;
 export const sampleSchema = z.object({

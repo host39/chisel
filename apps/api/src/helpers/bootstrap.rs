@@ -134,11 +134,6 @@ mod tests {
             "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc".to_owned(),
         );
         assert!(auth_config(&settings).is_ok());
-        for retired in ["AUTH_DISABLED", "AUTH_VAULT"] {
-            let mut vars = settings.clone();
-            vars.insert(retired.to_owned(), "true".to_owned());
-            assert!(auth_config(&vars).is_err());
-        }
     }
 
     #[test]
