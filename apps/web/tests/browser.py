@@ -223,6 +223,28 @@ def check_photo_credit(page):
     print("Saved photo attribution and built-in sample passed.", flush=True)
 
 
+def check_wall_opening(page):
+    step("import a full-wall passage with a fractional SVG scale")
+    # A 73-unit door gives 800/73 mm per unit. The balcony starts away from the origin.
+    svg = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500">
+      <path stroke="#333" fill="none" d="M0 0H701V400H0ZM350 0V400"/>
+      <text x="100" y="200">Bedroom</text><text x="500" y="200">Balcony</text>
+      <line x1="50" y1="400" x2="123" y2="400" data-kind="door"/>
+      <line x1="350" y1="0" x2="701" y2="0" data-kind="passage"/>
+    </svg>"""
+    page.locator("button.new-home").click()
+    page.locator('dialog input[name="name"]').fill("Balcony plan")
+    page.get_by_label("Choose floor plan").set_input_files(
+        {"name": "balcony.svg", "mimeType": "image/svg+xml", "buffer": svg}
+    )
+    button(page, "Read My Plan").click()
+    expect(page.get_by_text("The scale is a guess. Balcony", exact=False)).to_be_visible()
+    button(page, "Keep 3.85 m").click()
+    button(page, "Build My Home").click()
+    expect(page.get_by_role("heading", name="Balcony plan")).to_be_visible()
+    print("Fractional SVG import and full-wall passage passed.", flush=True)
+
+
 def exercise(browser, origin, setup):
     expect.set_options(timeout=60000)
     password = secrets.token_urlsafe(24) + "A4!"
@@ -331,9 +353,11 @@ def exercise(browser, origin, setup):
     second.wait_for_function(f"async server => !(await ({kept})(server))", arg=f"{origin}/api")
     print("Independent session expiry and last-tab key deletion passed.", flush=True)
 
-    step("open an unsigned tab after the last active tab closes")
+    step("sign in to import an SVG plan")
     sign_in(second, password)
     expect(second.locator("a.home-card").filter(has_text="Bengaluru 4 BHK")).to_be_visible()
+    check_wall_opening(second)
+    step("open an unsigned tab after the last active tab closes")
     second.wait_for_function(kept, arg=f"{origin}/api")
     second.close()
     second = context.new_page()

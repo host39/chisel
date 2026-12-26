@@ -53,20 +53,19 @@ function boxes(walls: Stroke[]) {
   return result;
 }
 type Box = { x: number; y: number; right: number; bottom: number };
-function openings(room: Box, marks: Stroke[], scale: number) {
+type Axis = (coordinate: number) => number;
+function openings(room: Box, marks: Stroke[], xAt: Axis, yAt: Axis) {
   const result: OpeningDto[] = [];
   for (const mark of marks) {
     const low = mark.horizontal ? room.x : room.y;
     const high = mark.horizontal ? room.right : room.bottom;
     if (mark.start < low || mark.end > high) continue;
     const side = wallSide(room, mark);
-    if (side)
-      result.push({
-        side,
-        kind: mark.kind,
-        offset: Math.round((mark.start - low) * scale),
-        width: Math.round((mark.end - mark.start) * scale),
-      });
+    if (!side) continue;
+    // A shared endpoint must round to the same millimetre as the wall or opening beside it.
+    const at = mark.horizontal ? xAt : yAt;
+    const start = at(mark.start);
+    result.push({ side, kind: mark.kind, offset: start - at(low), width: at(mark.end) - start });
   }
   return result;
 }
@@ -146,19 +145,21 @@ export async function readSvg(file: File): Promise<LayoutDto> {
       marks,
       rooms
     );
+  const xAt = (value: number) => Math.round((value - left) * scale);
+  const yAt = (value: number) => Math.round((value - top) * scale);
   const questions: string[] = [];
   const layout = rooms.map((box, index): RoomDto => {
     const name = readings[index].name;
-    const x = Math.round((box.x - left) * scale),
-      y = Math.round((box.y - top) * scale);
+    const x = xAt(box.x),
+      y = yAt(box.y);
     return {
       x,
       y,
-      width: Math.round((box.right - left) * scale) - x,
-      depth: Math.round((box.bottom - top) * scale) - y,
+      width: xAt(box.right) - x,
+      depth: yAt(box.bottom) - y,
       name: name || `Room ${index + 1}`,
       confidence: name ? 90 : 40,
-      openings: openings(box, marks, scale),
+      openings: openings(box, marks, xAt, yAt),
     };
   });
   if (marks.some((mark) => !rooms.some((room) => wallSide(room, mark))))

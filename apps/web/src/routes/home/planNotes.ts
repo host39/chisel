@@ -77,9 +77,10 @@ export function scaleTo(layout: LayoutDto, index: number, width: number): Layout
       const width = at(room.x + room.width) - x;
       const depth = at(room.y + room.depth) - y;
       const openings = room.openings.map((opening) => {
-        const span = opening.side === "north" || opening.side === "south" ? width : depth;
-        const offset = at(opening.offset);
-        return { ...opening, offset, width: Math.min(at(opening.width), span - offset) };
+        const origin = opening.side === "north" || opening.side === "south" ? room.x : room.y;
+        const start = origin + opening.offset;
+        const offset = at(start) - at(origin);
+        return { ...opening, offset, width: at(start + opening.width) - at(start) };
       });
       return { ...room, x, y, width, depth, openings };
     }),
