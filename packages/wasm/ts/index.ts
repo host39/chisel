@@ -1,9 +1,8 @@
-// The design rules, room pictures and photo cleaning of the server, compiled for the device
-// (`packages/wasm/src/lib.rs`). Only encrypted accounts load this module.
+// Device-side bindings for design rules, room renders and photo cleaning.
 import type { DesignDto, LayoutDto, MarkResponse } from "@chisel/contracts";
 import init, * as wasm from "#pkg/chisel_wasm.js";
 
-/** A refusal with the server's message and code. */
+/** An error from the device-side rules or image processing. */
 export class RuleError extends Error {
   constructor(
     message: string,
@@ -80,7 +79,7 @@ export function roomMarks(design: DesignDto, room: number, side: string): MarkRe
   return run(() => JSON.parse(wasm.marks(JSON.stringify(design), room, side)));
 }
 
-/** An upload as the server would keep it: upright, opaque, JPEG, without metadata. */
+/** Prepare an upright, opaque JPEG with no metadata before encrypting the upload. */
 export function cleanPhoto(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return run(() => new Uint8Array(wasm.cleanPhoto(bytes)));
 }

@@ -1,6 +1,6 @@
-//! What the server does for an ordinary home, for the web app to do on the device when the account
-//! is encrypted. Values cross as JSON strings and pictures as bytes. No rule lives here: each
-//! function calls `chisel-core` or `chisel-render`.
+//! WebAssembly bindings for design rules, room renders and photo cleaning on the device.
+//! Values cross as JSON strings and pictures as bytes. Functions call `chisel-core` or
+//! `chisel-render`.
 
 use chisel_core::{Design, DomainError, DomainResult, Layout, ProjectDetails};
 use chisel_render::{photo, preview};
@@ -114,7 +114,7 @@ pub fn marks(design: &str, room: usize, side: &str) -> Result<String, JsError> {
     }))
 }
 
-/// The upload as the server would keep it: upright, opaque, JPEG, without metadata.
+/// Prepare an upright, opaque JPEG with no metadata before the device encrypts the upload.
 #[wasm_bindgen(js_name = cleanPhoto)]
 pub fn clean_photo(bytes: &[u8]) -> Result<Vec<u8>, JsError> {
     answer(photo::normalize(bytes))

@@ -1,6 +1,5 @@
 //! Request extractors that fail with the shared error body instead of axum's plain text.
 
-use axum::body::Bytes;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
@@ -36,25 +35,6 @@ where
                 };
                 Err(reject(rejection.status(), message))
             }
-        }
-    }
-}
-
-/// The body as sent, for example an uploaded file. Use instead of `axum::body::Bytes` so an oversized
-/// body gets a `413` with `code: PAYLOAD_TOO_LARGE`. `DefaultBodyLimit` on the route sets the limit.
-#[derive(Clone, Debug, Default)]
-pub struct RawBody(pub Bytes);
-
-impl<S: Send + Sync> FromRequest<S> for RawBody {
-    type Rejection = HttpError;
-
-    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
-        match Bytes::from_request(request, state).await {
-            Ok(bytes) => Ok(Self(bytes)),
-            Err(rejection) => Err(reject(
-                rejection.status(),
-                "Could not read the request body.",
-            )),
         }
     }
 }
@@ -206,31 +186,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rejects_oversized_bodies() {
+    async fn enforces_the_json_body_limit() {
         let app = Router::new()
             .route(
-                "/json",
+                "/",
                 post(|JsonBody(input): JsonBody<Input>| async move { input.title }),
             )
-            .route("/raw", post(|RawBody(bytes): RawBody| async move { bytes }))
             .layer(DefaultBodyLimit::max(16));
-        for (uri, body, expected) in [
-            ("/raw", "sixteen bytes ok", StatusCode::OK),
-            ("/raw", "seventeen bytes !", StatusCode::PAYLOAD_TOO_LARGE),
-            (
-                "/json",
-                r#"{"title":"Hello"}"#,
-                StatusCode::PAYLOAD_TOO_LARGE,
-            ),
+        for (body, expected) in [
+            (r#"{"title":"okay"}"#, StatusCode::OK),
+            (r#"{"title":"Hello"}"#, StatusCode::PAYLOAD_TOO_LARGE),
         ] {
             let request = Request::builder()
                 .method("POST")
-                .uri(uri)
+                .uri("/")
                 .header("content-type", "application/json")
                 .body(Body::from(body))
                 .expect("request");
             let response = app.clone().oneshot(request).await.expect("response");
-            assert_eq!(response.status(), expected, "{uri}");
+            assert_eq!(response.status(), expected);
             let bytes = response
                 .into_body()
                 .collect()
@@ -238,10 +212,10 @@ mod tests {
                 .expect("body")
                 .to_bytes();
             if expected == StatusCode::OK {
-                assert_eq!(bytes, body);
+                assert_eq!(bytes, "okay");
             } else {
                 let json: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-                assert_eq!(json["code"], "PAYLOAD_TOO_LARGE", "{uri}");
+                assert_eq!(json["code"], "PAYLOAD_TOO_LARGE");
             }
         }
     }

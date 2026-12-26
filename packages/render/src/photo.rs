@@ -1,4 +1,4 @@
-//! Photo cleaning. The server does it for uploads, and the device for an encrypted account.
+//! The device cleans photos before encrypting uploads. The API also cleans sample and AI inputs.
 use std::io::Cursor;
 
 use chisel_core::{DomainError, DomainResult};
