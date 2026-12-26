@@ -136,7 +136,7 @@ jobs:
         run: make wasm
 
       - name: Build Chisel plugin for Copilot
-        run: bash scripts/copilot-plugin.sh target/copilot
+        run: bash scripts/copilot-plugin.sh target/copilot --test
 
       - name: Save Chisel plugin for Copilot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -283,3 +283,45 @@ jobs:
           path: chisel-linux-x86_64.tar.gz
           if-no-files-found: error
           retention-days: 14
+
+  browser:
+    name: Browser sign-in and vault
+    needs: [web, rust]
+    if: ${{ !cancelled() && needs.web.result == 'success' && (needs.rust.result == 'success' || needs.rust.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Get the production web bundle
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: chisel-web
+          path: browser-web
+
+      - name: Get the tested API
+        if: needs.rust.result == 'success'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: chisel-linux-x86_64
+          path: browser-api
+
+      - name: Extract the tested API
+        if: needs.rust.result == 'success'
+        run: tar -xzf browser-api/chisel-linux-x86_64.tar.gz -C browser-api server
+
+      - name: Build the API when only the web client changed
+        if: needs.rust.result == 'skipped'
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p chisel-api --bin server
+          install -D target/debug/server browser-api/server
+
+      - name: Run Chromium with a disposable database
+        run: |
+          python3 -m venv "$RUNNER_TEMP/chisel-browser"
+          "$RUNNER_TEMP/chisel-browser/bin/pip" install playwright==1.62.0
+          "$RUNNER_TEMP/chisel-browser/bin/python" -m playwright install chromium
+          "$RUNNER_TEMP/chisel-browser/bin/python" apps/web/tests/browser.py browser-api/server browser-web

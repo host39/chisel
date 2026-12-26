@@ -11,7 +11,7 @@ export {
   newSlotId,
   recoverySlot,
 } from "@rsauth/vault";
-export { currentBearer } from "@web/api/client";
+export { currentBearer, request } from "@web/api/client";
 export { authenticate, endSession, resume, signOut } from "@web/api/routes/auth";
 
 export { findUnsealed, resealRecords } from "@web/encryption/convert";

@@ -37,10 +37,15 @@ test("a sign-in is made for one server, which knows this browser the next time",
   });
   const devices = [];
   let login;
+  let abandoning;
+  let revocations = 0;
   globalThis.fetch = async (url, { body } = {}) => {
     const { origin, pathname } = new URL(url);
     assert.equal(origin, "http://localhost:3000");
-    if (pathname === "/auth/logout") return new Response(null, { status: 204 });
+    if (pathname === "/auth/logout") {
+      revocations += 1;
+      return new Response(null, { status: 204 });
+    }
     const sent = JSON.parse(body);
     if (pathname === "/auth/opaque/login/start") {
       devices.push(sent.device);
@@ -60,6 +65,7 @@ test("a sign-in is made for one server, which knows this browser the next time",
     const proof = createHash("sha256").update(`${origin}\n${sessionKey}`).digest("base64url");
     assert.equal(sent.serverProof, proof);
     const device = devices.at(-1) ? {} : { device: `device-${devices.length}` };
+    abandoning?.abort();
     return Response.json({ data: { token: "token", user, expiresAt: now, ...device } });
   };
   const values = storage();
@@ -69,6 +75,13 @@ test("a sign-in is made for one server, which knows this browser the next time",
     await web.signOut();
   }
   assert.deepEqual(devices, [undefined, "device-1", undefined]);
+  abandoning = new AbortController();
+  await assert.rejects(web.authenticate("owner", password, undefined, abandoning.signal), {
+    name: "AbortError",
+  });
+  assert.equal(web.currentBearer(), undefined);
+  assert.equal(values.has(key), false);
+  assert.equal(revocations, 4);
 });
 
 function storage() {
@@ -187,4 +200,19 @@ test("sign-out clears a saved sign-in immediately even when the server is unavai
   assert.equal(values.size, 0);
   waiting.reject(new TypeError("Unavailable"));
   assert.match(await logout, /revocation/);
+});
+
+test("a 401 from an active session clears the tab's saved sign-in", async () => {
+  const values = storage();
+  values.set(key, entry);
+  globalThis.fetch = async () => Response.json({ data: user });
+  await web.resume(new AbortController().signal);
+  assert.equal(web.currentBearer(), "fixture");
+  globalThis.fetch = async () => new Response(null, { status: 401 });
+  const expired = Promise.withResolvers();
+  window.addEventListener("chisel:expired", expired.resolve, { once: true });
+  await assert.rejects(web.request("/encrypted"), { status: 401 });
+  assert.equal(values.has(key), false);
+  assert.equal(web.currentBearer(), undefined);
+  await expired.promise;
 });
