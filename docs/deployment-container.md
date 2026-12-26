@@ -51,6 +51,21 @@ This invokes `/server migrate` and exits. Supply the same database and environme
 
 Set `AUTO_MIGRATE=false` in the API environment and grant the runtime user `SELECT` on `_sqlx_migrations` alongside its application permissions. This mode requires an exact match between successful migration records and the embedded versions and checksums. Even an empty starter needs the history table created by the manual command. Missing history, a mismatch or a database failure stops startup before the server listens.
 
+## Replace the Server Encryption Key
+
+[RSAuth](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/integration.md#replace-the-key) protects display names and the server’s copies of account keys with `AUTH_ENCRYPTION_KEY`. Replacing it leaves home records, device-only access, passwords and `AUTH_OPAQUE_SETUP` unchanged. Replacement cannot undo earlier disclosure.
+
+1. Back up the database. Keep protected recovery copies of the keys separately for as long as any backup needs them. Confirm the target database, current schema and key pair before starting.
+2. Stop writers that still use the old key. On every instance move its value to `AUTH_ENCRYPTION_KEY_PREVIOUS` and set `AUTH_ENCRYPTION_KEY` to a [fresh key](./env.md#enable-password-sign-in). Restart with this same pair everywhere. Never return to writing with the old key during the change.
+3. Run `server reseal` once per database with the same pair and database settings. Use a protected environment file and a database login that can read and update RSAuth’s tables. Use the same network and TLS certificate mounts as the API. The command needs no HTTP listener and runs alongside the updated API.
+
+   ```bash
+   docker run --rm --read-only --env-file /etc/chisel/api.env chisel-api reseal
+   ```
+
+4. Each pass reports counts for `resealed`, `unreadable` and `remaining`. Busy rows get up to five passes. If the command exits unsuccessfully or any values remain, keep both keys. For unreadable values confirm the original keys and backups before proceeding. For busy rows wait for other writes to finish and run it again. The command skips values already under the new key.
+5. Only after every application and database using the old key has succeeded with `remaining=0`, remove `AUTH_ENCRYPTION_KEY_PREVIOUS` from the running configuration and restart all instances. Verify a fresh sign-in and open a saved home on a server-enabled account.
+
 ## Health Checks
 
 Probe the server from the host or proxy. The runtime image has no shell or HTTP client.
