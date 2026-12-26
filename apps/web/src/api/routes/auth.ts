@@ -5,9 +5,10 @@ import {
   opaqueRegisterStartBodySchema,
   setupStatusBodySchema,
   signInBodySchema,
+  userBodySchema,
 } from "@rsauth/contracts";
 import { forgetKept } from "@rsauth/vault/kept";
-import { apiFetch, currentBearer, setBearer } from "@web/api/client";
+import { ApiError, apiFetch, currentBearer, savedBearer, setBearer } from "@web/api/client";
 
 import { API_ADDRESS, API_ORIGIN } from "@web/config";
 import { deviceToken, saveDevice } from "@web/encryption/seen";
@@ -18,12 +19,11 @@ export async function connection(signal: AbortSignal) {
   return data.needsSetup ? ("setup" as const) : ("login" as const);
 }
 
-/** Bearers stay in memory, so a reload is also a start without a session. */
 export async function endSession() {
-  setBearer();
+  const removed = setBearer();
   try {
     await forgetKept(API_ADDRESS);
-    return "";
+    return removed ? "" : "Clear site data before sharing this device.";
   } catch {
     return "This browser may still hold a key. Clear site data before sharing this device.";
   }
@@ -34,19 +34,39 @@ export type Account = {
   username: string;
   name: string;
   /** Unlocks a vault that opens with the sign-in password. Never leaves this device. */
-  exportKey: Uint8Array;
+  exportKey?: Uint8Array;
 };
+
+/** A saved token is only a candidate. Keep it through outages but never open a
+ * workspace until the server confirms the account and the vault checks out. */
+export async function resume(signal: AbortSignal): Promise<Account | undefined> {
+  const saved = savedBearer();
+  if (!saved) return;
+  try {
+    const { data } = await apiFetch(authRoutes.me, userBodySchema, signal, { token: saved.token });
+    signal.throwIfAborted();
+    if (
+      data.disabled ||
+      data.pending ||
+      data.id !== saved.id ||
+      data.username.toLowerCase() !== saved.username.toLowerCase()
+    )
+      return;
+    setBearer(saved);
+    // RSAuth's vault history belongs to the login name the person typed.
+    return { id: saved.id, username: saved.username, name: data.displayName };
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403].includes(error.status)) return;
+    throw error;
+  }
+}
 
 function bytes(base64url: string) {
   const text = atob(base64url.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(text, (char) => char.charCodeAt(0));
 }
 
-export async function authenticate(
-  username: string,
-  password: string,
-  setupToken?: string
-): Promise<Account> {
+async function credentials(username: string, password: string, setupToken?: string) {
   const signedIn = (user: { id: string; displayName: string }, exportKey: string) => ({
     id: user.id,
     username,
@@ -63,7 +83,7 @@ export async function authenticate(
       authRoutes.opaqueRegisterStart,
       opaqueRegisterStartBodySchema,
       undefined,
-      { method: "POST", body: { username, registrationRequest } }
+      { method: "POST", token: null, body: { username, registrationRequest } }
     );
     const { registrationRecord, exportKey } = opaque.client.finishRegistration({
       clientRegistrationState,
@@ -72,6 +92,7 @@ export async function authenticate(
     });
     const result = await apiFetch(authRoutes.opaqueRegisterFinish, signInBodySchema, undefined, {
       method: "POST",
+      token: null,
       body: {
         registration: data.registration,
         displayName: username,
@@ -79,8 +100,7 @@ export async function authenticate(
         registrationRecord,
       },
     });
-    setBearer(result.data.token);
-    return signedIn(result.data.user, exportKey);
+    return { token: result.data.token, account: signedIn(result.data.user, exportKey) };
   }
   const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password });
   const { data } = await apiFetch(
@@ -89,6 +109,7 @@ export async function authenticate(
     undefined,
     {
       method: "POST",
+      token: null,
       body: { username, credentialRequest: startLoginRequest, device: deviceToken(username) },
     }
   );
@@ -100,6 +121,7 @@ export async function authenticate(
   if (!login) throw new Error("Invalid credentials");
   const result = await apiFetch(authRoutes.opaqueLoginFinish, signInBodySchema, undefined, {
     method: "POST",
+    token: null,
     body: {
       login: data.login,
       credentialFinalization: login.finishLoginRequest,
@@ -107,22 +129,43 @@ export async function authenticate(
     },
   });
   if (result.data.device) saveDevice(username, result.data.device);
-  setBearer(result.data.token);
-  return signedIn(result.data.user, login.exportKey);
+  return { token: result.data.token, account: signedIn(result.data.user, login.exportKey) };
 }
 
-/** Confirms the current password and ends the older session. */
-export async function confirmPassword(username: string, password: string) {
-  const token = currentBearer();
-  const account = await authenticate(username, password);
-  await apiFetch(authRoutes.logout, z.undefined(), undefined, { method: "POST", token }).catch(
-    () => undefined
-  );
-  return account;
+export async function authenticate(username: string, password: string, setupToken?: string) {
+  const result = await credentials(username, password, setupToken);
+  setBearer({ token: result.token, id: result.account.id, username: result.account.username });
+  return result.account;
 }
+
+function revoke(token: string) {
+  return apiFetch(authRoutes.logout, z.undefined(), AbortSignal.timeout(10000), {
+    method: "POST",
+    token,
+  });
+}
+
+/** Refresh the password export key without reviving an ended or switched account. */
+export async function confirmPassword(account: Account, password: string) {
+  const previous = currentBearer();
+  if (!previous) throw new Error("Sign in again.");
+  const result = await credentials(account.username, password);
+  if (previous !== currentBearer() || result.account.id !== account.id) {
+    await revoke(result.token).catch(() => undefined);
+    throw new Error("Your session changed. Sign in again.");
+  }
+  setBearer({ token: result.token, id: result.account.id, username: result.account.username });
+  account.exportKey = result.account.exportKey;
+  await revoke(previous).catch(() => undefined);
+  if (currentBearer() !== result.token) throw new Error("Your session changed. Sign in again.");
+}
+
 export async function signOut() {
-  const request = apiFetch(authRoutes.logout, z.undefined(), undefined, { method: "POST" })
+  const token = currentBearer() ?? savedBearer()?.token;
+  const clearing = endSession();
+  if (!token) return clearing;
+  const request = revoke(token)
     .then(() => "")
     .catch(() => "Signed out here. Couldn’t confirm server revocation.");
-  return [await endSession(), await request].filter(Boolean).join(" ");
+  return [await clearing, await request].filter(Boolean).join(" ");
 }

@@ -12,7 +12,7 @@ The workflow keeps artifacts for 14 days. It does not publish a release or deplo
 
 1. Configure the [API](./env.md#authentication) behind HTTPS with a certificate trusted by Android. Add `https://appassets.androidplatform.net` to `CORS_ALLOWED_ORIGINS` alongside your web origin and restart the API. For example, set `CORS_ALLOWED_ORIGINS=https://studio.example.com,https://appassets.androidplatform.net`. The Android origin identifies the bundled page. Access to projects still requires the user's session.
 2. Open Chisel and enter the **API** origin, such as `https://api.example.com` or `https://home.example.com:8443`. Use a reachable hostname or IPv4 address. It has to be the `AUTH_PUBLIC_URL` of the server, or sign-in fails. Leave out paths, credentials, query parameters and fragments. The phone's `localhost` points to the phone.
-3. Check the displayed server address and sign in with the same account as on the web. Open the same home and select a saved option. To switch servers, sign out and use Android Back, then **Leave**. Android Back first returns through the pages you opened, so go back to **Your Homes** before leaving. Leaving alone discards the in-memory token but cannot revoke a session on the server.
+3. Check the displayed server address and sign in with the same account as on the web. Open the same home and select a saved option. To switch servers, sign out and use Android Back, then **Leave**. Android Back first returns through the pages you opened, so go back to **Your Homes** before leaving. A reload in the same WebView checks your sign-in and reopens the vault when possible. Leaving destroys that WebView but cannot revoke a session on the server.
 
 If the connection fails, check the API address, TLS certificate and exact CORS origin. Confirm that the device can reach the server on its current network. Retry or use Back to change the address. Reopening the app after the process ends starts at server selection.
 
@@ -40,4 +40,6 @@ The [build script](../apps/apk/build.sh) builds the web client, checks origin ha
 
 ## CI Installation Check
 
-When a pull request changes the Android host or its build workflow, CI starts a fresh Android 15 emulator, installs the debug APK and checks that the server chooser appears in the accessibility tree. You can also run the Android workflow manually. This check stays offline inside the app. Test the camera, document picker and a shared home on a device with a trusted server before rollout.
+The Android workflow starts a fresh Android 15 emulator, installs the debug APK and checks that the server chooser appears in the accessibility tree. A separate instrumentation build uses the same native classes and bundled app. It trusts a temporary certificate authority for a local HTTPS API. The test signs in with two disposable accounts, reloads a home and checks that sign-out survives a reload. The downloadable APK includes neither the test trust configuration nor the instrumentation.
+
+You can also run the Android workflow manually. Test the camera, document picker and a shared home on a device with a trusted server before rollout.

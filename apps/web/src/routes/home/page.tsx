@@ -1,6 +1,13 @@
 import { opaqueRegisterStartRequestSchema } from "@rsauth/contracts";
-import { ApiError, setBearer } from "@web/api/client";
-import { type Account, authenticate, connection, endSession, signOut } from "@web/api/routes/auth";
+import { ApiError, savedBearer, setBearer } from "@web/api/client";
+import {
+  type Account,
+  authenticate,
+  connection,
+  endSession,
+  resume,
+  signOut,
+} from "@web/api/routes/auth";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { API_URL, isAndroidClient } from "@web/config";
@@ -43,14 +50,22 @@ export default function SignInGate() {
       controller.abort();
       setStatus("unavailable");
     }, 10000);
-    endSession()
-      .then((warning) => {
-        if (warning) setMessage(warning);
-        return connection(controller.signal);
-      })
-      .then((result) => {
-        if (!controller.signal.aborted) setStatus(result);
-      })
+    const { signal } = controller;
+    async function check() {
+      const restored = await resume(signal);
+      if (signal.aborted) return;
+      if (restored) {
+        setAccount(restored);
+        setStatus("connected");
+        return;
+      }
+      const warning = await endSession();
+      if (signal.aborted) return;
+      if (warning) setMessage(warning);
+      const result = await connection(signal);
+      if (!signal.aborted) setStatus(result);
+    }
+    check()
       .catch(() => {
         if (!controller.signal.aborted) setStatus("unavailable");
       })
@@ -89,6 +104,8 @@ export default function SignInGate() {
     }
   }
   async function logout() {
+    setAccount(undefined);
+    setStatus("login");
     setMessage("");
     setBusy(true);
     try {
@@ -96,8 +113,6 @@ export default function SignInGate() {
     } catch {
       setMessage("Signed out here. Couldn’t confirm server revocation.");
     } finally {
-      setAccount(undefined);
-      setStatus("login");
       setBusy(false);
     }
   }
@@ -131,6 +146,11 @@ export default function SignInGate() {
           <button className="primary mt-6" type="button" onClick={() => setStatus("checking")}>
             Try Again
           </button>
+          {savedBearer() && (
+            <button type="button" className="secondary mt-3" onClick={logout}>
+              Sign Out
+            </button>
+          )}
         </>
       )}
       {message && (

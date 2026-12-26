@@ -62,9 +62,129 @@ test("a sign-in is made for one server, which knows this browser the next time",
     const device = devices.at(-1) ? {} : { device: `device-${devices.length}` };
     return Response.json({ data: { token: "token", user, expiresAt: now, ...device } });
   };
+  const values = storage();
   for (const username of ["owner", "Owner", "other"]) {
     await web.authenticate(username, password);
+    assert.deepEqual(JSON.parse(values.get(key)), { token: "token", id: user.id, username });
     await web.signOut();
   }
   assert.deepEqual(devices, [undefined, "device-1", undefined]);
+});
+
+function storage() {
+  const values = new Map();
+  window.isSecureContext = true;
+  window.sessionStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  return values;
+}
+
+const key = "chisel.session.http://localhost:3000/";
+const entry = JSON.stringify({ token: "fixture", id: user.id, username: "Owner" });
+
+test("the server must confirm a saved sign-in before the account or token is used", async () => {
+  const values = storage();
+  const controller = new AbortController();
+  const other = `${key}other-api`;
+  values.set(other, entry);
+  globalThis.fetch = () => assert.fail("no saved session for this API");
+  assert.equal(await web.resume(controller.signal), undefined);
+  values.set(key, entry);
+  globalThis.fetch = async () => {
+    throw new TypeError("Offline");
+  };
+  await assert.rejects(web.resume(controller.signal), /Offline/);
+  assert.equal(web.currentBearer(), undefined);
+  assert.equal(values.get(key), entry);
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, "http://localhost:3000/auth/me");
+    assert.equal(options.headers.Authorization, "Bearer fixture");
+    assert.equal(options.redirect, "error");
+    assert.equal(web.currentBearer(), undefined);
+    return Response.json({ data: user });
+  };
+  assert.deepEqual(await web.resume(controller.signal), {
+    id: user.id,
+    username: "Owner",
+    name: user.displayName,
+  });
+  assert.equal(web.currentBearer(), "fixture");
+  assert.equal(values.get(key), entry);
+  globalThis.fetch = async () => new Response(null, { status: 204 });
+  await web.signOut();
+  assert.equal(web.currentBearer(), undefined);
+  assert.deepEqual([...values], [[other, entry]]);
+});
+
+test("cancelled and revoked sessions never become active", async () => {
+  const values = storage();
+  values.set(key, entry);
+  const pending = new AbortController();
+  globalThis.fetch = async () => {
+    pending.abort();
+    return Response.json({ data: user });
+  };
+  await assert.rejects(web.resume(pending.signal), { name: "AbortError" });
+  assert.equal(web.currentBearer(), undefined);
+  globalThis.fetch = async () => new Response(null, { status: 401 });
+  assert.equal(await web.resume(new AbortController().signal), undefined);
+  await web.endSession();
+  assert.equal(web.currentBearer(), undefined);
+  assert.equal(values.size, 0);
+});
+
+test("unavailable storage and insecure contexts skip session restoration", async () => {
+  const values = storage();
+  values.set(key, entry);
+  const signal = new AbortController().signal;
+  globalThis.fetch = () => assert.fail("storage must not be used");
+  window.isSecureContext = false;
+  assert.equal(await web.resume(signal), undefined);
+  window.isSecureContext = true;
+  window.sessionStorage.getItem = () => {
+    throw new DOMException("Site data disabled", "SecurityError");
+  };
+  assert.equal(await web.resume(signal), undefined);
+  await web.endSession();
+});
+
+test("an unreadable or mismatched account cannot select another vault history", async () => {
+  const values = storage();
+  const signal = new AbortController().signal;
+  values.set(key, "incomplete");
+  globalThis.fetch = () => assert.fail("ignore unusable storage");
+  assert.equal(await web.resume(signal), undefined);
+  values.set(key, entry);
+  for (const changed of [
+    { username: "Another" },
+    { id: "00000000-0000-4000-8000-000000000002" },
+    { disabled: true },
+    { pending: true },
+  ]) {
+    globalThis.fetch = async () => Response.json({ data: { ...user, ...changed } });
+    assert.equal(await web.resume(signal), undefined);
+    assert.equal(web.currentBearer(), undefined);
+  }
+  await web.endSession();
+});
+
+test("sign-out clears a saved sign-in immediately even when the server is unavailable", async () => {
+  const values = storage();
+  values.set(key, entry);
+  const waiting = Promise.withResolvers();
+  let signal;
+  globalThis.fetch = (url, options) => {
+    assert.equal(url, "http://localhost:3000/auth/logout");
+    signal = options.signal;
+    return waiting.promise;
+  };
+  const logout = web.signOut();
+  assert.ok(signal instanceof AbortSignal);
+  assert.equal(web.currentBearer(), undefined);
+  assert.equal(values.size, 0);
+  waiting.reject(new TypeError("Unavailable"));
+  assert.match(await logout, /revocation/);
 });

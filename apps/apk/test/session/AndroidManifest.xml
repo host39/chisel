@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the instrumentation APK uses this manifest. Never publish this package. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.host39.chisel.sessiontest">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:allowBackup="false"
+        android:debuggable="true"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/fixture"
+        android:theme="@style/Chisel">
+        <activity
+            android:name="app.host39.chisel.MainActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+    <instrumentation
+        android:name=".SessionTest"
+        android:targetPackage="app.host39.chisel.sessiontest" />
+</manifest>

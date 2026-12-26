@@ -26,6 +26,13 @@ final class Origin {
         }
     }
 
+    static String document(String page, String url) {
+        if (page.equals(url)) return "index.html";
+        // A connected WebView may include the current hash route in a reload.
+        // Match the entire original document and server query before the fragment.
+        return url.startsWith(page + "#/") && server(page) != null ? "index.html" : null;
+    }
+
     static String asset(String url) {
         if (!url.startsWith(APP + "/")) return null;
         String path = url.substring(APP.length() + 1);
@@ -51,9 +58,11 @@ final class Origin {
     }
 
     static String policy(String server) {
+        // The vault and design rules use fetch() for their bundled WebAssembly modules.
+        String connections = server == null ? "'none'" : server + " " + APP + "/static/wasm/";
         return "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; "
                 + "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; "
                 + "base-uri 'none'; frame-ancestors 'none'; form-action 'none'; "
-                + "connect-src " + (server == null ? "'none'" : server);
+                + "connect-src " + connections;
     }
 }

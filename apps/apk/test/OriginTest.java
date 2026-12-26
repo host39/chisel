@@ -18,7 +18,21 @@ public final class OriginTest {
                 Origin.APP, "https://home.example#redirect", "javascript:alert(1)"}) {
             expect(null, Origin.server(connect + value));
         }
+        String chooser = Origin.APP + "/";
+        String page = connect + "https%3A%2F%2Fhome.example%3A8443";
+        expect("index.html", Origin.document(chooser, chooser));
+        expect(null, Origin.document(chooser, chooser + "#/"));
+        expect("index.html", Origin.document(page, page));
+        expect("index.html", Origin.document(page, page + "#/"));
+        expect("index.html", Origin.document(page, page + "#/homes/123/plan"));
+        expect(null, Origin.server(page + "#/homes/123"));
+        for (String value : new String[]{page + "#redirect", page + "&extra=1#/homes/123",
+                connect + "https://other.example#/homes/123", page + "0#/",
+                page.replace(Origin.APP, "https://remote.example"), page.replace("/?", "/other?")}) {
+            expect(null, Origin.document(page, value));
+        }
         expect("static/js/index.js", Origin.asset(Origin.APP + "/static/js/index.js"));
+        expect("static/wasm/vault.module.wasm", Origin.asset(Origin.APP + "/static/wasm/vault.module.wasm"));
         for (String value : new String[]{"file:///private", "content://photos/test",
                 Origin.APP + ".evil/static/js/index.js", Origin.APP + "/static/%2e%2e/test",
                 Origin.APP + "/static/../secret", Origin.APP + "/index.html"}) {
@@ -28,6 +42,8 @@ public final class OriginTest {
         expect("application/pdf", Origin.documentTypes(new String[]{"image/jpeg, application/pdf"})[3]);
         expect("image/webp", Origin.documentTypes(new String[]{"image/*"})[2]);
         if (!Origin.policy(null).contains("worker-src 'self'")) throw new AssertionError();
-        if (!Origin.policy(null).contains("connect-src 'none'")) throw new AssertionError();
+        expect("'none'", Origin.policy(null).split("connect-src ")[1]);
+        expect("https://home.example:8443 " + Origin.APP + "/static/wasm/",
+                Origin.policy("https://home.example:8443").split("connect-src ")[1]);
     }
 }

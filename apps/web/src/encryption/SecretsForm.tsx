@@ -31,11 +31,7 @@ export function SecretsForm({ session, action, save }: SecretsFormProps) {
       return setError("The two passphrases are different.");
     setBusy(true);
     try {
-      const { exportKey } = await confirmPassword(
-        session.account.username,
-        String(form.get("password"))
-      );
-      session.account.exportKey = exportKey;
+      await confirmPassword(session.account, String(form.get("password")));
       await loadVault();
       setSecrets({
         recovery: newRecoveryKey(),

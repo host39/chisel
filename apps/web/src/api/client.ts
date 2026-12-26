@@ -1,6 +1,7 @@
 import { errorResponseSchema, REQUEST_ID_HEADER } from "@chisel/contracts";
-import { API_URL } from "@web/config";
+import { API_ADDRESS } from "@web/config";
 import { log } from "@web/logging";
+import { z } from "zod";
 
 type ResponseSchema<T> = {
   parse: (body: unknown) => T;
@@ -27,15 +28,60 @@ async function readError(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, parsed.data?.code, requestId);
 }
 
+const apiBase = API_ADDRESS.replace(/\/$/, "");
+// Only this tab and server. An ordinary HTTP deployment must stay memory-only.
+const signIn = z.strictObject({
+  token: z.string().regex(/^[!-~]+$/),
+  id: z.uuid(),
+  username: z.string().min(1),
+});
+const sessionKey = `chisel.session.${API_ADDRESS}`;
+function tab() {
+  const api = new URL(API_ADDRESS);
+  if (
+    !window.isSecureContext ||
+    (api.protocol !== "https:" &&
+      !(api.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(api.hostname)))
+  )
+    return;
+  return window.sessionStorage;
+}
+
+export function savedBearer() {
+  try {
+    const stored = tab()?.getItem(sessionKey);
+    return stored ? signIn.parse(JSON.parse(stored)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 let bearer: string | undefined;
-export function setBearer(value?: string) {
-  bearer = value;
+export function setBearer(value?: z.infer<typeof signIn>) {
+  bearer = value?.token;
+  try {
+    const storage = tab();
+    storage?.removeItem(sessionKey);
+    if (value) {
+      // Keep exactly the information needed for /auth/me and the original vault history.
+      const { token, id, username } = value;
+      storage?.setItem(sessionKey, JSON.stringify({ token, id, username }));
+    }
+  } catch {
+    // Site data may be blocked or the quota exhausted. Sign-in still works in memory.
+    return false;
+  }
+  return true;
 }
 export function currentBearer() {
   return bearer;
 }
 
-type Options = { method?: "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; token?: string };
+type Options = {
+  method?: "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  token?: string | null;
+};
 export async function apiFetch<T>(
   path: string,
   schema: ResponseSchema<T>,
@@ -46,9 +92,12 @@ export async function apiFetch<T>(
   return schema.parse(response.status === 204 ? undefined : await response.json());
 }
 export async function request(path: string, signal?: AbortSignal, options: Options = {}) {
-  const token = options.token ?? bearer;
-  const response = await fetch(`${API_URL}${path}`, {
+  const token = options.token === undefined ? bearer : options.token;
+  const response = await fetch(`${apiBase}${path}`, {
     signal,
+    redirect: "error",
+    credentials: "omit",
+    cache: "no-store",
     method: options.method,
     body: options.body instanceof Blob ? options.body : JSON.stringify(options.body),
     headers: {

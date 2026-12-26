@@ -30,7 +30,13 @@ The browser runs the shared rules, drawing and photo preparation code through We
 
 The browser remembers verified vault history by API address and the username the person entered. Once it has verified device-only access, it refuses missing or unproven replacements and older vaults. The user can retry or sign out. A fresh device must trust the first vault it sees.
 
-The bearer stays in memory. In secure contexts [RSAuth keeps the data key](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/adr/030-browser-stays-unlocked.md) in IndexedDB under a non-exportable WebCrypto key during the sign-in. Chisel requests deletion at sign-out, session expiration and startup without a session. If deletion fails, the app warns the person. A reload requires signing in again. [Issue #95](https://github.com/host39/chisel/issues/95) tracks sign-in across reloads.
+For [issue #95](https://github.com/host39/chisel/issues/95), keep the existing RSAuth bearer, account ID and username as typed in `sessionStorage` under the full API address, including any path prefix. Require a secure browser context and HTTPS API or local loopback. Fall back to memory if storage is unavailable. Keep passwords, OPAQUE export keys and raw data keys out of tab storage. A settings change that needs an absent export key asks for the password again.
+
+On reload, request `GET /auth/me` from that API without following redirects. Require a matching account ID and username, and use the original typed name to find the vault history. A network failure leaves the workspace closed and allows retry. A rejected sign-in clears the token. Sign-out also asks RSAuth to revoke it. The server still controls expiration.
+
+In secure contexts [RSAuth keeps the data key](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/adr/030-browser-stays-unlocked.md) in IndexedDB under a non-exportable WebCrypto key during the sign-in. Chisel requests deletion at sign-out, session expiration and startup without a session. If deletion fails, the app warns the person. RSAuth keeps one account per server and checks the current vault before using a kept key. A change of account or a new tab starting without a session can lock other tabs for that server.
+
+Scripts running on the app origin can read tab storage and use an unlocked vault. Serve only trusted code there and keep the content security policy in place. A browser can copy tab storage when duplicating a tab or opening a window with an opener and can restore it after a restart. Closing a tab is not reliable revocation. Sign out before sharing a device.
 
 ## Consequences
 

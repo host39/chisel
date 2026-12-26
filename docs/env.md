@@ -164,7 +164,7 @@ Chisel serves `/`, `/health` and `/health/ready` publicly. With the docs feature
 
 ### First Sign-In
 
-Open Chisel and use the server setup token to create the first owner. Choose a username and a password of at least 12 characters. The password stays on the client during registration and login. The web client holds the bearer token in memory, so a reload requires signing in again. Sign Out asks the server to revoke the session. Use HTTPS for the web app and its API outside local development.
+Open Chisel and use the server setup token to create the first owner. Choose a username and a password of at least 12 characters. The password stays on the client during registration and login. The web client can [resume an active sign-in](./adr/012-end-to-end-encryption.md) after a reload in the same tab. If tab storage is unavailable, sign in again after reloading. Sign Out asks the server to revoke the session. Use HTTPS for the web app and its API outside local development.
 
 ### End-to-End Encryption
 

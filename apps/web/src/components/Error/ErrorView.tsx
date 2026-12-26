@@ -1,11 +1,19 @@
 import genericErrorIllustration from "@web/assets/images/generic-error.svg";
 import { CenteredPage } from "@web/components/Layout/CenteredPage";
+import { isAndroidClient } from "@web/config";
 import path from "@web/routes/path";
 import type { FC } from "react";
 
 type ErrorViewProps = {
   onRetry: () => void;
 };
+
+function goHome() {
+  if (!isAndroidClient) return window.location.assign(path.homes);
+  // Preserve the WebView's exact document and server query, changing only the hash route.
+  window.history.replaceState(null, "", `#${path.homes}`);
+  window.location.reload();
+}
 
 export const ErrorView: FC<ErrorViewProps> = ({ onRetry }) => (
   <CenteredPage>
@@ -17,11 +25,7 @@ export const ErrorView: FC<ErrorViewProps> = ({ onRetry }) => (
         Try Again
       </button>
       {/* A full load: moving to another page alone would keep this view open. */}
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => window.location.assign(path.homes)}
-      >
+      <button type="button" className="secondary" onClick={goHome}>
         Go Home
       </button>
     </div>
