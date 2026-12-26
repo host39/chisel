@@ -13,22 +13,20 @@ const labels = {
   recovery_key: "Recovery Key",
 };
 
-/** Nothing is read or sent before the vault opens. */
-export function Unlock({
-  session,
-  done,
-  signOut,
-}: {
+type UnlockProps = {
   session: Session;
   done: () => void;
   signOut: () => void;
-}) {
+};
+
+export function Unlock({ session, done, signOut }: UnlockProps) {
   const kinds = new Set(session.header?.slots.map(({ kind }) => kind));
   const alternatives: Way[] = [];
   if (kinds.has("password") && !session.account.exportKey) alternatives.push("password");
   if (kinds.has("passphrase")) alternatives.push("passphrase");
   alternatives.push("recovery_key");
   const [way, choose] = useState<Way>(alternatives[0] ?? "recovery_key");
+  const [reset, setReset] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [keys, setKeys] = useState(false);
@@ -72,6 +70,16 @@ export function Unlock({
       )
     );
   }
+  if (reset)
+    return (
+      <StartOver
+        kid={reset}
+        session={session}
+        done={done}
+        signOut={signOut}
+        cancel={() => setReset(undefined)}
+      />
+    );
   return (
     <Screen title="Unlock Your Homes" signOut={signOut}>
       <p>
@@ -125,6 +133,22 @@ export function Unlock({
           </button>
         ))}
       {error && <p role="alert">{error}</p>}
+      {!session.serverSlot && (
+        <div className="grid gap-2">
+          <p>Lost every way to unlock your homes?</p>
+          <button
+            type="button"
+            className="link w-max"
+            disabled={busy}
+            onClick={() => {
+              setError("");
+              setReset(session.header?.kid);
+            }}
+          >
+            Start Over
+          </button>
+        </div>
+      )}
     </Screen>
   );
 }
@@ -140,4 +164,66 @@ function unlockError(reason: unknown, recovery: boolean) {
     return "The server sent an older or changed key for your homes. Nothing was sent.";
   if (reason instanceof ApiError) return reason.message;
   return reason instanceof Error ? reason.message : "Couldn’t unlock. Try again.";
+}
+
+function StartOver({
+  kid,
+  session,
+  done,
+  signOut,
+  cancel,
+}: UnlockProps & { kid: string; cancel: () => void }) {
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function start() {
+    setBusy(true);
+    setError("");
+    try {
+      await session.startOver(kid);
+      done();
+    } catch (reason) {
+      setError(
+        reason instanceof ApiError
+          ? reason.message
+          : "Couldn’t confirm the reset. Sign out and sign in again to check."
+      );
+      setConfirmed(false);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen title="Start Over" signOut={busy ? undefined : signOut}>
+      <p>
+        This permanently deletes all your homes, plans, photos and designs on this account. No
+        device or recovery key can bring them back. You’ll leave all sharing groups.
+      </p>
+      <p>
+        Your account stays. The server will be able to open your new homes until you change this in
+        Settings.
+      </p>
+      <p className="wrap-anywhere">
+        Vault key ID <code>{kid}</code>
+      </p>
+      <label className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={confirmed}
+          disabled={busy}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />
+        I understand that everything in this vault will be lost for good.
+      </label>
+      <button type="button" className="primary" disabled={busy} onClick={cancel}>
+        Cancel
+      </button>
+      <button type="button" className="secondary" disabled={!confirmed || busy} onClick={start}>
+        {busy ? "Starting Over…" : "Delete Everything And Start Over"}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </Screen>
+  );
 }

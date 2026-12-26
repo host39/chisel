@@ -30,6 +30,8 @@ The browser runs the shared rules, drawing and photo preparation code through We
 
 The browser remembers verified vault history by API address and the username the person entered. Once it has verified device-only access, it refuses missing or unproven replacements and older vaults. The user can retry or sign out. A fresh device must trust the first vault it sees.
 
+If every unlock method is lost, [Start Over](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/integration.md#start-over) permanently deletes the vault and its contents. Show the key ID, require explicit confirmation and return to sign-in if RSAuth requires a recent session. A device that sees RSAuth’s `StartedOver` result keeps its verified history until the person confirms the reset there. The replacement vault starts with server access at the higher of the server’s next epoch and one above this device’s last verified epoch.
+
 For [issue #95](https://github.com/host39/chisel/issues/95), keep the existing RSAuth bearer, account ID and username as typed in `sessionStorage` under the full API address, including any path prefix. Require a secure browser context and HTTPS API or local loopback. Fall back to memory if storage is unavailable. Keep passwords, OPAQUE export keys and raw data keys out of tab storage. A settings change that needs an absent export key asks for the password again.
 
 On reload, request `GET /auth/me` from that API without following redirects. Require a matching account ID and username, and use the original typed name to find the vault history. A network failure leaves the workspace closed and allows retry. A rejected sign-in clears the token. Sign-out also asks RSAuth to revoke it. The server still controls expiration.
