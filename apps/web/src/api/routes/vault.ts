@@ -4,6 +4,7 @@ import {
   openVaultBodySchema,
   sharingBodySchema,
   sharingGroupListBodySchema,
+  startOverRequestSchema,
   vaultBodySchema,
   vaultNextBodySchema,
   vaultRetiredListBodySchema,
@@ -38,6 +39,12 @@ export async function nextEpoch() {
 
 export async function createVault(body: NewVault) {
   await request(authRoutes.vault, undefined, { method: "POST", body });
+}
+
+export async function startOver(kid: string) {
+  const body = startOverRequestSchema.parse({ kid });
+  const result = await request(authRoutes.startOver, undefined, { method: "POST", body });
+  if (result.status !== 204) throw new Error("Couldn’t confirm the reset. Sign in again.");
 }
 
 export async function changeVault(body: Change) {

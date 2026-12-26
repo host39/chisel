@@ -401,19 +401,34 @@ async function accessFixture(t, username) {
       case "/auth/vault/server":
         return data({ publicKey: recipient.publicKey() });
       case "/auth/vault/next":
-        return data({ epoch: 1 });
+        return data({ epoch: state.nextEpoch ?? 1 });
       case "/auth/sharing":
         return data({ ...state.vault.sharing, revision: state.vault.sharing.revision + 1 });
       case "/auth/sharing/groups":
         return Response.json({ items: [], total: 0 });
     }
-    if (route === "POST /auth/vault") state.vault = stored(JSON.parse(options.body));
-    else if (path === "/auth/vault/rotate") {
-      rotateFixture(state, JSON.parse(options.body));
-      if (state.relayStatus) return new Response(null, { status: state.relayStatus });
-    } else if (route === "PATCH /auth/vault") {
-      return grant(state, session, JSON.parse(options.body));
-    } else return fallback(url, options);
+    switch (route) {
+      case "POST /auth/vault/start-over":
+        assert.deepEqual(JSON.parse(options.body), { kid: state.vault.kid });
+        if (state.reauth)
+          return Response.json(
+            { error: "Sign in again", code: "REAUTH_REQUIRED" },
+            { status: 401 }
+          );
+        resetFixture(state);
+        break;
+      case "POST /auth/vault":
+        state.vault = stored(JSON.parse(options.body));
+        break;
+      case "POST /auth/vault/rotate":
+        rotateFixture(state, JSON.parse(options.body));
+        if (state.relayStatus) return new Response(null, { status: state.relayStatus });
+        break;
+      case "PATCH /auth/vault":
+        return grant(state, session, JSON.parse(options.body));
+      default:
+        return fallback(url, options);
+    }
     return new Response(null, { status: 204 });
   };
   const session = connect();
@@ -558,4 +573,89 @@ test("an unrelated header after an interrupted switch requires help", async (t) 
   await assert.rejects(session.check(), /another unlocked device/);
   assert.equal(session.canKeepServer, false);
   assert.equal(session.closingUnconfirmed, true);
+});
+
+function resetFixture(state) {
+  const { kid, epoch, updatedAt } = state.vault;
+  state.retired.push({ kid, epoch, retiredAt: updatedAt });
+  state.vault = null;
+}
+
+test("Start Over deletes only the displayed vault, then opens a new one", async (t) => {
+  const { session, state, connect, calls } = await accessFixture(t, "StartOver");
+  await session.rotate(secrets());
+  const { kid, epoch } = state.vault;
+  session.close();
+  const locked = connect();
+  assert.equal(await locked.check(), "locked");
+  await assert.rejects(locked.startOver("changed"));
+  assert.equal(calls.includes("POST /auth/vault/start-over"), false);
+  state.reauth = true;
+  await assert.rejects(locked.startOver(kid), { code: "REAUTH_REQUIRED" });
+  assert.equal(web.remembered("StartOver").kid, kid);
+  state.reauth = false;
+  const fresh = connect();
+  assert.equal(await fresh.check(), "locked");
+  await fresh.startOver(kid);
+  assert.equal(state.vault, null);
+  assert.equal(await fresh.check(), "unlocked");
+  assert.notEqual(state.vault.kid, kid);
+  assert.equal(state.vault.epoch, epoch + 1);
+  assert.equal(web.remembered("StartOver").access, "server");
+});
+
+test("a reported reset requires this device’s confirmation before replacing verified history", async (t) => {
+  const { session, state, connect } = await accessFixture(t, "ConfirmReset");
+  await session.rotate(secrets());
+  const { kid, epoch } = state.vault;
+  resetFixture(state);
+  await assert.rejects(session.check(), { name: "StartedOver" });
+  assert.equal(web.remembered("ConfirmReset").kid, kid);
+  assert.equal(state.vault, null);
+  session.confirmReset();
+  assert.equal(web.remembered("ConfirmReset"), null);
+  session.close();
+  const fresh = connect();
+  assert.equal(await fresh.check(), "unlocked");
+  assert.equal(state.vault.epoch, epoch + 1);
+});
+
+test("a remembered server vault can be recreated above both epoch floors", async (t) => {
+  const { session, state, connect } = await accessFixture(t, "PreviousServer");
+  session.close();
+  state.vault = null;
+  assert.equal(await connect().check(), "unlocked");
+  assert.equal(state.vault.epoch, 2);
+  resetFixture(state);
+  state.nextEpoch = 8;
+  assert.equal(await connect().check(), "unlocked");
+  assert.equal(state.vault.epoch, 8);
+});
+
+test("a locked sign-in needs evidence for that vault, not an earlier reset", async (t) => {
+  const { session, state, connect } = await accessFixture(t, "PendingReset");
+  resetFixture(state);
+  session.close();
+  state.vault = vaultOf(next, web.newRecoveryKey());
+  assert.equal(await connect().check(), "locked");
+  const closed = state.vault;
+  state.vault = null;
+  await assert.rejects(connect().check(), /vault is missing/);
+  state.vault = closed;
+  resetFixture(state);
+  assert.equal(await connect().check(), "unlocked");
+});
+
+test("a later reset can resolve an interrupted device-only switch with confirmation", async (t) => {
+  const { session, state, connect } = await accessFixture(t, "LostBeforeReset");
+  state.lostClose = true;
+  await assert.rejects(session.rotate(secrets()), /lost/);
+  session.close();
+  const locked = connect();
+  resetFixture(state);
+  await assert.rejects(locked.check(), { name: "StartedOver" });
+  assert.equal(locked.closingUnconfirmed, true);
+  locked.confirmReset();
+  assert.equal(locked.closingUnconfirmed, false);
+  assert.equal(await locked.check(), "unlocked");
 });

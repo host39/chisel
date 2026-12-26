@@ -17,7 +17,7 @@ import { log } from "@web/logging";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type View =
-  | { kind: "checking" | "locked" | "unexpected" }
+  | { kind: "checking" | "locked" | "unexpected" | "startedOver" }
   | { kind: "failed"; message: string }
   | { kind: "working"; title: string; done: number; total: number }
   | { kind: "open"; store: Store };
@@ -171,6 +171,33 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
     );
   if (view.kind === "locked")
     return <Unlock session={session} done={() => start()} signOut={signOut} />;
+  if (view.kind === "startedOver")
+    return (
+      <Screen title="Did You Start Over?" signOut={signOut}>
+        <p role="alert">
+          The server says your account started over and your previous homes are gone. If you didn’t
+          do this, sign out and contact your server administrator.
+        </p>
+        <p>
+          Confirm only if you started over. This device will forget the old vault and the server may
+          be able to open your new homes.
+        </p>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            try {
+              session.confirmReset();
+              void start();
+            } catch (error) {
+              show(failure(error));
+            }
+          }}
+        >
+          I Started Over
+        </button>
+      </Screen>
+    );
   if (view.kind === "working")
     return (
       <Screen title={view.title}>
@@ -247,6 +274,7 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
 }
 
 function failure(error: unknown): View {
+  if (isVaultError(error, "StartedOver")) return { kind: "startedOver" };
   log("warn", "web.encryption.start.failed", {
     name: error instanceof Error ? error.name : undefined,
   });
@@ -254,8 +282,6 @@ function failure(error: unknown): View {
 }
 
 function problem(error: unknown) {
-  if (isVaultError(error, "StartedOver"))
-    return "This account started over. Sign out and check with the server administrator.";
   if (error instanceof ApiError && error.code === "SERVER_KEY_LOST")
     return "The server can’t open its copy of your key. Use an unlocked device to restore server access.";
   if (

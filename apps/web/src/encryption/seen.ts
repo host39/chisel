@@ -33,15 +33,32 @@ const sealedKey = (account: string) => place("sealed", account);
 const consentKey = (account: string) => place("ai-notice", account);
 const deviceKey = (account: string) => place("device", account);
 
-// A locked vault has not been verified. Remember only that an unlock is pending.
+// A locked vault is unverified. Its ID ties a later reset to this pending unlock.
 const pendingKey = (account: string) => place("locked", account);
 
 export function pendingUnlock(account: string) {
-  return load(pendingKey(account)) === "yes";
+  return load(pendingKey(account));
 }
 
-export function requireUnlock(account: string) {
-  save(pendingKey(account), "yes");
+export function requireUnlock(account: string, kid: string) {
+  save(pendingKey(account), kid);
+}
+
+// A confirmed reset discards the old key, but creation still has to advance its epoch,
+// even if the request is interrupted and another tab finishes it.
+const resetKey = (account: string) => place("reset", account);
+
+export function resetEpoch(account: string) {
+  return Number(load(resetKey(account)) ?? 0);
+}
+
+export function forgetVault(account: string, epoch: number) {
+  save(resetKey(account), String(Math.max(resetEpoch(account), epoch)));
+  save(memoryPlace(API_ADDRESS, account));
+  cancelClosing(account);
+  save(grantKey(account));
+  save(pendingKey(account));
+  save(sealedKey(account));
 }
 
 /** The last checked vault, scoped by server and the name entered at sign-in. */
@@ -72,6 +89,7 @@ export function remember(account: string, state: NonNullable<Memory>) {
     cancelClosing(account);
     if (state.access === "server" || state.kid !== grant) save(grantKey(account));
   } else save(key, JSON.stringify(state));
+  save(resetKey(account));
   save(pendingKey(account));
 }
 

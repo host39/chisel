@@ -42,11 +42,13 @@ import {
   serverKey,
   sharing,
   slotUsed,
+  startOver,
 } from "@web/api/routes/vault";
 import { API_ADDRESS } from "@web/config";
 import { pause } from "@web/encryption/bytes";
 import {
   cancelClosing,
+  forgetVault,
   markClosing,
   markGrant,
   pendingClose,
@@ -54,6 +56,7 @@ import {
   remember,
   remembered,
   requireUnlock,
+  resetEpoch,
   saveSealed,
   sealedWith,
   uncertainGrant,
@@ -87,6 +90,17 @@ function canRepair({ slots }: Header) {
     slots.some((slot) => slot.kind === "server" && slot.stale) &&
     slots.some((slot) => slot.kind !== "server")
   );
+}
+
+// A normal rotation also retires a key. Only the end of a chain with no successor
+// or seal reports a reset. Older clients stored "yes" without the locked key ID.
+function resetReported(retired: RetiredKey[], pending?: string) {
+  const ended = (item: RetiredKey) => item.nextKid === undefined && item.seal === undefined;
+  if (!pending || pending === "yes") return retired.some(ended);
+  const items = new Map(retired.map((item) => [item.kid, item]));
+  let item = items.get(pending);
+  while (item?.nextKid && items.delete(item.kid)) item = items.get(item.nextKid);
+  return !!item && ended(item);
 }
 
 /** One signed-in account. Only RSAuth manages kept keys. */
@@ -137,6 +151,8 @@ export class Session {
   }
 
   private previousServer?: Header;
+  private reset?: { memory: Memory };
+  private lockedHistory?: Memory;
 
   get canKeepServer() {
     if (!this.previousServer) return false;
@@ -157,39 +173,47 @@ export class Session {
   private async latestHeader() {
     this.previousServer = undefined;
     const header = await readVault();
+    const current = this.held && header?.kid === keyId(this.held);
+    const retired = current && !this.closingUnconfirmed ? [] : await retiredKeys();
     const closing = pendingClose(this.account.username);
-    if (closing && (header?.kid !== closing.kid || header.verifier !== closing.verifier)) {
+    if (
+      closing &&
+      (header?.kid !== closing.kid || header.verifier !== closing.verifier) &&
+      !resetReported(retired, closing.kid)
+    ) {
       if (header?.slots.some(({ kind }) => kind === "server")) this.previousServer = header;
       throw new Error(
         "Couldn’t confirm the switch to device-only access. Check the key on another unlocked device or ask the server administrator before retrying."
       );
     }
-    return header;
+    return { header, retired };
   }
 
   private async inspect(): Promise<"locked" | "unlocked"> {
     if (this.closed) throw new Error("Sign in again.");
     const kept = await this.kept;
     await loadVault();
-    const header = await this.latestHeader();
-    const retired = this.held && header?.kid === keyId(this.held) ? [] : await retiredKeys();
+    const { header, retired } = await this.latestHeader();
     const memory = this.history;
-    const result = await kept.standing(memory, header, retired, this.held);
-    if (JSON.stringify(this.history) !== JSON.stringify(memory))
-      throw new Error("Vault history changed on this device. Try again.");
+    this.reset = undefined;
+    const result = await kept.standing(memory, header, retired, this.held).catch((error) => {
+      if (isVaultError(error, "StartedOver")) this.reset = { memory };
+      throw error;
+    });
+    this.checkHistory(memory);
     const pending = pendingUnlock(this.account.username);
     if (!header) {
-      if (result.standing !== "create" || memory || this.header || retired.length || pending)
-        throw new Error("The vault is missing. Check the server before continuing.");
-      return this.create();
+      if (result.standing !== "create") throw new Error("Couldn’t verify the account vault.");
+      return this.create(memory, retired, pending);
     }
     switch (result.standing) {
       case "locked":
-        requireUnlock(this.account.username);
+        requireUnlock(this.account.username, header.kid);
         return this.lock(header);
       case "ask_server":
         // Prefer a local slot to repair a lost server key or complete an earlier unlock.
-        if (pending || canRepair(header)) return this.lock(header);
+        if ((pending && !resetReported(retired, pending)) || canRepair(header))
+          return this.lock(header);
         await this.askServer(header);
         return "unlocked";
       case "ready":
@@ -207,8 +231,40 @@ export class Session {
         "The vault changed before this device could unlock it. Check with the server administrator."
       );
     this.header = header;
+    this.lockedHistory = this.history;
     this.held = undefined;
     return "locked" as const;
+  }
+
+  private checkHistory(memory: Memory) {
+    if (this.closed || JSON.stringify(this.history) !== JSON.stringify(memory))
+      throw new Error("Vault history changed on this device. Try again.");
+  }
+
+  /** Only the locked vault whose key ID the person confirmed may be deleted. */
+  async startOver(kid: string) {
+    const memory = this.lockedHistory;
+    if (memory === undefined || this.held || this.serverSlot || kid !== this.vault.kid)
+      throw new Error("The vault changed. Sign in again.");
+    this.checkHistory(memory);
+    await startOver(kid);
+    await (await this.kept).drop();
+    this.forget(memory);
+  }
+
+  /** Another device started over. Keep local history until the person confirms here. */
+  confirmReset() {
+    if (!this.reset) throw new Error("Check the vault again.");
+    this.forget(this.reset.memory);
+  }
+
+  private forget(memory: Memory) {
+    this.checkHistory(memory);
+    forgetVault(this.account.username, memory?.epoch ?? 0);
+    this.held = undefined;
+    this.header = undefined;
+    this.lockedHistory = undefined;
+    this.reset = undefined;
   }
 
   private async askServer(header: Header) {
@@ -223,15 +279,27 @@ export class Session {
     }
   }
 
-  private async create(): Promise<"locked" | "unlocked"> {
+  private async create(
+    memory: Memory,
+    retired: RetiredKey[],
+    pending?: string
+  ): Promise<"unlocked"> {
+    const firstUse = !this.header && !memory && !retired.length;
+    const allowed = !pending && (firstUse || memory?.access === "server");
+    if (!allowed && !resetReported(retired, pending))
+      throw new Error("The vault is missing. Check the server before continuing.");
+
     const keys = generateKeys();
     const body = vaultCreate(
       keys,
       generateIdentity(this.account.id),
       [],
       await serverKey(),
-      await nextEpoch()
+      Math.max(await nextEpoch(), (memory?.epoch ?? 0) + 1, resetEpoch(this.account.username) + 1)
     );
+    this.checkHistory(memory);
+    if (pending !== pendingUnlock(this.account.username))
+      throw new Error("Vault history changed on this device. Try again.");
     try {
       await createVault(body);
     } catch (error) {
