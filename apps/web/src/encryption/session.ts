@@ -48,6 +48,8 @@ import { API_ADDRESS } from "@web/config";
 import { pause } from "@web/encryption/bytes";
 import {
   cancelClosing,
+  finishedPass,
+  finishPass,
   forgetVault,
   markClosing,
   markGrant,
@@ -57,8 +59,6 @@ import {
   remembered,
   requireUnlock,
   resetEpoch,
-  saveSealed,
-  sealedWith,
   uncertainGrant,
 } from "@web/encryption/seen";
 import { keysHere, unlockWithKey } from "@web/encryption/webauthn";
@@ -344,13 +344,18 @@ export class Session {
     return this.history?.epoch ?? null;
   }
 
-  /** Whether everything had the current key before. Then nobody writes anything else any more. */
-  get complete() {
-    return sealedWith(this.account.username) === keyId(this.keys);
+  get finished() {
+    return finishedPass(this.account.username, keyId(this.keys));
   }
 
-  set complete(complete: boolean) {
-    saveSealed(this.account.username, complete ? keyId(this.keys) : undefined);
+  get complete() {
+    return this.finished?.size === 0;
+  }
+
+  finish(stuck: ReadonlySet<string>) {
+    const kid = keyId(this.keys);
+    if (this.history?.kid !== kid) throw new Error("The vault changed. Try again.");
+    finishPass(this.account.username, kid, stuck);
   }
 
   private async opened(keys: Keys, slot: string) {

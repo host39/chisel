@@ -14,7 +14,7 @@ export {
 export { currentBearer, request } from "@web/api/client";
 export { authenticate, endSession, resume, signOut } from "@web/api/routes/auth";
 
-export { findUnsealed, resealRecords } from "@web/encryption/convert";
+export { findUnsealed, prepareRecords, resealRecords } from "@web/encryption/convert";
 export { openPart, openPicture, sealPart, sealPicture } from "@web/encryption/records";
 export { remembered } from "@web/encryption/seen";
 export { Session } from "@web/encryption/session";

@@ -19,9 +19,38 @@ export async function findUnsealed({ keys }: Pick<Session, "keys">) {
   return records.filter(({ kid }) => kid !== current);
 }
 
-/** One pass per opening. Leave any still-stale records for inspection. */
-export async function resealRecords(session: Session, step: Step) {
+type Waiting = Awaited<ReturnType<typeof findUnsealed>>;
+export type Decision = { choice: "add" | "leave"; items: string };
+export type Unexpected = { kind: "unexpected"; items: string };
+
+/** A finished pass leaves damaged records out. Ask before adding any other old-key records. */
+export async function prepareRecords(
+  session: Session,
+  step: Step,
+  answer?: Decision
+): Promise<Unexpected | { kind: "ready"; stuck: Set<string> }> {
   const waiting = await findUnsealed(session);
+  const known = session.finished;
+  const candidates = waiting.filter(({ id }) => !known?.has(id));
+  const stale = new Set(waiting.map(({ id }) => id));
+  if (!candidates.length && known?.size === stale.size) return { kind: "ready", stuck: stale };
+  if (known && candidates.length) {
+    // Consent is for this key and this exact list of record versions.
+    const items = JSON.stringify([keyId(session.keys), candidates]);
+    if (answer?.items !== items) return { kind: "unexpected", items };
+    if (answer.choice !== "add") return { kind: "ready", stuck: stale };
+  }
+
+  const stuck = candidates.length ? await resealRecords(session, step, candidates) : stale;
+  // A record first listed after the pass wasn't checked. Let Store ask for a new check.
+  for (const id of stuck) if (!stale.has(id)) stuck.delete(id);
+  session.finish(stuck);
+  return { kind: "ready", stuck };
+}
+
+/** One pass per opening. Leave any still-stale records for inspection. */
+export async function resealRecords(session: Session, step: Step, records?: Waiting) {
+  const waiting = records ?? (await findUnsealed(session));
   const stuck = new Set<string>();
   if (!waiting.length) return stuck;
   const keys = await session.allKeys();
@@ -34,10 +63,15 @@ export async function resealRecords(session: Session, step: Step) {
 }
 
 /** False when the record does not open. */
-async function reseal(current: Keys, keys: Map<string, Keys>, { id, home, kind }: Head) {
+async function reseal(
+  current: Keys,
+  keys: Map<string, Keys>,
+  { id, home, kind, kid, version }: Waiting[number]
+) {
   const [record] = await readRecords([id]);
   if (!record || record.envelope.kid === keyId(current)) return true;
-  const head = { id, home, kind, version: record.version };
+  if (record.id !== id || record.envelope.kid !== kid || record.version !== version) return false;
+  const head = { id, home, kind, version };
   const file = kind === "photo" || kind === "view" ? await recordFile(id) : undefined;
   const opened = await open(keys.get(record.envelope.kid), head, record.envelope, file);
   if (!opened) return false;

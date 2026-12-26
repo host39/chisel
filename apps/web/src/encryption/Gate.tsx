@@ -6,7 +6,7 @@ import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Panel } from "@web/components/Studio";
 import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { EncryptionContext } from "@web/encryption/context";
-import { findUnsealed, resealRecords, type Step } from "@web/encryption/convert";
+import { type Decision, prepareRecords, type Unexpected } from "@web/encryption/convert";
 import { Screen } from "@web/encryption/Screen";
 import { aiNoticeRead, saveAiNotice } from "@web/encryption/seen";
 import { Session } from "@web/encryption/session";
@@ -17,48 +17,29 @@ import { log } from "@web/logging";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type View =
-  | { kind: "checking" | "locked" | "unexpected" | "startedOver" }
+  | { kind: "checking" | "locked" | "startedOver" }
+  | Unexpected
   | { kind: "failed"; message: string }
   | { kind: "working"; title: string; done: number; total: number }
   | { kind: "open"; store: Store };
-
-/** What to do with homes that the server should not have. Without an answer the person decides. */
-type Unexpected = "add" | "leave";
 
 /** Finishes what was started, here or on another device, and says what to show. */
 async function prepare(
   session: Session,
   agree: () => Promise<boolean>,
-  unexpected: Unexpected | undefined,
+  answer: Decision | undefined,
   show: (view: View) => void
 ): Promise<View> {
-  const step =
-    (title: string): Step =>
-    (done, total) =>
-      show({ kind: "working", title, done, total });
   const standing = await session.check();
   if (standing === "locked" && !(await session.unlockWithPassword())) return { kind: "locked" };
   await loadRules();
-  return seal(session, agree, unexpected, step);
-}
-
-/** Seals what isn't sealed with the current key yet, and asks before it touches surprises. */
-async function seal(
-  session: Session,
-  agree: () => Promise<boolean>,
-  unexpected: Unexpected | undefined,
-  step: (title: string) => Step
-): Promise<View> {
-  if (session.complete && unexpected !== "add") {
-    const stale = (await findUnsealed(session)).map(({ id }) => id);
-    if (!unexpected && stale.length) return { kind: "unexpected" };
-    return { kind: "open", store: new Store(session.keys, agree, new Set(stale)) };
-  }
-
-  const stuck = await resealRecords(session, step("Encrypting With The New Key"));
-  // A record that no key opens shows up under the damaged ones until the person deletes it.
-  session.complete = stuck.size === 0;
-  return { kind: "open", store: new Store(session.keys, agree, stuck) };
+  const result = await prepareRecords(
+    session,
+    (done, total) => show({ kind: "working", title: "Encrypting With The New Key", done, total }),
+    answer
+  );
+  if (result.kind === "unexpected") return result;
+  return { kind: "open", store: new Store(session.keys, agree, result.stuck) };
 }
 
 type GateProps = { account: Account; signOut: () => void; children: ReactNode };
@@ -69,7 +50,6 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
   const [view, show] = useState<View>({ kind: "checking" });
   const [question, ask] = useState<(agreed: boolean) => void>();
   const run = useRef(0);
-  const unexpected = useRef<Unexpected>(undefined);
   const open = view.kind === "open";
 
   const agree = useCallback(async () => {
@@ -80,25 +60,24 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
     return agreed;
   }, [account]);
 
-  const start = useCallback(async () => {
-    const turn = ++run.current;
-    const next = (view: View) => {
-      if (turn !== run.current) return;
-      if (view.kind === "open") openHomes(view.store);
-      show(view);
-    };
-    openHomes(undefined);
-    next({ kind: "checking" });
-    try {
-      const answer = unexpected.current;
-      const result = await prepare(session, agree, answer, next);
-      // What was added once says nothing about what comes later.
-      if (answer === "add") unexpected.current = undefined;
-      next(result);
-    } catch (error) {
-      next(failure(error));
-    }
-  }, [session, agree]);
+  const start = useCallback(
+    async (answer?: Decision) => {
+      const turn = ++run.current;
+      const next = (view: View) => {
+        if (turn !== run.current) return;
+        if (view.kind === "open") openHomes(view.store);
+        show(view);
+      };
+      openHomes(undefined);
+      next({ kind: "checking" });
+      try {
+        next(await prepare(session, agree, answer, next));
+      } catch (error) {
+        next(failure(error));
+      }
+    },
+    [session, agree]
+  );
 
   useEffect(() => {
     let active = true;
@@ -212,27 +191,21 @@ export function EncryptionGate({ account, signOut, children }: GateProps) {
     return (
       <Screen title="Unexpected Items On The Server" signOut={signOut}>
         <p>
-          All your homes were encrypted with your current key. Now the server also has items with an
-          earlier key. A restored backup can cause this, but so can someone who tampers with the
-          server. Add them only if you know why they are there.
+          This device finished changing keys. Now the server has additional items with an earlier
+          key. A restored backup can cause this, but so can someone who tampers with the server. Add
+          them only if you know why they are there.
         </p>
         <button
           type="button"
           className="primary"
-          onClick={() => {
-            unexpected.current = "leave";
-            void start();
-          }}
+          onClick={() => void start({ choice: "leave", items: view.items })}
         >
           Leave Them Out
         </button>
         <button
           type="button"
           className="secondary"
-          onClick={() => {
-            unexpected.current = "add";
-            void start();
-          }}
+          onClick={() => void start({ choice: "add", items: view.items })}
         >
           Encrypt And Add Them
         </button>

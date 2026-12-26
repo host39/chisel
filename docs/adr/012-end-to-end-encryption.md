@@ -22,7 +22,9 @@ Use the [RSAuth vault](https://github.com/atb00ker/rsauth/blob/869c17af48f82d548
 
 Each home, option, photo and room picture has a [sealed record](https://github.com/atb00ker/rsauth/blob/869c17af48f82d5482ba1bfd1139449cb515ccf0/docs/adr/023-shared-record-encryption.md). Its home and version are sealed inside. Pictures use RSAuth's chunked file format. PostgreSQL stores the records and files together. There is no plaintext workspace or conversion route.
 
-After a rotation the device encrypts records again under the new key. The next sign-in can resume interrupted work. Each pass checks the remaining records once. If a record still has the old key or cannot be opened, the app leaves it out and shows the problem. A previously completed account that receives older records again asks before including them.
+After a rotation, any unlocked device can resume encrypting records under the new key. Only after a full pass does the browser save the key ID and the IDs of records that stayed unreadable or still had an earlier key. It leaves those items out and asks before adding any other old-key records. Approval applies only to the list and versions just checked.
+
+This history is local. A device that missed the end of the pass, or whose site storage is unavailable or cleared, cannot distinguish an interrupted pass from newly returned old-key records. After a reload, the browser also cannot detect a server returning an earlier valid version under the current key. The server can omit records entirely.
 
 The browser runs the shared rules, drawing and photo preparation code through WebAssembly. An AI request opens only the required content. The device sends it through the server to the configured provider and encrypts the answer for storage. Declining the first disclosure sends nothing.
 
