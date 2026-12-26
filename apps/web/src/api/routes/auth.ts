@@ -19,11 +19,58 @@ export async function connection(signal: AbortSignal) {
   return data.needsSetup ? ("setup" as const) : ("login" as const);
 }
 
+const sessionLock = `chisel.session.${API_ADDRESS}`;
+let releaseSession: (() => void) | undefined;
+
+/** The browser releases its shared lock when the tab closes or reloads. */
+async function activate(entry: NonNullable<ReturnType<typeof savedBearer>>, signal?: AbortSignal) {
+  const locks = globalThis.navigator?.locks;
+  let release: () => void = () => undefined;
+  if (locks) {
+    await new Promise<void>((ready) => {
+      void locks
+        .request(sessionLock, { mode: "shared", signal }, () => {
+          return new Promise<void>((done) => {
+            release = done;
+            ready();
+          });
+        })
+        .catch(() => ready());
+    });
+  }
+  if (signal?.aborted) {
+    release();
+    signal.throwIfAborted();
+  }
+  releaseSession?.();
+  releaseSession = release;
+  setBearer(entry);
+}
+
+function clearTabSession() {
+  releaseSession?.();
+  releaseSession = undefined;
+  return setBearer() ? "" : "Clear site data before sharing this device.";
+}
+
+/** An anonymous tab may delete the shared key only if no sign-in owns it. */
+export async function clearAnonymousSession(signal: AbortSignal) {
+  signal.throwIfAborted();
+  const warning = clearTabSession();
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return warning;
+  return locks
+    .request(sessionLock, { ifAvailable: true }, (lock) =>
+      lock && !signal.aborted ? endSession() : warning
+    )
+    .catch(() => warning);
+}
+
 export async function endSession() {
-  const removed = setBearer();
+  const warning = clearTabSession();
   try {
     await forgetKept(API_ADDRESS);
-    return removed ? "" : "Clear site data before sharing this device.";
+    return warning;
   } catch {
     return "This browser may still hold a key. Clear site data before sharing this device.";
   }
@@ -52,7 +99,7 @@ export async function resume(signal: AbortSignal): Promise<Account | undefined> 
       data.username.toLowerCase() !== saved.username.toLowerCase()
     )
       return;
-    setBearer(saved);
+    await activate(saved, signal);
     // RSAuth's vault history belongs to the login name the person typed.
     return { id: saved.id, username: saved.username, name: data.displayName };
   } catch (error) {
@@ -132,9 +179,22 @@ async function credentials(username: string, password: string, setupToken?: stri
   return { token: result.data.token, account: signedIn(result.data.user, login.exportKey) };
 }
 
-export async function authenticate(username: string, password: string, setupToken?: string) {
+export async function authenticate(
+  username: string,
+  password: string,
+  setupToken?: string,
+  signal?: AbortSignal
+) {
   const result = await credentials(username, password, setupToken);
-  setBearer({ token: result.token, id: result.account.id, username: result.account.username });
+  try {
+    await activate(
+      { token: result.token, id: result.account.id, username: result.account.username },
+      signal
+    );
+  } catch (error) {
+    await revokeTab(result.token);
+    throw error;
+  }
   return result.account;
 }
 
@@ -143,6 +203,42 @@ function revoke(token: string) {
     method: "POST",
     token,
   });
+}
+
+function signOutChannel() {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    return new BroadcastChannel(`chisel.sign-out.${API_ADDRESS}`);
+  } catch {
+    // The local session can still end when inter-tab messaging is unavailable.
+  }
+}
+
+/** Share only the sign-out signal. Each tab owns and revokes its own token. */
+export function listenForSignOut(listener: () => void) {
+  const channel = signOutChannel();
+  if (channel)
+    channel.onmessage = ({ data }) => {
+      if (data === "sign-out") listener();
+    };
+  return () => channel?.close();
+}
+
+async function revokeTab(token?: string) {
+  if (!token) return "";
+  try {
+    await revoke(token);
+    return "";
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return "";
+    return "Signed out here. Couldn’t confirm server revocation.";
+  }
+}
+
+export async function endTabSession() {
+  const token = currentBearer() ?? savedBearer()?.token;
+  const warning = clearTabSession();
+  return [warning, await revokeTab(token)].filter(Boolean).join(" ");
 }
 
 /** Refresh the password export key without reviving an ended or switched account. */
@@ -163,9 +259,9 @@ export async function confirmPassword(account: Account, password: string) {
 export async function signOut() {
   const token = currentBearer() ?? savedBearer()?.token;
   const clearing = endSession();
-  if (!token) return clearing;
-  const request = revoke(token)
-    .then(() => "")
-    .catch(() => "Signed out here. Couldn’t confirm server revocation.");
+  const channel = signOutChannel();
+  channel?.postMessage("sign-out");
+  channel?.close();
+  const request = revokeTab(token);
   return [await clearing, await request].filter(Boolean).join(" ");
 }
