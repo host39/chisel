@@ -109,11 +109,14 @@ export async function request(path: string, signal?: AbortSignal, options: Optio
   });
 
   if (!response.ok) {
-    if (response.status === 401 && token && token === bearer) {
-      setBearer();
-      window.dispatchEvent(new Event("chisel:expired"));
-    }
     const error = await readError(response);
+    if (response.status === 401 && token && token === bearer) {
+      if (error.code === "REAUTH_REQUIRED") window.dispatchEvent(new Event("chisel:reauth"));
+      else {
+        setBearer();
+        window.dispatchEvent(new Event("chisel:expired"));
+      }
+    }
     // On first sign-in the device looks for an existing vault before creating one.
     if (error.code !== "VAULT_MISSING")
       log("warn", "web.api.request.failed", {

@@ -1,10 +1,13 @@
 import { opaqueRegisterStartRequestSchema } from "@rsauth/contracts";
-import { ApiError, savedBearer, setBearer } from "@web/api/client";
+import { ApiError, savedBearer } from "@web/api/client";
 import {
   type Account,
   authenticate,
+  clearAnonymousSession,
   connection,
   endSession,
+  endTabSession,
+  listenForSignOut,
   resume,
   signOut,
 } from "@web/api/routes/auth";
@@ -13,7 +16,7 @@ import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
 import { API_URL, isAndroidClient } from "@web/config";
 import { EncryptionGate } from "@web/encryption/Gate";
 import { Library } from "@web/routes/home/Library";
-import { type SubmitEvent, useEffect, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Outlet } from "react-router-dom";
 
 type Status = "checking" | "unavailable" | "setup" | "login" | "connected";
@@ -23,9 +26,12 @@ export default function SignInGate() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [account, setAccount] = useState<Account>();
+  const startup = useRef<AbortController>(null);
+  const submitting = useRef<AbortController>(null);
   useEffect(() => {
     const locked = () => {
-      setBearer();
+      startup.current?.abort();
+      submitting.current?.abort();
       setStatus("login");
       setAccount(undefined);
       setMessage("Your session ended. Sign in again.");
@@ -36,16 +42,35 @@ export default function SignInGate() {
         if (warning) setMessage(warning);
       });
     };
-    window.addEventListener("chisel:locked", locked);
+    const otherTab = () => {
+      locked();
+      void endTabSession().then((warning) => {
+        if (warning) setMessage(warning);
+      });
+    };
+    const stopListening = listenForSignOut(otherTab);
+    const reauthenticate = () => {
+      locked();
+      setMessage("Sign in again before making this change.");
+      void endTabSession().then((warning) => {
+        if (warning) setMessage(warning);
+      });
+    };
+    window.addEventListener("chisel:locked", otherTab);
     window.addEventListener("chisel:expired", expired);
+    window.addEventListener("chisel:reauth", reauthenticate);
     return () => {
       window.removeEventListener("chisel:expired", expired);
-      window.removeEventListener("chisel:locked", locked);
+      stopListening();
+      window.removeEventListener("chisel:locked", otherTab);
+      window.removeEventListener("chisel:reauth", reauthenticate);
+      submitting.current?.abort();
     };
   }, []);
   useEffect(() => {
     if (status !== "checking") return;
     const controller = new AbortController();
+    startup.current = controller;
     const timeout = window.setTimeout(() => {
       controller.abort();
       setStatus("unavailable");
@@ -59,7 +84,7 @@ export default function SignInGate() {
         setStatus("connected");
         return;
       }
-      const warning = await endSession();
+      const warning = await clearAnonymousSession(signal);
       if (signal.aborted) return;
       if (warning) setMessage(warning);
       const result = await connection(signal);
@@ -72,6 +97,7 @@ export default function SignInGate() {
       .finally(() => window.clearTimeout(timeout));
     return () => {
       controller.abort();
+      startup.current = null;
       window.clearTimeout(timeout);
     };
   }, [status]);
@@ -87,19 +113,24 @@ export default function SignInGate() {
         return;
       }
     }
+    const controller = new AbortController();
+    submitting.current = controller;
     setBusy(true);
     setMessage("");
     try {
       const signedIn = await authenticate(
         username,
         String(form.get("password")),
-        setup ? String(form.get("setupToken")).trim() : undefined
+        setup ? String(form.get("setupToken")).trim() : undefined,
+        controller.signal
       );
+      controller.signal.throwIfAborted();
       setAccount(signedIn);
       setStatus("connected");
     } catch (error) {
-      setMessage(authError(error, setup));
+      if (!controller.signal.aborted) setMessage(authError(error, setup));
     } finally {
+      submitting.current = null;
       setBusy(false);
     }
   }
