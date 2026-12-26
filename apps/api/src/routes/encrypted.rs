@@ -759,21 +759,38 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires isolated migrated Postgres"]
     async fn ai_requests_leave_nothing_in_the_database() -> Result<(), BoxError> {
+        check_ai_requests(Protocol::AnthropicMessages).await
+    }
+
+    #[tokio::test]
+    #[ignore = "requires isolated migrated Postgres"]
+    async fn openai_chat_reads_a_plan_and_edits_a_room() -> Result<(), BoxError> {
+        check_ai_requests(Protocol::OpenaiChat).await
+    }
+
+    async fn check_ai_requests(protocol: Protocol) -> Result<(), BoxError> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let endpoint = format!("http://{}/chat", listener.local_addr()?);
         let router = Router::new().route(
             "/chat",
-            post(|Json(request): Json<Value>| async move {
+            post(move |Json(request): Json<Value>| async move {
                 if request["modalities"].is_array() {
                     let content=request["messages"][0]["content"].as_array().unwrap();
                     assert!(!content[0]["text"].as_str().unwrap().contains("Hidden"));
-                    return Json(mock_photo(content));
+                    return Ok(Json(mock_photo(content)));
                 }
                 let text = request["messages"][0]["content"][0]["text"].as_str().unwrap();
-                assert_eq!(request["max_tokens"],8192);
-                // Together these two successful model calls exceed the ordinary 30s deadline.
-                if text.contains("Identify the requested object") || text.contains("You are Chisel") {
-                    tokio::time::sleep(std::time::Duration::from_secs(16)).await;
+                if protocol == Protocol::OpenaiChat {
+                    // Current Chat Completions models refuse the deprecated field, even alongside the new one.
+                    if request.get("max_tokens").is_some() || request["max_completion_tokens"] != 8192 {
+                        return Err(StatusCode::BAD_REQUEST);
+                    }
+                } else {
+                    assert_eq!(request["max_tokens"],8192);
+                    // Together these two successful model calls exceed the ordinary 30s deadline.
+                    if text.contains("Identify the requested object") || text.contains("You are Chisel") {
+                        tokio::time::sleep(std::time::Duration::from_secs(16)).await;
+                    }
                 }
                 let answer = if text.contains("Identify the requested object") {
                     json!({"crop":[0,0,500,500],"description":"Hidden vase"})
@@ -783,7 +800,12 @@ mod tests {
                 } else {
                     json!({"estimated":false,"questions":[],"rooms":[{"name":"Hidden study","x":0,"y":0,"width":4000,"depth":3400,"confidence":95,"openings":[]}]})
                 };
-                Json(json!({"content":[{"type":"thinking","thinking":"internal draft"},{"type":"text","text":answer.to_string()}]}))
+                let reply = if protocol == Protocol::OpenaiChat {
+                    json!({"choices":[{"message":{"role":"assistant","content":answer.to_string()}}]})
+                } else {
+                    json!({"content":[{"type":"thinking","thinking":"internal draft"},{"type":"text","text":answer.to_string()}]})
+                };
+                Ok(Json(reply))
             }),
         );
         let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -800,7 +822,7 @@ mod tests {
         };
         conf.ai.image = Some(connection.clone());
         let connection = Connection {
-            protocol: Protocol::AnthropicMessages,
+            protocol,
             ..connection
         };
         conf.ai.chat = Some(connection.clone());
