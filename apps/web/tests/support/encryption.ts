@@ -1,4 +1,5 @@
 // What the encryption tests use from the web app. `bundle.mjs` compiles it for Node.
+export { viewCopySchema, viewImageSchema } from "@chisel/contracts";
 export { loadRules } from "@chisel/wasm";
 export {
   createVault,

@@ -2,6 +2,11 @@
 use crate::{DomainError, DomainResult};
 use serde::{Deserialize, Serialize};
 
+// Default room and opening heights in millimetres.
+pub const CEILING_HEIGHT: i32 = 2700;
+pub const DOOR_HEIGHT: i32 = 2100;
+pub const WINDOW_SILL_HEIGHT: i32 = 900;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Opening {

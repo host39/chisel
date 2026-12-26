@@ -750,14 +750,22 @@ test("saved photo credit uses known maker fields without guessing the current co
     web.photoCredit({ ...maker, servedModel: null }),
     "AI photo from studio on Example Images"
   );
-  assert.equal(
-    web.photoCredit({ ...maker, requestedModel: "", servedModel: null }),
-    "AI photo from Example Images"
-  );
-  assert.equal(
-    web.photoCredit({ provider: "", requestedModel: "", servedModel: null }),
-    "Saved photo with no recorded maker"
-  );
+});
+
+test("saved and generated photos require a named provider and requested model", () => {
+  const saved = parts().get(view).value;
+  const generated = { ...saved, image: btoa(pictures[view]) };
+  for (const [schema, value] of [
+    [web.viewCopySchema, saved],
+    [web.viewImageSchema, generated],
+  ]) {
+    assert.ok(schema.safeParse(value).success);
+    for (const field of ["provider", "requestedModel"]) {
+      for (const invalid of ["", "  ", "a\nb", "é".repeat(101)]) {
+        assert.equal(schema.safeParse({ ...value, [field]: invalid }).success, false);
+      }
+    }
+  }
 });
 
 test("a reused picture sends the prior maker and keeps it after reopening", async (t) => {

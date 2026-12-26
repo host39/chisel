@@ -12,7 +12,10 @@ pub mod shared;
 // Ports (interfaces implemented by adapters in other crates)
 pub use crate::ports::logger::LogLevel;
 // Shared errors and types
-pub use crate::domains::design::{Change, Design, Layout, Opening, Pattern, PlanReview, Room};
+pub use crate::domains::design::{
+    CEILING_HEIGHT, Change, DOOR_HEIGHT, Design, Layout, Opening, Pattern, PlanReview, Room,
+    WINDOW_SILL_HEIGHT,
+};
 pub use crate::domains::encrypted::{Kind, RecordHead, SealedRecord};
 pub use crate::domains::project::ProjectDetails;
 pub use crate::shared::constants::DEFAULT_PAGE_SIZE;

@@ -1,13 +1,18 @@
 //! CPU room preview. The camera, lighting and material grain are deterministic per view.
 mod decor;
 use crate::preview::decor::{Shape, decoration, patterned};
-use chisel_core::{Change, Design, DomainError, DomainResult, Pattern, Room};
+use chisel_core::{
+    CEILING_HEIGHT, Change, DOOR_HEIGHT, Design, DomainError, DomainResult, Pattern, Room,
+    WINDOW_SILL_HEIGHT,
+};
 use glam::{Vec3, vec3};
 use image::{Rgb, RgbImage};
 use std::io::Cursor;
 
 pub const SIDES: [&str; 4] = ["north", "east", "south", "west"];
-const HEIGHT: f32 = 2700.0;
+const HEIGHT: f32 = CEILING_HEIGHT as f32;
+const OPENING_TOP: f32 = DOOR_HEIGHT as f32;
+const SILL: f32 = WINDOW_SILL_HEIGHT as f32;
 pub const WIDTH: u32 = 960;
 pub const ROWS: u32 = 720;
 struct Solid {
@@ -238,25 +243,29 @@ impl<'a> Scene<'a> {
             if o.side != SIDES[side]
                 || u < o.offset as f32
                 || u > (o.offset + o.width) as f32
-                || p.y > 2100.
+                || p.y > OPENING_TOP
             {
                 continue;
             }
             if o.kind == "window" {
-                if p.y < 900. {
+                if p.y < SILL {
                     continue;
                 }
                 let x = u - o.offset as f32;
-                let border = x.min(o.width as f32 - x).min(p.y - 900.).min(2100. - p.y);
+                let border = x
+                    .min(o.width as f32 - x)
+                    .min(p.y - SILL)
+                    .min(OPENING_TOP - p.y);
                 if border < 36. || (x - o.width as f32 / 2.).abs() < 14. {
                     return rgb("#84694b");
                 }
-                return rgb("#cee8f8").lerp(rgb("#f6faf1"), (2100. - p.y) / 1200.);
+                return rgb("#cee8f8")
+                    .lerp(rgb("#f6faf1"), (OPENING_TOP - p.y) / (OPENING_TOP - SILL));
             }
             return if p.y < 100. {
                 self.colors[4]
             } else {
-                rgb("#928571") * (0.7 + 0.3 * p.y / 2100.)
+                rgb("#928571") * (0.7 + 0.3 * p.y / OPENING_TOP)
             };
         }
         let shade = [1.0, 0.85, 0.87, 0.94][side];

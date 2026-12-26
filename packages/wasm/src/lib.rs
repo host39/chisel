@@ -2,7 +2,10 @@
 //! Values cross as JSON strings and pictures as bytes. Functions call `chisel-core` or
 //! `chisel-render`.
 
-use chisel_core::{Design, DomainError, DomainResult, Layout, ProjectDetails};
+use chisel_core::{
+    CEILING_HEIGHT, DOOR_HEIGHT, Design, DomainError, DomainResult, Layout, ProjectDetails,
+    WINDOW_SILL_HEIGHT,
+};
 use chisel_render::{photo, preview};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
@@ -86,6 +89,16 @@ pub fn confirm(
     decision: &str,
 ) -> Result<String, JsError> {
     answer(accept(id, parent.as_deref(), design, decision))
+}
+
+/// Default room and opening heights in millimetres.
+#[wasm_bindgen(js_name = roomHeights)]
+pub fn room_heights() -> Result<String, JsError> {
+    answer(write(&serde_json::json!({
+        "ceiling": CEILING_HEIGHT,
+        "door": DOOR_HEIGHT,
+        "sill": WINDOW_SILL_HEIGHT,
+    })))
 }
 
 /// The plain picture of a room as PNG.
