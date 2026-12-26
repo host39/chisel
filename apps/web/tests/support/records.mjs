@@ -20,7 +20,7 @@ const shot = {
   side: "north",
   provider: "Example AI",
   requestedModel: "painter",
-  servedModel: null,
+  servedModel: "painter-2025",
   created,
 };
 

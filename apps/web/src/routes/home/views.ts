@@ -1,6 +1,7 @@
 import type { Camera, HomeOption, MarkResponse, Side } from "@chisel/contracts";
 import { sideSchema } from "@chisel/contracts";
 import { homeApi } from "@web/homes";
+import type { PhotoMaker } from "@web/homes/maker";
 import { useHome } from "@web/routes/home/home";
 import { sequence } from "@web/routes/home/options";
 import { useEffect, useMemo, useState } from "react";
@@ -16,7 +17,7 @@ export function hasPhoto(option: HomeOption, { room, side }: Camera) {
   return option.views.some((view) => view.room === room && view.side === side);
 }
 
-export type View = { url: string; marks: MarkResponse[] };
+export type View = { url: string; marks: MarkResponse[]; maker?: PhotoMaker };
 export type Views = { kind: "photo" | "render"; items: View[]; failed: boolean };
 
 /**
@@ -38,16 +39,18 @@ export function useViews(shown: HomeOption[], { room, side }: Camera, plain: boo
       const picture =
         kind === "photo"
           ? homeApi().roomPhoto(home.id, id, camera, signal, false)
-          : homeApi().renderRoom(home.id, id, camera, signal);
-      const [blob, marks] = await Promise.all([
+          : homeApi()
+              .renderRoom(home.id, id, camera, signal)
+              .then((blob) => ({ blob, maker: undefined }));
+      const [result, marks] = await Promise.all([
         picture,
         homeApi().listMarks(home.id, id, camera, signal),
       ]);
-      if (!blob) throw new Error("web.photo.missing");
+      if (!result) throw new Error("web.photo.missing");
       signal.throwIfAborted();
-      const url = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(result.blob);
       urls.push(url);
-      return { url, marks };
+      return { url, marks, maker: result.maker };
     }
     Promise.all(ids.split(",").map(load))
       .then((items) => {

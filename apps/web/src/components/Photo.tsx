@@ -22,7 +22,9 @@ export function Photo({ project, id, label, camera, className }: PhotoProps) {
     setFailed(false);
     const load =
       room !== undefined && side
-        ? homeApi().roomPhoto(project, id, { room, side }, controller.signal, false)
+        ? homeApi()
+            .roomPhoto(project, id, { room, side }, controller.signal, false)
+            .then((view) => view?.blob)
         : homeApi().fetchPhoto(project, id, controller.signal);
     load
       .then((blob) => {

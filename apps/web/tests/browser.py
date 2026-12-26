@@ -179,6 +179,50 @@ def expire_tab(page, origin, key):
     assert page.evaluate("key => sessionStorage.getItem(key) === null", key)
 
 
+def check_photo_credit(page):
+    step("check the saved maker after changing the image connection")
+    connection = {"provider": "Example Images", "model": "studio"}
+
+    def capabilities(route):
+        route.fulfill(json={"data": {"chat": None, "vision": None, "image": connection}})
+
+    def photograph(route):
+        request = route.request.post_data_json
+        route.fulfill(json={"data": {
+            "room": request["room"], "side": request["side"], "image": pixel,
+            "provider": "Example Images", "requestedModel": "studio", "servedModel": "studio-v2",
+        }})
+
+    # Stub just the AI endpoints. The saved images use the real encrypted store.
+    pixel = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    page.route("**/api/ai/capabilities", capabilities)
+    page.route("**/api/encrypted/ai/photograph", photograph)
+    page.reload()
+    button(page, "Search").click()
+    page.get_by_role("textbox", name="Search", exact=True).fill("Living")
+    page.locator("button.result").filter(has_text="Living, facing north").first.click()
+    credit = page.locator(".photo-facts p.caption").filter(has_text="Seams and small details")
+    expect(credit).to_contain_text("Built-in example")
+    button(page, "Facing south").click()
+    expect(page.locator(".make-photo")).to_contain_text("studio on Example Images")
+    button(page, "Make AI Photo").click()
+    button(page, "Send It").click()
+    expect(credit).to_contain_text("studio-v2 on Example Images")
+
+    connection = {"provider": "Other Images", "model": "canvas"}
+    page.reload()
+    expect(credit).to_contain_text("studio-v2 on Example Images")
+    button(page, "Facing east").click()
+    expect(page.locator(".make-photo")).to_contain_text("canvas on Other Images")
+    button(page, "Facing north").click()
+    expect(credit).to_contain_text("Built-in example")
+    page.unroute("**/api/encrypted/ai/photograph", photograph)
+    page.unroute("**/api/ai/capabilities", capabilities)
+    page.get_by_role("link", name="Back To The Home").click()
+    expect(page.get_by_role("heading", name="Bengaluru 4 BHK")).to_be_visible()
+    print("Saved photo attribution and built-in sample passed.", flush=True)
+
+
 def exercise(browser, origin, setup):
     expect.set_options(timeout=60000)
     password = secrets.token_urlsafe(24) + "A4!"
@@ -195,6 +239,8 @@ def exercise(browser, origin, setup):
     expect(first.get_by_role("heading", name="Bengaluru 4 BHK")).to_be_visible()
     assert first.url == nested
     print("Owner setup and nested reload passed.", flush=True)
+
+    check_photo_credit(first)
 
     step("switch access in both directions")
     menu(first, "Settings")

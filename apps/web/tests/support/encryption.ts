@@ -19,3 +19,4 @@ export { openPart, openPicture, sealPart, sealPicture } from "@web/encryption/re
 export { remembered } from "@web/encryption/seen";
 export { Session } from "@web/encryption/session";
 export { Store } from "@web/encryption/store";
+export { photoCredit } from "@web/homes/maker";

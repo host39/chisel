@@ -188,10 +188,14 @@ pub struct EditResponse {
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PreviousView {
     pub design: DesignDto,
     pub image: String,
+    // Attribution saved with this image, retained only if the image is reused.
+    pub provider: String,
+    pub requested_model: String,
+    pub served_model: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

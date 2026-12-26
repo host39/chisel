@@ -40,6 +40,7 @@ import {
 import { fromBase64, pause, toBase64, toBytes } from "@web/encryption/bytes";
 import { type Head, openPart, openPicture, sealPart, sealPicture } from "@web/encryption/records";
 import type { Cover, Purpose } from "@web/homes";
+import { photoMaker } from "@web/homes/maker";
 import { log } from "@web/logging";
 
 const MAX_PROPOSALS = 20;
@@ -621,6 +622,10 @@ export class Store {
     return this.views(option).find(({ value }) => value.room === room && value.side === side);
   }
 
+  private async savedPhoto(view: Entry<"view">, signal: AbortSignal) {
+    return { blob: await this.picture(view.id, signal), maker: photoMaker(view.value) };
+  }
+
   roomPhoto = async (
     home: string,
     id: string,
@@ -630,7 +635,7 @@ export class Store {
   ) => {
     const { design, parent } = this.option(home, id).value;
     const saved = this.view(id, camera);
-    if (saved) return this.picture(saved.id, signal);
+    if (saved) return this.savedPhoto(saved, signal);
     if (!generate) return undefined;
     await this.consent();
     const prior = parent ? this.view(parent, camera) : undefined;
@@ -646,6 +651,7 @@ export class Store {
         previous:
           parent && prior
             ? {
+                ...photoMaker(prior.value),
                 design: this.option(home, parent).value.design,
                 image: await toBase64(await this.picture(prior.id, signal)),
               }
@@ -659,7 +665,7 @@ export class Store {
     await this.refresh();
     // Another device may have made the same photo by now.
     const other = this.view(id, camera);
-    if (other) return this.picture(other.id, signal);
+    if (other) return this.savedPhoto(other, signal);
     const { image, ...rest } = made;
     const picture = fromBase64(image, "image/png");
     await this.add(
@@ -667,6 +673,6 @@ export class Store {
       { kind: "view", value: { ...rest, option: id, created: time() } },
       picture
     );
-    return picture;
+    return { blob: picture, maker: photoMaker(made) };
   };
 }

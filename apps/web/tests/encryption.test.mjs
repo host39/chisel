@@ -734,3 +734,55 @@ test("a later reset can resolve an interrupted device-only switch with confirmat
   assert.equal(locked.closingUnconfirmed, false);
   assert.equal(await locked.check(), "unlocked");
 });
+
+test("saved photo credit uses known maker fields without guessing the current connection", () => {
+  const maker = { provider: "Example Images", requestedModel: "studio", servedModel: "studio-v2" };
+  assert.equal(web.photoCredit(maker), "AI photo from studio-v2 on Example Images");
+  assert.equal(
+    web.photoCredit({
+      provider: "Built-in example",
+      requestedModel: "Pre-rendered",
+      servedModel: null,
+    }),
+    "Built-in example"
+  );
+  assert.equal(
+    web.photoCredit({ ...maker, servedModel: null }),
+    "AI photo from studio on Example Images"
+  );
+  assert.equal(
+    web.photoCredit({ ...maker, requestedModel: "", servedModel: null }),
+    "AI photo from Example Images"
+  );
+  assert.equal(
+    web.photoCredit({ provider: "", requestedModel: "", servedModel: null }),
+    "Saved photo with no recorded maker"
+  );
+});
+
+test("a reused picture sends the prior maker and keeps it after reopening", async (t) => {
+  await sealedServer();
+  const maker = { provider: "Example AI", requestedModel: "painter", servedModel: "painter-2025" };
+  const fallback = globalThis.fetch;
+  let previous;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (new URL(url).pathname !== "/encrypted/ai/photograph") return fallback(url, options);
+    previous = JSON.parse(options.body).previous;
+    return Response.json({ data: { ...previous, room: 0, side: "north" } });
+  });
+  const store = new web.Store(old, async () => true);
+  await store.refresh();
+  const signal = new AbortController().signal;
+  const camera = { room: 0, side: "north" };
+  const made = await store.roomPhoto(home, child, camera, signal, true);
+  const { image, design, ...sent } = previous;
+  assert.deepEqual(sent, maker);
+  assert.deepEqual(design, parts().get(option).value.design);
+  assert.equal(atob(image), pictures[view]);
+  assert.deepEqual(made.maker, maker);
+  const reopened = new web.Store(old, async () => false);
+  await reopened.refresh();
+  const saved = await reopened.roomPhoto(home, child, camera, signal, false);
+  assert.deepEqual(saved.maker, maker);
+  assert.equal(await saved.blob.text(), pictures[view]);
+});
