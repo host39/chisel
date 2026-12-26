@@ -293,7 +293,7 @@ export class Session {
   /** Tries the password of this sign-in. False when the vault does not open with it. */
   async unlockWithPassword() {
     const slot = this.header && findPasswordSlot(this.header);
-    if (!slot) return false;
+    if (!slot || !this.account.exportKey) return false;
     try {
       const secret = { kind: "password", exportKey: this.account.exportKey } as const;
       await this.opened(open(this.vault, slot.id, secret, this.epoch), slot.id);
@@ -333,8 +333,13 @@ export class Session {
 
   /** A changed password no longer opens the vault. The one just used to sign in takes over. */
   private async renewPassword() {
-    if (!findPasswordSlot(this.vault)) return;
+    if (!this.account.exportKey || !findPasswordSlot(this.vault)) return;
     await this.savePassword().catch(() => undefined);
+  }
+
+  private passwordKey() {
+    if (!this.account.exportKey) throw new Error("Confirm your sign-in password first.");
+    return this.account.exportKey;
   }
 
   async savePassword() {
@@ -344,7 +349,7 @@ export class Session {
         keys,
         old?.id ?? newSlotId(),
         slotNames.password,
-        this.account.exportKey
+        this.passwordKey()
       );
       return old ? { replace: [slot] } : { insert: [slot] };
     });
@@ -369,7 +374,7 @@ export class Session {
   private slots(keys: Keys, { recovery, passphrase, password }: NewSecrets) {
     const slots = [recoverySlot(keys, newSlotId(), slotNames.recovery_key, recovery)];
     if (password)
-      slots.push(passwordSlot(keys, newSlotId(), slotNames.password, this.account.exportKey));
+      slots.push(passwordSlot(keys, newSlotId(), slotNames.password, this.passwordKey()));
     if (passphrase) slots.push(passphraseSlot(keys, newSlotId(), slotNames.passphrase, passphrase));
     return slots;
   }

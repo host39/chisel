@@ -8,6 +8,7 @@ import {
   type Slot,
 } from "@rsauth/vault";
 import { ApiError } from "@web/api/client";
+import { confirmPassword } from "@web/api/routes/auth";
 import { Panel } from "@web/components/Studio";
 import { useEncryption } from "@web/encryption/context";
 import { RecoveryKey, SecretsForm } from "@web/encryption/SecretsForm";
@@ -220,6 +221,10 @@ function Ways({
       setBusy(false);
     }
   }
+  async function addPassword(password: string) {
+    if (!session.account.exportKey) await confirmPassword(session.account, password);
+    await session.savePassword();
+  }
   function remove({ id, kind, label }: Slot) {
     if (window.confirm(`Stop “${label || slotNames[kind]}” from opening your homes?`))
       void run(session.change(() => ({ remove: [id] })));
@@ -258,14 +263,31 @@ function Ways({
       ))}
       <div className="setting flex flex-wrap gap-2">
         {!has("password") && (
-          <button
-            type="button"
-            className="small-btn"
-            disabled={busy}
-            onClick={() => run(session.savePassword())}
+          <form
+            className="grid gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const password = String(new FormData(event.currentTarget).get("password") ?? "");
+              event.currentTarget.reset();
+              void run(addPassword(password));
+            }}
           >
-            Open With My Sign-In Password
-          </button>
+            {!session.account.exportKey && (
+              <label>
+                Sign-In Password
+                <input
+                  className="field"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+            )}
+            <button type="submit" className="small-btn" disabled={busy}>
+              Open With My Sign-In Password
+            </button>
+          </form>
         )}
         <button
           type="button"

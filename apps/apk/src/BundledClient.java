@@ -41,9 +41,7 @@ final class BundledClient extends WebViewClient {
             return null; // Network and TLS stay with WebView. CSP also limits redirects.
         }
         if (!"GET".equals(request.getMethod())) return blocked();
-        String path = request.isForMainFrame()
-                ? (page.equals(url) ? "index.html" : null)
-                : Origin.asset(url);
+        String path = request.isForMainFrame() ? Origin.document(page, url) : Origin.asset(url);
         if (path == null) return blocked();
 
         Map<String, String> headers = new HashMap<>();

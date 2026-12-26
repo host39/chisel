@@ -31,7 +31,7 @@ jobs:
   build:
     name: Debug APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,15 +81,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Install and open the APK on Android 15
+      - name: Verify the chooser and session reload on Android 15
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
-        timeout-minutes: 10
+        timeout-minutes: 30
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-            git diff --quiet HEAD^1 HEAD -- apps/apk .github/workflows/android.yml; then
-            echo "Native host is unchanged. The APK has already been verified."
+            git diff --quiet HEAD^1 HEAD -- apps/apk .github/workflows/android.yml \
+              apps/web/src/{api,encryption,config.ts,index.tsx,routes}; then
+            echo "No change to the WebView host, session or routing."
             exit 0
           fi
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p chisel-api --bin server
           # Grant only this ephemeral runner user access to hardware acceleration.
           if [[ ! -w /dev/kvm ]]; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm

@@ -17,8 +17,9 @@ emulator -list-avds | grep -Fx chisel-ci
 emulator -avd chisel-ci -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim \
     -gpu swiftshader_indirect -camera-front none -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
 pid=$!
+fixtures=false
 cleanup() {
-    if [[ "$?" != 0 ]]; then
+    if [[ "$?" != 0 && "$fixtures" == false ]]; then
         tail -n 40 "$RUNNER_TEMP/emulator.log"
         timeout 10 adb logcat -d -b crash || true
     fi
@@ -41,6 +42,9 @@ for attempt in {1..10}; do
     if adb shell uiautomator dump /sdcard/window.xml >/dev/null &&
         adb exec-out cat /sdcard/window.xml | grep -F 'Connect to a Server' >/dev/null; then
         echo "Chisel opened its bundled server chooser on Android 15 (attempt $attempt)."
+        # No diagnostic dumps after disposable account data enters the emulator.
+        fixtures=true
+        bash apps/apk/test/session/run.sh
         exit 0
     fi
     sleep 2
