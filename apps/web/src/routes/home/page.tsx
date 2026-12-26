@@ -5,7 +5,6 @@ import {
   authenticate,
   clearAnonymousSession,
   connection,
-  endSession,
   endTabSession,
   listenForSignOut,
   resume,
@@ -38,7 +37,7 @@ export default function SignInGate() {
     };
     const expired = () => {
       locked();
-      void endSession().then((warning) => {
+      void clearAnonymousSession().then((warning) => {
         if (warning) setMessage(warning);
       });
     };

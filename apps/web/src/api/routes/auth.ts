@@ -20,15 +20,16 @@ export async function connection(signal: AbortSignal) {
 }
 
 const sessionLock = `chisel.session.${API_ADDRESS}`;
-let releaseSession: (() => void) | undefined;
+let releaseSession: (() => Promise<void>) | undefined;
 
 /** The browser releases its shared lock when the tab closes or reloads. */
 async function activate(entry: NonNullable<ReturnType<typeof savedBearer>>, signal?: AbortSignal) {
   const locks = globalThis.navigator?.locks;
   let release: () => void = () => undefined;
+  let released = Promise.resolve();
   if (locks) {
     await new Promise<void>((ready) => {
-      void locks
+      released = locks
         .request(sessionLock, { mode: "shared", signal }, () => {
           return new Promise<void>((done) => {
             release = done;
@@ -43,37 +44,46 @@ async function activate(entry: NonNullable<ReturnType<typeof savedBearer>>, sign
     signal.throwIfAborted();
   }
   releaseSession?.();
-  releaseSession = release;
+  releaseSession = () => {
+    release();
+    return released;
+  };
   setBearer(entry);
 }
 
 function clearTabSession() {
-  releaseSession?.();
+  const released = releaseSession?.();
   releaseSession = undefined;
-  return setBearer() ? "" : "Clear site data before sharing this device.";
+  const warning = setBearer() ? "" : "Clear site data before sharing this device.";
+  return { released, warning };
 }
 
 /** An anonymous tab may delete the shared key only if no sign-in owns it. */
-export async function clearAnonymousSession(signal: AbortSignal) {
-  signal.throwIfAborted();
-  const warning = clearTabSession();
+export async function clearAnonymousSession(signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const { released, warning } = clearTabSession();
   const locks = globalThis.navigator?.locks;
   if (!locks) return warning;
+  // The lock is held until the browser settles the original shared request.
+  await released;
   return locks
     .request(sessionLock, { ifAvailable: true }, (lock) =>
-      lock && !signal.aborted ? endSession() : warning
+      lock && !signal?.aborted ? clearKeptKey(warning) : warning
     )
     .catch(() => warning);
 }
 
-export async function endSession() {
-  const warning = clearTabSession();
+async function clearKeptKey(warning: string) {
   try {
     await forgetKept(API_ADDRESS);
     return warning;
   } catch {
     return "This browser may still hold a key. Clear site data before sharing this device.";
   }
+}
+
+export function endSession() {
+  return clearKeptKey(clearTabSession().warning);
 }
 
 export type Account = {
@@ -237,7 +247,7 @@ async function revokeTab(token?: string) {
 
 export async function endTabSession() {
   const token = currentBearer() ?? savedBearer()?.token;
-  const warning = clearTabSession();
+  const { warning } = clearTabSession();
   return [warning, await revokeTab(token)].filter(Boolean).join(" ");
 }
 

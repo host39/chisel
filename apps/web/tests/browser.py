@@ -157,6 +157,28 @@ def sign_in(page, password, setup=None):
     button(page, "Create Owner Account" if setup else "Sign In").click()
 
 
+def read_gallery(page, origin, status):
+    # Returning from Settings refreshes the covers through the normal authenticated client.
+    with page.expect_response(f"{origin}/api/encrypted") as response:
+        page.get_by_role("link", name="Your Homes", exact=True).click()
+    assert response.value.status == status, "Unexpected gallery refresh status."
+
+
+def expire_tab(page, origin, key):
+    # End only this fixture tab's server session. Its client learns about it on the next read.
+    status = page.evaluate("""async key => {
+        const { token } = JSON.parse(sessionStorage.getItem(key));
+        const reply = await fetch('/api/auth/logout', {
+            method: 'POST', headers: { Authorization: 'Bearer ' + token }, redirect: 'error'
+        });
+        return reply.status;
+    }""", key)
+    assert status == 204, "Could not revoke this tab's sign-in."
+    read_gallery(page, origin, 401)
+    expect(page.locator("[name=username]")).to_be_visible()
+    assert page.evaluate("key => sessionStorage.getItem(key) === null", key)
+
+
 def exercise(browser, origin, setup):
     expect.set_options(timeout=60000)
     password = secrets.token_urlsafe(24) + "A4!"
@@ -234,6 +256,27 @@ def exercise(browser, origin, setup):
         page.reload()
         expect(page.locator("[name=username]")).to_be_visible()
     print("Independent tabs, server revocation, and kept-key deletion passed.", flush=True)
+
+    step("expire one sign-in while the other tab stays active")
+    sign_in(first, password)
+    expect(first.locator("strong").filter(has_text="The server can open my data")).to_be_visible()
+    sign_in(second, password)
+    card = second.locator("a.home-card").filter(has_text="Bengaluru 4 BHK")
+    expect(card).to_be_visible()
+    menu(second, "Settings")
+    expect(second.locator("strong").filter(has_text="The server can open my data")).to_be_visible()
+    first.wait_for_function(kept, arg=f"{origin}/api")
+    expire_tab(first, origin, key)
+    read_gallery(second, origin, 200)
+    expect(card).to_be_visible()
+    assert second.evaluate(kept, f"{origin}/api"), "One expired tab deleted the shared key."
+
+    step("expire the last sign-in and forget the kept key")
+    menu(second, "Settings")
+    expect(second.locator("strong").filter(has_text="The server can open my data")).to_be_visible()
+    expire_tab(second, origin, key)
+    second.wait_for_function(f"async server => !(await ({kept})(server))", arg=f"{origin}/api")
+    print("Independent session expiry and last-tab key deletion passed.", flush=True)
 
     step("open an unsigned tab after the last active tab closes")
     sign_in(second, password)
