@@ -93,10 +93,10 @@ function canRepair({ slots }: Header) {
 }
 
 // A normal rotation also retires a key. Only the end of a chain with no successor
-// or seal reports a reset. Older clients stored "yes" without the locked key ID.
+// or seal reports a reset.
 function resetReported(retired: RetiredKey[], pending?: string) {
   const ended = (item: RetiredKey) => item.nextKid === undefined && item.seal === undefined;
-  if (!pending || pending === "yes") return retired.some(ended);
+  if (!pending) return retired.some(ended);
   const items = new Map(retired.map((item) => [item.kid, item]));
   let item = items.get(pending);
   while (item?.nextKid && items.delete(item.kid)) item = items.get(item.nextKid);
