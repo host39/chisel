@@ -194,6 +194,8 @@ export default function SignInGate() {
 }
 
 function authError(error: unknown, setup: boolean) {
+  if (error instanceof ApiError && error.status >= 500)
+    return "The server couldn’t complete the request. Try again or contact your administrator.";
   if (error instanceof ApiError && error.status === 429)
     return "Too many attempts. Wait a minute and try again.";
   return setup

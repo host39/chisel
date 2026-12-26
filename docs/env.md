@@ -145,6 +145,7 @@ Chisel uses [RSAuth](./adr/005-authentication-with-rsauth.md) for password sign-
 | `AUTH_PUBLIC_URL` | Required | The one origin that every client sends API requests to, such as `https://api.example.com`, without a path. When the web app and the API share an origin, it is the address people open. `http://` works for loopback addresses only. Every sign-in is made for this address, so nobody can sign in at another one, `http://127.0.0.1:3000` instead of `http://localhost:3000` included |
 | `AUTH_OPAQUE_SETUP` | Required | Persistent server setup for password sign-in |
 | `AUTH_ENCRYPTION_KEY` | Required | 32 random bytes as base64url. Protects display names and server-held vault key copies. Losing it can lose access to entire accounts. Keep a copy apart from database backups |
+| `AUTH_ENCRYPTION_KEY_PREVIOUS` | During replacement | Previous 32-byte base64url key. All writers must use the new key for writes. Keep both keys configured until [server resealing](./deployment-container.md#replace-the-server-encryption-key) finishes for every database and application using the old key |
 | `AUTH_SETUP_TOKEN` | Required | First administrator registration, at least 16 characters without whitespace. Chisel requires an explicit value to avoid logging a generated secret |
 | `AUTH_REGISTRATION` | `off` | Subsequent sign-ups can be disabled, `pending` for administrator approval, or `open` |
 | `AUTH_LOCKOUT_MAX_MINUTES` | `60` | The longest lock after wrong passwords. A browser that signed in before has a lock of its own |
