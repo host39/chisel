@@ -1,7 +1,8 @@
 import type { HomeOption } from "@chisel/contracts";
 import { PageTitle } from "@web/components/Layout/PageTitle";
-import { recipientName, useRecipients } from "@web/components/Recipients";
+import { useRecipients } from "@web/components/Recipients";
 import { Icon } from "@web/components/Studio";
+import { photoCredit } from "@web/homes/maker";
 import { MiniPlan } from "@web/routes/home/HomeCard";
 import { useHome } from "@web/routes/home/home";
 import { MakePhoto } from "@web/routes/home/MakePhoto";
@@ -46,9 +47,7 @@ function origin(option: HomeOption, index: number, options: HomeOption[]) {
 
 function Spot({ option, room, side }: { option: HomeOption } & ReturnType<typeof readCamera>) {
   const { home, options, choose, select, write } = useHome();
-  const recipients = useRecipients();
-  const image = recipients?.image;
-  const canEdit = !!recipients?.chat;
+  const canEdit = !!useRecipients()?.chat;
   const navigate = useNavigate();
   const [plain, showPlain] = useState(false);
   const camera = { room, side };
@@ -169,12 +168,11 @@ function Spot({ option, room, side }: { option: HomeOption } & ReturnType<typeof
           </fieldset>
         </div>
         <p className="caption mt-4">
-          {kind === "photo"
-            ? `AI photo${image ? ` from ${recipientName(image)}` : ""}. Seams and small details can be wrong.`
-            : "Plain picture from the 3D home, always from the same spot."}{" "}
+          {view?.maker && `${photoCredit(view.maker)}. Seams and small details can be wrong.`}
+          {kind === "render" && "Plain picture from the 3D home, always from the same spot."}{" "}
           {hasPhoto(option, camera) && (
             <button type="button" className="link" onClick={() => showPlain(!plain)}>
-              {plain ? "Show AI Photo" : "Show Plain Picture"}
+              {plain ? "Show Saved Photo" : "Show Plain Picture"}
             </button>
           )}
         </p>

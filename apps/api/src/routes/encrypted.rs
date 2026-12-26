@@ -356,9 +356,9 @@ async fn photograph(
         Some(previous) => Some((
             design(&previous.design)?,
             RoomView {
-                provider: String::new(),
-                requested_model: String::new(),
-                served_model: None,
+                provider: previous.provider,
+                requested_model: previous.requested_model,
+                served_model: previous.served_model,
                 content: bytes(&previous.image)?,
             },
         )),
@@ -860,36 +860,10 @@ mod tests {
         let change = &edit["data"]["design"]["changes"][0];
         assert_eq!(change["reference"], reference);
         assert_eq!(change["crop"], json!([0, 0, 500, 500]));
-        let photograph = json!({"design":edit["data"]["design"],"room":0,"side":"north","previous":null,"reference":null});
-        let missing = device
-            .send("POST", "/encrypted/ai/photograph", photograph)
-            .await;
-        assert_eq!(missing.status, StatusCode::BAD_REQUEST);
-        assert!(!missing.body.to_string().contains("Hidden"));
-        let initial = device
-            .expect(
-                "POST",
-                "/encrypted/ai/photograph",
-                json!({
-                    "design":design,"room":0,"side":"north","previous":null,"reference":null
-                }),
-                StatusCode::OK,
-            )
-            .await;
-        let variation = device
-            .expect(
-                "POST",
-                "/encrypted/ai/photograph",
-                json!({
-                    "design":edit["data"]["design"],"room":0,"side":"north",
-                    "previous":{"design":design,"image":initial["data"]["image"]},"reference":image
-                }),
-                StatusCode::OK,
-            )
-            .await;
-        assert_ne!(initial["data"]["image"], variation["data"]["image"]);
-        assert_eq!(variation["data"]["provider"], "mock");
+        let previous =
+            check_generated_photo(&device, &design, &edit["data"]["design"], &image).await;
         task.abort();
+        check_reused_photo(&device, &previous).await;
 
         let text = dump(&pool).await?;
         let state = device
@@ -905,5 +879,72 @@ mod tests {
             assert!(!text.contains(private), "{private}");
         }
         Ok(())
+    }
+
+    async fn check_generated_photo(
+        device: &Device,
+        design: &Value,
+        edited: &Value,
+        image: &str,
+    ) -> Value {
+        let photograph =
+            json!({"design":edited,"room":0,"side":"north","previous":null,"reference":null});
+        let missing = device
+            .send("POST", "/encrypted/ai/photograph", photograph)
+            .await;
+        assert_eq!(missing.status, StatusCode::BAD_REQUEST);
+        assert!(!missing.body.to_string().contains("Hidden"));
+        let initial = device
+            .expect(
+                "POST",
+                "/encrypted/ai/photograph",
+                json!({
+                    "design":design,"room":0,"side":"north","previous":null,"reference":null
+                }),
+                StatusCode::OK,
+            )
+            .await;
+        let previous = json!({
+            "design":design,"image":initial["data"]["image"],
+            "provider":"Earlier service","requestedModel":"old-request","servedModel":"old-result"
+        });
+        let variation = device
+            .expect(
+                "POST",
+                "/encrypted/ai/photograph",
+                json!({
+                    "design":edited,"room":0,"side":"north",
+                    "previous":previous,"reference":image
+                }),
+                StatusCode::OK,
+            )
+            .await;
+        assert!(initial["data"]["image"] != variation["data"]["image"]);
+        assert_eq!(variation["data"]["provider"], "mock");
+        assert_eq!(variation["data"]["requestedModel"], "test");
+        assert_eq!(variation["data"]["servedModel"], "served");
+        previous
+    }
+
+    async fn check_reused_photo(device: &Device, previous: &Value) {
+        // A south wall finish is outside the north camera. The provider is now offline.
+        let mut painted = previous["design"].clone();
+        painted["changes"] = json!([{
+            "room":0,"kind":"finish","side":"south","color":"#224466",
+            "width":0,"depth":0,"height":0,"offset":0
+        }]);
+        let reused = device
+            .expect(
+                "POST",
+                "/encrypted/ai/photograph",
+                json!({"design":painted,"room":0,"side":"north","previous":previous}),
+                StatusCode::OK,
+            )
+            .await;
+        let view = &reused["data"];
+        assert!(view["image"] == previous["image"]);
+        for field in ["provider", "requestedModel", "servedModel"] {
+            assert_eq!(view[field], previous[field]);
+        }
     }
 }
