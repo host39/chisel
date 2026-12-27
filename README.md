@@ -2,7 +2,10 @@
 
 <div align="center">
 
-<img src="docs/brand/logo/svg/chisel-icon.svg" width="88" height="88" alt="" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/svg/chisel-icon-on-dark.svg" />
+  <img src="docs/brand/logo/svg/chisel-icon.svg" width="88" height="88" alt="" />
+</picture>
 
 # Chisel
 

@@ -15,8 +15,12 @@
   --chisel-font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Logo only */
+  --chisel-logo-line: light-dark(#1f4e5f, #d9cfbc);
+  --chisel-logo-roller: light-dark(#e5794a, #e5794a);
+  --chisel-logo-grips: light-dark(#f2b33d, #f2b33d);
+  --chisel-logo-swatch-1: light-dark(#1f5673, #2f8dbe);
+  --chisel-logo-swatch-2: light-dark(#2f8f9d, #39b6c8);
+  --chisel-logo-swatch-3: light-dark(#8ccba8, #8ccba8);
   --chisel-logo-tile: #1f4e5f;
-  --chisel-logo-chisel: #f5efe6;
-  --chisel-logo-swatch: #f2b33d;
-  --chisel-logo-tile-on-dark: #28627a;
+  --chisel-logo-tile-light: #f5efe6;
 }
